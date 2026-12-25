@@ -1,0 +1,20 @@
+packages:
+  - apps/*
+  - packages/*
+
+# версии фиксируем точно, см. docs/03-architecture.md
+savePrefix: ''
+engineStrict: true
+
+catalog:
+  '@types/node': 24.19.5
+  eslint: 10.17.0
+  typescript: 6.0.3
+  vitest: 5.1.2
+
+# esbuild нужен установочный скрипт, у остальных есть готовые сборки под каждую систему
+allowBuilds:
+  esbuild: true
+  '@parcel/watcher': false
+  lmdb: false
+  msgpackr-extract: false

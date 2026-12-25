@@ -1,0 +1,4 @@
+{
+  "extends": "@taxi/config/tsconfig.lib.json",
+  "include": ["src"]
+}

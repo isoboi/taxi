@@ -1,0 +1,11 @@
+{
+  "extends": "@taxi/config/tsconfig.base.json",
+  "compilerOptions": {
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "jsx": "react-native",
+    "noEmit": true,
+    "types": []
+  },
+  "include": ["src"]
+}

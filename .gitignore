@@ -1,0 +1,29 @@
+node_modules/
+dist/
+.turbo/
+.angular/
+.expo/
+expo-env.d.ts
+coverage/
+*.tsbuildinfo
+
+# секреты
+.env
+.env.*
+!.env.example
+*.jks
+*.p8
+*.p12
+*.key
+*.pem
+*.mobileprovision
+
+# папки сборки приложений создаёт expo prebuild
+/apps/passenger/ios
+/apps/passenger/android
+/apps/driver/ios
+/apps/driver/android
+
+.idea/
+.DS_Store
+*.log

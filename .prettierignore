@@ -1,0 +1,6 @@
+dist
+.angular
+.expo
+.turbo
+pnpm-lock.yaml
+*.md
