@@ -2,5 +2,6 @@ dist
 .angular
 .expo
 .turbo
+generated
 pnpm-lock.yaml
 *.md

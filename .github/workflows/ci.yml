@@ -25,8 +25,9 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @taxi/api exec prisma validate
       - run: pnpm lint
       - run: pnpm typecheck
-      # сверка ключей ru.json и tg.json это тест в packages/i18n
+      # тестам api нужен Docker: они поднимают свой PostgreSQL. Сверка ключей ru.json и tg.json это тест в packages/i18n
       - run: pnpm test
       - run: pnpm build

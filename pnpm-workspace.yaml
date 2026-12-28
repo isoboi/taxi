@@ -12,9 +12,14 @@ catalog:
   typescript: 6.0.3
   vitest: 5.1.2
 
-# esbuild нужен установочный скрипт, у остальных есть готовые сборки под каждую систему
+# esbuild и prisma нужен установочный скрипт, у остальных есть готовые сборки или запасной код на JS
 allowBuilds:
+  '@prisma/engines': true
+  prisma: true
   esbuild: true
   '@parcel/watcher': false
   lmdb: false
   msgpackr-extract: false
+  cpu-features: false
+  protobufjs: false
+  ssh2: false

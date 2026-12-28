@@ -141,6 +141,15 @@ taxi/
 ```yaml
 name: taxi
 
+x-api: &api
+  build:
+    context: .
+    dockerfile: docker/api.Dockerfile
+  env_file: .env
+  environment:
+    DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+    REDIS_URL: redis://redis:6379
+
 services:
   db:
     image: postgres:17-alpine
@@ -170,22 +179,23 @@ services:
       retries: 20
     restart: unless-stopped
 
-  # migrate добавит T-003 вместе с Prisma, worker добавит T-402: пока он сразу завершается,
-  # и Docker перезапускал бы его по кругу
+  migrate:
+    <<: *api
+    command: ['pnpm', '--filter', '@taxi/api', 'db:deploy']
+    restart: 'no'
+    profiles: ['full']
+    depends_on:
+      db: { condition: service_healthy }
+
+  # worker добавит T-402: пока он сразу завершается, и Docker перезапускал бы его по кругу
   api:
-    build:
-      context: .
-      dockerfile: docker/api.Dockerfile
-    env_file: .env
-    environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
-      REDIS_URL: redis://redis:6379
+    <<: *api
     volumes:
       - files:/data/files
     ports: ['3000:3000']
     profiles: ['full']
     depends_on:
-      db: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
     healthcheck:
       test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:3000/health']
@@ -216,12 +226,13 @@ volumes:
 
 ```dockerfile
 FROM node:24-alpine
-RUN npm install -g pnpm@12.30.1
+RUN apk add --no-cache openssl && npm install -g pnpm@12.30.1
 WORKDIR /app
 COPY . .
 # --filter ставит только нужное серверу, без React Native. Скачанное хранится в кеше сборки
 RUN --mount=type=cache,id=pnpm,target=/pnpm-store \
     pnpm install --frozen-lockfile --store-dir /pnpm-store --filter "@taxi/api..." \
+ && pnpm --filter "@taxi/api" db:generate \
  && pnpm --filter "@taxi/api..." build
 ENV NODE_ENV=production
 RUN mkdir -p /data/files && chown -R node:node /data/files
@@ -250,7 +261,8 @@ COPY --from=build /app/apps/admin/dist/admin/browser /usr/share/nginx/html
 
 - pnpm не запускает установочные скрипты пакетов сам. Нужным (`prisma`, `@prisma/engines`, `esbuild`) разрешить в `pnpm-workspace.yaml`.
 - Скрипты `@taxi/api`: `db:migrate` (`prisma migrate dev`), `db:deploy` (`prisma migrate deploy`), `db:seed` (`prisma db seed`). В корне есть команды с теми же именами.
-- T-003 добавит сервис `migrate` (`pnpm --filter @taxi/api db:deploy`, `restart: "no"`), `api` ждёт его завершения. В `api.Dockerfile` понадобится `apk add openssl` и `prisma generate`: ему нужен адрес базы, подойдёт любой, подключения при сборке нет.
+- Сервис `migrate` применяет миграции и завершается, `api` ждёт его. Начальные данные он не вносит: `docker compose --profile full run --rm migrate pnpm --filter @taxi/api db:seed`. В образе `NODE_ENV=production`, поэтому вымышленных людей там не будет.
+- Клиент Prisma (`apps/api/src/generated`) в git не хранится. `turbo` создаёт его сам, вручную: `pnpm --filter @taxi/api db:generate`.
 - T-402 добавит сервис `worker` (`node apps/api/dist/worker.js`). Сейчас он сразу завершается, Docker перезапускал бы его по кругу.
 
 ## 8. Переменные окружения
@@ -266,7 +278,7 @@ COPY --from=build /app/apps/admin/dist/admin/browser /usr/share/nginx/html
 | `API_URL`, `ADMIN_URL` | `http://localhost:3000`, `http://localhost:4200` | Ссылки, CORS |
 | `JWT_SECRET`, `STAFF_JWT_SECRET` | случайные | Разные для людей и сотрудников |
 | `FILES_KEY`, `FILES_DIR` | 32 байта base64, `/data/files` | Документы |
-| `ADMIN_INITIAL_PASSWORD` | | Первый вход |
+| `ADMIN_INITIAL_PASSWORD` | `dev-only-admin` | Первый вход |
 | `OTP_PROVIDER` | `console` | `console`, `live` |
 | `SMS_PROVIDER` | `console` | `console`, имя поставщика |
 | `PUSH_PROVIDER` | `console` | `console`, `expo` |
@@ -281,6 +293,6 @@ COPY --from=build /app/apps/admin/dist/admin/browser /usr/share/nginx/html
 ## 9. Ветки и проверки
 
 - Ветка на задачу: `T-203-seat-hold`. В `main` только через запрос на слияние.
-- Проверки в CI: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` (`.github/workflows/ci.yml`). Сверка ключей `ru.json` и `tg.json` это тест в `packages/i18n`. `prisma validate` добавит T-003.
+- Проверки в CI: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` (`.github/workflows/ci.yml`). Сверка ключей `ru.json` и `tg.json` это тест в `packages/i18n`, `prisma validate` проверяет схему.
 - Миграции только вперёд. Чужую применённую миграцию не правим.
 - Меняешь схему запроса: сначала `packages/shared` и [05-api.md](05-api.md), потом сервер и экраны.

@@ -36,7 +36,7 @@ claude
 
 ## Запуск
 
-> `pnpm db:*` появятся в T-003, до этого их пропускаем. Порт 5432 занят: поменяйте `POSTGRES_PORT` и `DATABASE_URL` в `.env`.
+> `pnpm test` тоже нужен Docker: тесты сервера поднимают свою временную базу. Порт 5432 занят: поменяйте `POSTGRES_PORT` и `DATABASE_URL` в `.env`.
 
 ```bash
 cp .env.example .env

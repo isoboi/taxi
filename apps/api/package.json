@@ -9,12 +9,18 @@
     "dev:worker": "node --watch dist/worker.js",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy",
+    "db:seed": "prisma db seed"
   },
   "dependencies": {
     "@nestjs/common": "12.7.6",
     "@nestjs/core": "12.7.6",
     "@nestjs/platform-express": "12.7.6",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
     "@taxi/shared": "workspace:*",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2"
@@ -23,9 +29,12 @@
     "@nestjs/cli": "12.1.0",
     "@nestjs/testing": "12.7.6",
     "@taxi/config": "workspace:*",
-    "eslint": "catalog:",
-    "typescript": "catalog:",
+    "@testcontainers/postgresql": "12.2.4",
     "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "prisma": "7.10.1",
+    "tsx": "4.23.16",
+    "typescript": "catalog:",
     "vitest": "catalog:"
   }
 }

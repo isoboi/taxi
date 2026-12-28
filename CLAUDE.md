@@ -73,8 +73,6 @@
 
 ## Команды
 
-Команды `pnpm db:*` заработают после T-003.
-
 ```bash
 pnpm install
 docker compose up -d          # база и Redis

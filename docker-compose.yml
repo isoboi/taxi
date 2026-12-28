@@ -1,5 +1,14 @@
 name: taxi
 
+x-api: &api
+  build:
+    context: .
+    dockerfile: docker/api.Dockerfile
+  env_file: .env
+  environment:
+    DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+    REDIS_URL: redis://redis:6379
+
 services:
   db:
     image: postgres:17-alpine
@@ -29,22 +38,23 @@ services:
       retries: 20
     restart: unless-stopped
 
-  # migrate добавит T-003 вместе с Prisma, worker добавит T-402: пока он сразу завершается,
-  # и Docker перезапускал бы его по кругу
+  migrate:
+    <<: *api
+    command: ['pnpm', '--filter', '@taxi/api', 'db:deploy']
+    restart: 'no'
+    profiles: ['full']
+    depends_on:
+      db: { condition: service_healthy }
+
+  # worker добавит T-402: пока он сразу завершается, и Docker перезапускал бы его по кругу
   api:
-    build:
-      context: .
-      dockerfile: docker/api.Dockerfile
-    env_file: .env
-    environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
-      REDIS_URL: redis://redis:6379
+    <<: *api
     volumes:
       - files:/data/files
     ports: ['3000:3000']
     profiles: ['full']
     depends_on:
-      db: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
     healthcheck:
       test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:3000/health']

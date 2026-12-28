@@ -14,7 +14,10 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "db:migrate": "pnpm --filter @taxi/api db:migrate",
+    "db:deploy": "pnpm --filter @taxi/api db:deploy",
+    "db:seed": "pnpm --filter @taxi/api db:seed"
   },
   "prettier": "@taxi/config/prettier",
   "devDependencies": {

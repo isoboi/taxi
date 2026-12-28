@@ -3,6 +3,7 @@
 **/.turbo
 **/.angular
 **/.expo
+apps/api/src/generated
 **/.env
 **/.env.*
 apps/*/android

@@ -173,14 +173,14 @@ enum CaseStatus {
 }
 
 model User {
-  id             String    @id @default(uuid(7)) @db.Uuid
-  phone          String?   @unique
-  name           String
-  language       Language  @default(ru)
-  passengerRating Decimal? @db.Decimal(3, 2)
-  passengerReviews Int     @default(0)
-  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
-  deletedAt      DateTime? @db.Timestamptz(3)
+  id               String    @id @default(uuid(7)) @db.Uuid
+  phone            String?   @unique
+  name             String
+  language         Language  @default(ru)
+  passengerRating  Decimal?  @db.Decimal(3, 2)
+  passengerReviews Int       @default(0)
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+  deletedAt        DateTime? @db.Timestamptz(3)
 
   driver         Driver?
   sessions       Session[]
@@ -197,14 +197,14 @@ model User {
 }
 
 model OtpCode {
-  id        String    @id @default(uuid(7)) @db.Uuid
+  id        String              @id @default(uuid(7)) @db.Uuid
   phone     String
   codeHash  String
   channel   NotificationChannel
-  attempts  Int       @default(0)
-  expiresAt DateTime  @db.Timestamptz(3)
-  usedAt    DateTime? @db.Timestamptz(3)
-  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  attempts  Int                 @default(0)
+  expiresAt DateTime            @db.Timestamptz(3)
+  usedAt    DateTime?           @db.Timestamptz(3)
+  createdAt DateTime            @default(now()) @db.Timestamptz(3)
 
   @@index([phone, createdAt])
 }
@@ -222,14 +222,14 @@ model Session {
 }
 
 model Device {
-  id        String   @id @default(uuid(7)) @db.Uuid
-  userId    String   @db.Uuid
-  app       String
-  platform  String
-  pushToken String   @unique
-  pushEnabled Boolean @default(true)
-  updatedAt DateTime @updatedAt @db.Timestamptz(3)
-  user      User     @relation(fields: [userId], references: [id])
+  id          String   @id @default(uuid(7)) @db.Uuid
+  userId      String   @db.Uuid
+  app         String
+  platform    String
+  pushToken   String   @unique
+  pushEnabled Boolean  @default(true)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+  user        User     @relation(fields: [userId], references: [id])
 
   @@index([userId, app])
 }
@@ -244,21 +244,21 @@ model Staff {
   isActive     Boolean   @default(true)
   createdAt    DateTime  @default(now()) @db.Timestamptz(3)
 
-  heldSeats    TripSeat[] @relation("HeldByStaff")
+  heldSeats TripSeat[] @relation("HeldByStaff")
 }
 
 model Driver {
-  id               String             @id @default(uuid(7)) @db.Uuid
-  userId           String             @unique @db.Uuid
-  status           VerificationStatus @default(draft)
+  id               String               @id @default(uuid(7)) @db.Uuid
+  userId           String               @unique @db.Uuid
+  status           VerificationStatus   @default(draft)
   statusReason     String?
-  approvedAt       DateTime?          @db.Timestamptz(3)
-  rating           Decimal?           @db.Decimal(3, 2)
-  reviews          Int                @default(0)
-  tripsDone        Int                @default(0)
-  cancelsCountFrom DateTime?          @db.Timestamptz(3)
+  approvedAt       DateTime?            @db.Timestamptz(3)
+  rating           Decimal?             @db.Decimal(3, 2)
+  reviews          Int                  @default(0)
+  tripsDone        Int                  @default(0)
+  cancelsCountFrom DateTime?            @db.Timestamptz(3)
   qrFileKey        String?
-  user             User               @relation(fields: [userId], references: [id])
+  user             User                 @relation(fields: [userId], references: [id])
   documents        DriverDocument[]
   vehicles         Vehicle[]
   trips            Trip[]
@@ -327,67 +327,67 @@ model MeetingPlace {
 }
 
 model Route {
-  id             String           @id @default(uuid(7)) @db.Uuid
-  fromCityId     String           @db.Uuid
-  toCityId       String           @db.Uuid
-  priceBack      Int
-  priceFront     Int
-  surcharge      Int
-  distanceKm     Int
-  durationMin    Int
-  polyline       String?
-  isActive       Boolean          @default(true)
-  fromCity       City             @relation("FromCity", fields: [fromCityId], references: [id])
-  toCity         City             @relation("ToCity", fields: [toCityId], references: [id])
-  trips          Trip[]
-  requests       Request[]
+  id              String           @id @default(uuid(7)) @db.Uuid
+  fromCityId      String           @db.Uuid
+  toCityId        String           @db.Uuid
+  priceBack       Int
+  priceFront      Int
+  surcharge       Int
+  distanceKm      Int
+  durationMin     Int
+  polyline        String?
+  isActive        Boolean          @default(true)
+  fromCity        City             @relation("FromCity", fields: [fromCityId], references: [id])
+  toCity          City             @relation("ToCity", fields: [toCityId], references: [id])
+  trips           Trip[]
+  requests        Request[]
   commissionRules CommissionRule[]
 
   @@unique([fromCityId, toCityId])
 }
 
 model Trip {
-  id               String     @id @default(uuid(7)) @db.Uuid
-  routeId          String     @db.Uuid
-  serviceDate      DateTime   @db.Date
-  status           TripStatus @default(gathering)
-  windowStart      DateTime   @db.Timestamptz(3)
-  windowEnd        DateTime   @db.Timestamptz(3)
-  departsAt        DateTime?  @db.Timestamptz(3)
-  isUrgent         Boolean    @default(false)
-  isDriverCar      Boolean    @default(false)
-  driverId         String?    @db.Uuid
-  vehicleId        String?    @db.Uuid
-  assignedAt       DateTime?  @db.Timestamptz(3)
-  driverConfirmedAt DateTime? @db.Timestamptz(3)
-  commissionRate   Int?
-  surcharge        Int        @default(0)
-  fromPlaceId      String     @db.Uuid
-  toPlaceId        String     @db.Uuid
-  waybillNumber    String?
-  startedAt        DateTime?  @db.Timestamptz(3)
-  completedAt      DateTime?  @db.Timestamptz(3)
-  version          Int        @default(0)
-  createdAt        DateTime   @default(now()) @db.Timestamptz(3)
-  updatedAt        DateTime   @updatedAt @db.Timestamptz(3)
+  id                String     @id @default(uuid(7)) @db.Uuid
+  routeId           String     @db.Uuid
+  serviceDate       DateTime   @db.Date
+  status            TripStatus @default(gathering)
+  windowStart       DateTime   @db.Timestamptz(3)
+  windowEnd         DateTime   @db.Timestamptz(3)
+  departsAt         DateTime?  @db.Timestamptz(3)
+  isUrgent          Boolean    @default(false)
+  isDriverCar       Boolean    @default(false)
+  driverId          String?    @db.Uuid
+  vehicleId         String?    @db.Uuid
+  assignedAt        DateTime?  @db.Timestamptz(3)
+  driverConfirmedAt DateTime?  @db.Timestamptz(3)
+  commissionRate    Int?
+  surcharge         Int        @default(0)
+  fromPlaceId       String     @db.Uuid
+  toPlaceId         String     @db.Uuid
+  waybillNumber     String?
+  startedAt         DateTime?  @db.Timestamptz(3)
+  completedAt       DateTime?  @db.Timestamptz(3)
+  version           Int        @default(0)
+  createdAt         DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime   @updatedAt @db.Timestamptz(3)
 
-  route            Route        @relation(fields: [routeId], references: [id])
-  driver           Driver?      @relation(fields: [driverId], references: [id])
-  vehicle          Vehicle?     @relation(fields: [vehicleId], references: [id])
-  fromPlace        MeetingPlace @relation("FromPlace", fields: [fromPlaceId], references: [id])
-  toPlace          MeetingPlace @relation("ToPlace", fields: [toPlaceId], references: [id])
-  seats            TripSeat[]
-  requests         Request[]
-  questions        Question[]
-  events           TripEvent[]
+  route               Route                @relation(fields: [routeId], references: [id])
+  driver              Driver?              @relation(fields: [driverId], references: [id])
+  vehicle             Vehicle?             @relation(fields: [vehicleId], references: [id])
+  fromPlace           MeetingPlace         @relation("FromPlace", fields: [fromPlaceId], references: [id])
+  toPlace             MeetingPlace         @relation("ToPlace", fields: [toPlaceId], references: [id])
+  seats               TripSeat[]
+  requests            Request[]
+  questions           Question[]
+  events              TripEvent[]
   driverCancellations DriverCancellation[]
-  noShows          NoShow[]
-  locations        TripLocation[]
-  shareLinks       ShareLink[]
-  reviews          Review[]
-  complaints       Complaint[]
-  sosEvents        SosEvent[]
-  ledger           LedgerEntry[]
+  noShows             NoShow[]
+  locations           TripLocation[]
+  shareLinks          ShareLink[]
+  reviews             Review[]
+  complaints          Complaint[]
+  sosEvents           SosEvent[]
+  ledger              LedgerEntry[]
 
   @@index([routeId, serviceDate, status])
   @@index([driverId, departsAt])
@@ -395,22 +395,22 @@ model Trip {
 }
 
 model TripSeat {
-  id            String     @id @default(uuid(7)) @db.Uuid
-  tripId        String     @db.Uuid
+  id            String         @id @default(uuid(7)) @db.Uuid
+  tripId        String         @db.Uuid
   seatNo        Int
-  status        SeatStatus @default(free)
+  status        SeatStatus     @default(free)
   price         Int
-  requestId     String?    @db.Uuid
-  isLocked      Boolean    @default(false)
-  heldById      String?    @db.Uuid
-  heldByStaffId String?    @db.Uuid
-  holdExpiresAt DateTime?  @db.Timestamptz(3)
-  boardedAt     DateTime?  @db.Timestamptz(3)
+  requestId     String?        @db.Uuid
+  isLocked      Boolean        @default(false)
+  heldById      String?        @db.Uuid
+  heldByStaffId String?        @db.Uuid
+  holdExpiresAt DateTime?      @db.Timestamptz(3)
+  boardedAt     DateTime?      @db.Timestamptz(3)
   paidBy        PaymentMethod?
-  trip          Trip       @relation(fields: [tripId], references: [id])
-  request       Request?   @relation(fields: [requestId], references: [id])
-  heldBy        User?      @relation("HeldBy", fields: [heldById], references: [id])
-  heldByStaff   Staff?     @relation("HeldByStaff", fields: [heldByStaffId], references: [id])
+  trip          Trip           @relation(fields: [tripId], references: [id])
+  request       Request?       @relation(fields: [requestId], references: [id])
+  heldBy        User?          @relation("HeldBy", fields: [heldById], references: [id])
+  heldByStaff   Staff?         @relation("HeldByStaff", fields: [heldByStaffId], references: [id])
 
   @@unique([tripId, seatNo])
   @@index([requestId])
@@ -418,37 +418,37 @@ model TripSeat {
 }
 
 model Request {
-  id            String        @id @default(uuid(7)) @db.Uuid
-  userId        String?       @db.Uuid
-  createdByStaffId String?    @db.Uuid
-  routeId       String        @db.Uuid
-  serviceDate   DateTime      @db.Date
-  wantedAt      DateTime      @db.Timestamptz(3)
-  shift         TimeShift
-  windowStart   DateTime      @db.Timestamptz(3)
-  windowEnd     DateTime      @db.Timestamptz(3)
-  seatsCount    Int
-  seatWish      SeatWish
-  frontFallback FrontFallback @default(back)
-  priceBack     Int
-  priceFront    Int
-  isUrgent      Boolean       @default(false)
-  riderName     String
-  riderPhone    String
-  isForOther    Boolean       @default(false)
-  status        RequestStatus @default(searching)
-  tripId        String?       @db.Uuid
-  joinedAt      DateTime?     @db.Timestamptz(3)
-  confirmedAt   DateTime?     @db.Timestamptz(3)
-  cancelledAt   DateTime?     @db.Timestamptz(3)
-  createdAt     DateTime      @default(now()) @db.Timestamptz(3)
+  id               String        @id @default(uuid(7)) @db.Uuid
+  userId           String?       @db.Uuid
+  createdByStaffId String?       @db.Uuid
+  routeId          String        @db.Uuid
+  serviceDate      DateTime      @db.Date
+  wantedAt         DateTime      @db.Timestamptz(3)
+  shift            TimeShift
+  windowStart      DateTime      @db.Timestamptz(3)
+  windowEnd        DateTime      @db.Timestamptz(3)
+  seatsCount       Int
+  seatWish         SeatWish
+  frontFallback    FrontFallback @default(back)
+  priceBack        Int
+  priceFront       Int
+  isUrgent         Boolean       @default(false)
+  riderName        String
+  riderPhone       String
+  isForOther       Boolean       @default(false)
+  status           RequestStatus @default(searching)
+  tripId           String?       @db.Uuid
+  joinedAt         DateTime?     @db.Timestamptz(3)
+  confirmedAt      DateTime?     @db.Timestamptz(3)
+  cancelledAt      DateTime?     @db.Timestamptz(3)
+  createdAt        DateTime      @default(now()) @db.Timestamptz(3)
 
-  user          User?         @relation(fields: [userId], references: [id])
-  route         Route         @relation(fields: [routeId], references: [id])
-  trip          Trip?         @relation(fields: [tripId], references: [id])
-  seats         TripSeat[]
-  questions     Question[]
-  noShows       NoShow[]
+  user      User?      @relation(fields: [userId], references: [id])
+  route     Route      @relation(fields: [routeId], references: [id])
+  trip      Trip?      @relation(fields: [tripId], references: [id])
+  seats     TripSeat[]
+  questions Question[]
+  noShows   NoShow[]
 
   @@index([routeId, serviceDate, status])
   @@index([userId, status])
@@ -456,23 +456,23 @@ model Request {
 }
 
 model Question {
-  id          String         @id @default(uuid(7)) @db.Uuid
-  type        QuestionType
-  tripId      String?        @db.Uuid
-  requestId   String?        @db.Uuid
-  userId      String?        @db.Uuid
-  status      QuestionStatus @default(open)
-  payload     Json           @default("{}")
-  answer      String?
-  askedAt     DateTime       @default(now()) @db.Timestamptz(3)
-  remindedAt  DateTime?      @db.Timestamptz(3)
-  smsAt       DateTime?      @db.Timestamptz(3)
-  expiresAt   DateTime       @db.Timestamptz(3)
-  answeredAt  DateTime?      @db.Timestamptz(3)
-  answeredByStaffId String?  @db.Uuid
-  trip        Trip?          @relation(fields: [tripId], references: [id])
-  request     Request?       @relation(fields: [requestId], references: [id])
-  user        User?          @relation(fields: [userId], references: [id])
+  id                String         @id @default(uuid(7)) @db.Uuid
+  type              QuestionType
+  tripId            String?        @db.Uuid
+  requestId         String?        @db.Uuid
+  userId            String?        @db.Uuid
+  status            QuestionStatus @default(open)
+  payload           Json           @default("{}")
+  answer            String?
+  askedAt           DateTime       @default(now()) @db.Timestamptz(3)
+  remindedAt        DateTime?      @db.Timestamptz(3)
+  smsAt             DateTime?      @db.Timestamptz(3)
+  expiresAt         DateTime       @db.Timestamptz(3)
+  answeredAt        DateTime?      @db.Timestamptz(3)
+  answeredByStaffId String?        @db.Uuid
+  trip              Trip?          @relation(fields: [tripId], references: [id])
+  request           Request?       @relation(fields: [requestId], references: [id])
+  user              User?          @relation(fields: [userId], references: [id])
 
   @@index([status, expiresAt])
   @@index([tripId, type])
@@ -519,35 +519,35 @@ model DriverBlock {
 }
 
 model NoShow {
-  id         String    @id @default(uuid(7)) @db.Uuid
+  id           String    @id @default(uuid(7)) @db.Uuid
   /// Пусто, если заявку по звонку создал диспетчер (CANC-15)
-  userId     String?   @db.Uuid
-  requestId  String    @db.Uuid
-  tripId     String    @db.Uuid
-  isLateCancel Boolean @default(false)
-  removedAt  DateTime? @db.Timestamptz(3)
+  userId       String?   @db.Uuid
+  requestId    String    @db.Uuid
+  tripId       String    @db.Uuid
+  isLateCancel Boolean   @default(false)
+  removedAt    DateTime? @db.Timestamptz(3)
   removeReason String?
-  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
-  user       User?     @relation(fields: [userId], references: [id])
-  request    Request   @relation(fields: [requestId], references: [id])
-  trip       Trip      @relation(fields: [tripId], references: [id])
+  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
+  user         User?     @relation(fields: [userId], references: [id])
+  request      Request   @relation(fields: [requestId], references: [id])
+  trip         Trip      @relation(fields: [tripId], references: [id])
 
   @@index([userId, createdAt])
 }
 
 model CommissionRule {
-  id          String          @id @default(uuid(7)) @db.Uuid
-  scope       CommissionScope
-  routeId     String?         @db.Uuid
-  driverId    String?         @db.Uuid
-  rate        Int
+  id            String          @id @default(uuid(7)) @db.Uuid
+  scope         CommissionScope
+  routeId       String?         @db.Uuid
+  driverId      String?         @db.Uuid
+  rate          Int
   newDriverDays Int?
-  startsAt    DateTime        @db.Timestamptz(3)
-  endsAt      DateTime?       @db.Timestamptz(3)
-  createdById String          @db.Uuid
-  createdAt   DateTime        @default(now()) @db.Timestamptz(3)
-  route       Route?          @relation(fields: [routeId], references: [id])
-  driver      Driver?         @relation(fields: [driverId], references: [id])
+  startsAt      DateTime        @db.Timestamptz(3)
+  endsAt        DateTime?       @db.Timestamptz(3)
+  createdById   String          @db.Uuid
+  createdAt     DateTime        @default(now()) @db.Timestamptz(3)
+  route         Route?          @relation(fields: [routeId], references: [id])
+  driver        Driver?         @relation(fields: [driverId], references: [id])
 
   @@index([scope, startsAt])
 }
@@ -636,20 +636,20 @@ model SosEvent {
 }
 
 model Notification {
-  id          String              @id @default(uuid(7)) @db.Uuid
-  userId      String?             @db.Uuid
-  phone       String?
-  type        String
-  channel     NotificationChannel
-  language    Language            @default(ru)
-  params      Json                @default("{}")
-  status      NotificationStatus  @default(pending)
-  dedupeKey   String              @unique
-  attempts    Int                 @default(0)
-  error       String?
-  createdAt   DateTime            @default(now()) @db.Timestamptz(3)
-  sentAt      DateTime?           @db.Timestamptz(3)
-  user        User?               @relation(fields: [userId], references: [id])
+  id        String              @id @default(uuid(7)) @db.Uuid
+  userId    String?             @db.Uuid
+  phone     String?
+  type      String
+  channel   NotificationChannel
+  language  Language            @default(ru)
+  params    Json                @default("{}")
+  status    NotificationStatus  @default(pending)
+  dedupeKey String              @unique
+  attempts  Int                 @default(0)
+  error     String?
+  createdAt DateTime            @default(now()) @db.Timestamptz(3)
+  sentAt    DateTime?           @db.Timestamptz(3)
+  user      User?               @relation(fields: [userId], references: [id])
 
   @@index([status, createdAt])
   @@index([userId, createdAt])
@@ -690,12 +690,14 @@ model AuditLog {
 `apps/api/prisma.config.ts`:
 
 ```ts
-import { defineConfig, env } from 'prisma/config';
+import { defineConfig } from 'prisma/config';
+import './src/load-env.js';
 
 export default defineConfig({
   schema: 'prisma/schema.prisma',
   migrations: { path: 'prisma/migrations', seed: 'tsx prisma/seed.ts' },
-  datasource: { url: env('DATABASE_URL') },
+  // не env(): он требует адрес даже для generate и validate, а базы при сборке нет
+  datasource: { url: process.env.DATABASE_URL ?? '' },
 });
 ```
 
@@ -851,9 +853,11 @@ UPDATE "Trip"
 ## 8. Начальные данные (`prisma/seed.ts`)
 
 - Города: Худжанд, Душанбе.
-- Маршруты: туда и обратно. Цены, доплата, длительность из раздела 4 правил.
-- Места встречи: «Рынок Панчшанбе, стоянка такси» и «Автовокзал». Это **примеры**, настоящие точки вносятся в админке до запуска.
+- Маршруты: туда и обратно. Цены, доплата, расстояние и длительность из раздела 5 правил.
+- Места встречи: «Рынок Панчшанбе, стоянка такси» и «Автовокзал», координаты центра города. Это **примеры**, настоящие точки вносятся в админке до запуска.
 - Настройки: все ключи из таблицы в [02-business-rules.md](02-business-rules.md).
 - Комиссия: одно правило `general`, ставка `0`.
 - Сотрудник `admin` с паролем из `ADMIN_INITIAL_PASSWORD`.
-- Только для разработки: 10 водителей (8 одобрены, 1 на проверке, 1 заблокирован) и 20 пассажиров с вымышленными именами.
+- Только для разработки: 10 водителей (8 одобрены, 1 на проверке, 1 заблокирован) и 20 пассажиров с вымышленными именами. При `NODE_ENV=production` их нет. Номера начинаются с `+992 00`: такого кода у операторов нет, SMS не уйдёт чужому человеку.
+
+Повторный запуск добавляет только недостающее. Цены, настройки и пароль, изменённые в админке, не перезаписываются.

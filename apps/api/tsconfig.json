@@ -7,5 +7,5 @@
     "emitDecoratorMetadata": true,
     "sourceMap": true
   },
-  "include": ["src"]
+  "include": ["src", "prisma", "test", "prisma.config.ts", "vitest.config.ts"]
 }

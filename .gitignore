@@ -3,6 +3,7 @@ dist/
 .turbo/
 .angular/
 .expo/
+/apps/api/src/generated/
 expo-env.d.ts
 coverage/
 *.tsbuildinfo
