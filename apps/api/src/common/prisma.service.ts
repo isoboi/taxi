@@ -1,14 +1,19 @@
-import { Injectable, type OnModuleDestroy } from '@nestjs/common';
+import { Inject, Injectable, type OnModuleDestroy } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../generated/prisma/client.js';
+import { ENV, type Env } from './env.js';
 
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleDestroy {
-  constructor() {
-    const connectionString = process.env.DATABASE_URL;
-    // без адреса драйвер молча пошёл бы на localhost:5432, а там может быть чужая база
-    if (!connectionString) throw new Error('Не задана DATABASE_URL. Скопируй .env.example в .env');
-    super({ adapter: new PrismaPg({ connectionString, connectionTimeoutMillis: 5000 }) });
+  constructor(@Inject(ENV) env: Env) {
+    super({
+      adapter: new PrismaPg({
+        connectionString: env.DATABASE_URL,
+        connectionTimeoutMillis: 5000,
+      }),
+      // запросы за одним местом встают в очередь: по умолчанию хвост отвалился бы через 2 секунды
+      transactionOptions: { maxWait: 5000, timeout: 10_000 },
+    });
   }
 
   async onModuleDestroy(): Promise<void> {

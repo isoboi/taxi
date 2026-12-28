@@ -1,0 +1,95 @@
+import { z } from 'zod';
+
+const whole = z.int().nonnegative();
+const positive = z.int().positive();
+const timeOfDay = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+
+/** Все ключи таблицы Setting. Сами числа только в базе: docs/02-business-rules.md, раздел 1. */
+export const settingsSchema = z.object({
+  seat_hold_sec: positive,
+  group_min_people: positive,
+  confirm_before_min: positive,
+  confirm_push2_min: positive,
+  confirm_sms_min: positive,
+  confirm_deadline_min: positive,
+  time_offer_min: positive,
+  surcharge_answer_min: positive,
+  short_wait_min: positive,
+  no_driver_alert_before_min: positive,
+  no_driver_choice_before_min: positive,
+  urgent_before_min: positive,
+  urgent_choice_before_min: positive,
+  urgent_free_cancel_min: whole,
+  min_lead_min: whole,
+  board_wait_min: whole,
+  in_car_answer_min: positive,
+  noshow_limit: positive,
+  noshow_days: positive,
+  cancel_limit: positive,
+  cancel_days: positive,
+  block_days: positive,
+  driver_rest_hours: whole,
+  commission_notice_days: whole,
+  contacts_visible_hours: whole,
+  review_days: positive,
+  rating_min_reviews: whole,
+  rating_check_below: z.number().min(0).max(5),
+  doc_remind_days: z.array(positive),
+  day_start: timeOfDay,
+  day_end: timeOfDay,
+  time_step_min: positive,
+  departure_round_min: positive,
+  offer_gap_min: whole,
+  auto_complete_after_min: positive,
+  max_active_requests: positive,
+  dispatcher_phone: z.string().nullable(),
+  emergency_numbers: z.array(z.string()),
+});
+export type Settings = z.infer<typeof settingsSchema>;
+
+/** Что видят приложения в GET /config: слева поле ответа, справа ключ настройки. */
+export const PUBLIC_SETTINGS = {
+  seatHoldSec: 'seat_hold_sec',
+  groupMinPeople: 'group_min_people',
+  confirmBeforeMin: 'confirm_before_min',
+  confirmDeadlineMin: 'confirm_deadline_min',
+  timeOfferMin: 'time_offer_min',
+  surchargeAnswerMin: 'surcharge_answer_min',
+  shortWaitMin: 'short_wait_min',
+  noDriverChoiceBeforeMin: 'no_driver_choice_before_min',
+  urgentBeforeMin: 'urgent_before_min',
+  urgentFreeCancelMin: 'urgent_free_cancel_min',
+  minLeadMin: 'min_lead_min',
+  boardWaitMin: 'board_wait_min',
+  inCarAnswerMin: 'in_car_answer_min',
+  noshowLimit: 'noshow_limit',
+  noshowDays: 'noshow_days',
+  cancelLimit: 'cancel_limit',
+  cancelDays: 'cancel_days',
+  blockDays: 'block_days',
+  driverRestHours: 'driver_rest_hours',
+  contactsVisibleHours: 'contacts_visible_hours',
+  reviewDays: 'review_days',
+  ratingMinReviews: 'rating_min_reviews',
+  dayStart: 'day_start',
+  dayEnd: 'day_end',
+  timeStepMin: 'time_step_min',
+  maxActiveRequests: 'max_active_requests',
+  dispatcherPhone: 'dispatcher_phone',
+  emergencyNumbers: 'emergency_numbers',
+} as const satisfies Record<string, keyof Settings>;
+
+type Public = typeof PUBLIC_SETTINGS;
+export type AppConfig = { [Field in keyof Public]: Settings[Public[Field]] };
+
+export const appConfigSchema = z.object(
+  Object.fromEntries(
+    Object.entries(PUBLIC_SETTINGS).map(([field, key]) => [field, settingsSchema.shape[key]]),
+  ) as { [Field in keyof Public]: (typeof settingsSchema.shape)[Public[Field]] },
+);
+
+export function toAppConfig(settings: Settings): AppConfig {
+  return Object.fromEntries(
+    Object.entries(PUBLIC_SETTINGS).map(([field, key]) => [field, settings[key]]),
+  ) as AppConfig;
+}

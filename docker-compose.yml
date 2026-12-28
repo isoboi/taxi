@@ -6,6 +6,8 @@ x-api: &api
     dockerfile: docker/api.Dockerfile
   env_file: .env
   environment:
+    # образ сам по себе боевой, а там запрещён вход с кодом из журнала
+    NODE_ENV: ${NODE_ENV:-development}
     DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
     REDIS_URL: redis://redis:6379
 

@@ -1,32 +1,39 @@
-import 'reflect-metadata';
-import { Test } from '@nestjs/testing';
-import { afterEach, expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
+import { startApp, testEnv } from '../test/app.js';
 import { createDatabase } from '../test/database.js';
-import { AppModule } from './app.module.js';
+import { redisUrl } from '../test/redis.js';
 
-afterEach(() => vi.unstubAllEnvs());
-
-async function health(databaseUrl: string) {
-  vi.stubEnv('DATABASE_URL', databaseUrl);
-  const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
-  const app = module.createNestApplication({ logger: false });
-  await app.listen(0, '127.0.0.1');
+async function health(env: Partial<typeof testEnv>) {
+  const { app, logs, fetch } = await startApp(env);
   try {
-    const response = await fetch(`${await app.getUrl()}/health`);
-    return { status: response.status, body: await response.json() };
+    const response = await fetch('/health');
+    return { status: response.status, body: await response.text(), logs: logs.join('\n') };
   } finally {
     await app.close();
   }
 }
 
-it('GET /health отвечает ok, когда база работает', async () => {
+async function databaseUrl() {
   const { url, prisma } = await createDatabase();
   await prisma.$disconnect();
-  expect(await health(url)).toEqual({ status: 200, body: { status: 'ok' } });
+  return url;
+}
+
+it('GET /health отвечает ok, когда база и Redis работают', async () => {
+  const result = await health({ DATABASE_URL: await databaseUrl(), REDIS_URL: redisUrl() });
+  expect(result).toMatchObject({ status: 200, body: '{"status":"ok"}' });
 });
 
-it('GET /health отвечает 503 и не раскрывает причину, когда базы нет', async () => {
-  const { status, body } = await health('postgresql://user:secret@127.0.0.1:1/none');
+it('без Redis 503, причина только в журнале', async () => {
+  const { status, body, logs } = await health({ DATABASE_URL: await databaseUrl() });
   expect(status).toBe(503);
-  expect(JSON.stringify(body)).not.toMatch(/secret|127\.0\.0\.1/);
+  expect(body).not.toMatch(/Redis|127\.0\.0\.1/);
+  expect(logs).toContain('Не отвечает: Redis');
+});
+
+it('без базы 503, пароль не виден ни в ответе, ни в журнале', async () => {
+  const { status, body, logs } = await health({ REDIS_URL: redisUrl() });
+  expect(status).toBe(503);
+  expect(logs).toContain('Не отвечает: база');
+  expect(body + logs).not.toContain('secret');
 });

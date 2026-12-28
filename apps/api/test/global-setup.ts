@@ -1,17 +1,28 @@
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { GenericContainer, Wait } from 'testcontainers';
 import type { TestProject } from 'vitest/node';
 
 declare module 'vitest' {
   export interface ProvidedContext {
     databaseUrl: string;
+    redisUrl: string;
   }
 }
 
 /** Одна чистая база на весь запуск. Файлы тестов делают из неё свои копии: test/database.ts */
 export default async function setup(project: TestProject) {
-  const container = await new PostgreSqlContainer('postgres:17-alpine').start();
+  const [container, redis] = await Promise.all([
+    new PostgreSqlContainer('postgres:17-alpine').start(),
+    new GenericContainer('redis:8-alpine')
+      .withExposedPorts(6379)
+      .withWaitStrategy(Wait.forLogMessage('Ready to accept connections'))
+      .start(),
+  ]);
+  const stop = async () => {
+    await Promise.all([container.stop(), redis.stop()]);
+  };
   try {
     const databaseUrl = container.getConnectionUri();
     execFileSync(
@@ -20,11 +31,10 @@ export default async function setup(project: TestProject) {
       { env: { ...process.env, DATABASE_URL: databaseUrl }, stdio: 'pipe' },
     );
     project.provide('databaseUrl', databaseUrl);
+    project.provide('redisUrl', `redis://${redis.getHost()}:${redis.getMappedPort(6379)}`);
   } catch (error) {
-    await container.stop();
+    await stop();
     throw error;
   }
-  return async () => {
-    await container.stop();
-  };
+  return stop;
 }

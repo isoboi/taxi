@@ -782,6 +782,8 @@ CREATE TRIGGER ledger_no_change BEFORE UPDATE OR DELETE ON "LedgerEntry"
 
 Всегда один и тот же, иначе база поймает взаимную блокировку:
 
+Самой первой, до этого списка, идёт строка `IdempotencyKey`: её пишет `IdempotencyService.run`, а действие выполняется внутри той же транзакции.
+
 1. `pg_advisory_xact_lock` на маршрут и день (только когда меняется **состав** поездок);
 2. строка `Driver` (`FOR UPDATE`), если участвует водитель;
 3. строка `Trip` (`FOR UPDATE`);

@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { settingsSchema } from '@taxi/shared';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { verifyPassword } from '../src/common/password.js';
 import type { PrismaClient } from '../src/generated/prisma/client.js';
@@ -50,6 +51,7 @@ it('повторный запуск ничего не задваивает и н
 });
 
 it('настройки совпадают с таблицей в docs/02', () => {
+  expect(settingsSchema.strict().parse(settings)).toEqual(settings);
   const doc = readFileSync(new URL('../../../docs/02-business-rules.md', import.meta.url), 'utf8');
   const table = doc.slice(doc.indexOf('## 1. '), doc.indexOf('## 2. '));
   const expected = new Map<string, string>();

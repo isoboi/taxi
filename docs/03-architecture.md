@@ -147,6 +147,8 @@ x-api: &api
     dockerfile: docker/api.Dockerfile
   env_file: .env
   environment:
+    # образ сам по себе боевой, а там запрещён вход с кодом из журнала
+    NODE_ENV: ${NODE_ENV:-development}
     DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
     REDIS_URL: redis://redis:6379
 
@@ -261,7 +263,7 @@ COPY --from=build /app/apps/admin/dist/admin/browser /usr/share/nginx/html
 
 - pnpm не запускает установочные скрипты пакетов сам. Нужным (`prisma`, `@prisma/engines`, `esbuild`) разрешить в `pnpm-workspace.yaml`.
 - Скрипты `@taxi/api`: `db:migrate` (`prisma migrate dev`), `db:deploy` (`prisma migrate deploy`), `db:seed` (`prisma db seed`). В корне есть команды с теми же именами.
-- Сервис `migrate` применяет миграции и завершается, `api` ждёт его. Начальные данные он не вносит: `docker compose --profile full run --rm migrate pnpm --filter @taxi/api db:seed`. В образе `NODE_ENV=production`, поэтому вымышленных людей там не будет.
+- Сервис `migrate` применяет миграции и завершается, `api` ждёт его. Начальные данные он не вносит: `docker compose --profile full run --rm migrate pnpm --filter @taxi/api db:seed`. Вымышленных людей он добавит, только если `NODE_ENV` не `production`.
 - Клиент Prisma (`apps/api/src/generated`) в git не хранится. `turbo` создаёт его сам, вручную: `pnpm --filter @taxi/api db:generate`.
 - T-402 добавит сервис `worker` (`node apps/api/dist/worker.js`). Сейчас он сразу завершается, Docker перезапускал бы его по кругу.
 
@@ -271,6 +273,7 @@ COPY --from=build /app/apps/admin/dist/admin/browser /usr/share/nginx/html
 
 | Переменная | Пример для разработки | Зачем |
 |---|---|---|
+| `NODE_ENV` | `development` | На боевом сервере **обязательно** `production`: запрещает `console` и секреты из `.env.example`, не создаёт вымышленных людей |
 | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | `taxi`, `taxi`, `taxi` | База |
 | `POSTGRES_PORT` | `5432` | Порт базы на компьютере. Занят: поменять здесь и в `DATABASE_URL` |
 | `DATABASE_URL` | `postgresql://taxi:taxi@localhost:5432/taxi` | Для запуска без Docker |
