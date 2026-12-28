@@ -141,18 +141,6 @@ taxi/
 ```yaml
 name: taxi
 
-x-api: &api
-  build:
-    context: .
-    dockerfile: docker/api.Dockerfile
-  env_file: .env
-  environment:
-    DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
-    REDIS_URL: redis://redis:6379
-  volumes:
-    - files:/data/files
-  restart: unless-stopped
-
 services:
   db:
     image: postgres:17-alpine
@@ -160,59 +148,59 @@ services:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
-    ports: ["127.0.0.1:5432:5432"]
+    # порт меняется в .env: 5432 часто занят PostgreSQL, установленным без Docker
+    ports: ['127.0.0.1:${POSTGRES_PORT:-5432}:5432']
     volumes:
       - db:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
       interval: 5s
       retries: 20
     restart: unless-stopped
 
   redis:
     image: redis:8-alpine
-    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
-    ports: ["127.0.0.1:6379:6379"]
+    command: ['redis-server', '--appendonly', 'yes', '--maxmemory-policy', 'noeviction']
+    ports: ['127.0.0.1:6379:6379']
     volumes:
       - redis:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ['CMD', 'redis-cli', 'ping']
       interval: 5s
       retries: 20
     restart: unless-stopped
 
-  migrate:
-    <<: *api
-    command: ["pnpm", "--filter", "@taxi/api", "db:deploy"]
-    restart: "no"
-    profiles: ["full"]
+  # migrate добавит T-003 вместе с Prisma, worker добавит T-402: пока он сразу завершается,
+  # и Docker перезапускал бы его по кругу
+  api:
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      REDIS_URL: redis://redis:6379
+    volumes:
+      - files:/data/files
+    ports: ['3000:3000']
+    profiles: ['full']
     depends_on:
       db: { condition: service_healthy }
-
-  api:
-    <<: *api
-    command: ["node", "apps/api/dist/main.js"]
-    ports: ["3000:3000"]
-    profiles: ["full"]
-    depends_on:
-      migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
-
-  worker:
-    <<: *api
-    command: ["node", "apps/api/dist/worker.js"]
-    profiles: ["full"]
-    depends_on:
-      migrate: { condition: service_completed_successfully }
-      redis: { condition: service_healthy }
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:3000/health']
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
 
   admin:
     build:
       context: .
       dockerfile: docker/admin.Dockerfile
-    ports: ["4200:80"]
-    profiles: ["full"]
-    depends_on: [api]
+    ports: ['4200:80']
+    profiles: ['full']
+    depends_on:
+      api: { condition: service_healthy }
     restart: unless-stopped
 
 volumes:
@@ -221,21 +209,19 @@ volumes:
   files:
 ```
 
-- Каждый день: `docker compose up -d` поднимает только базу и Redis, `api`, `worker` и админка запускаются через `pnpm dev`.
+- Каждый день: `docker compose up -d` поднимает только базу и Redis. `api`, `worker` и админка запускаются через `pnpm dev`.
 - Всё вместе: `docker compose --profile full up -d --build`.
 
 `docker/api.Dockerfile`:
 
 ```dockerfile
 FROM node:24-alpine
-RUN apk add --no-cache openssl && npm install -g pnpm@12
+RUN npm install -g pnpm@12.30.1
 WORKDIR /app
-COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
-RUN pnpm fetch
 COPY . .
-# prisma.config.ts требует адрес базы даже для generate, подключения здесь нет
-RUN pnpm install --offline --frozen-lockfile --filter "@taxi/api..." \
- && DATABASE_URL=postgresql://build:build@localhost:5432/build pnpm --filter "@taxi/api" exec prisma generate \
+# --filter ставит только нужное серверу, без React Native. Скачанное хранится в кеше сборки
+RUN --mount=type=cache,id=pnpm,target=/pnpm-store \
+    pnpm install --frozen-lockfile --store-dir /pnpm-store --filter "@taxi/api..." \
  && pnpm --filter "@taxi/api..." build
 ENV NODE_ENV=production
 RUN mkdir -p /data/files && chown -R node:node /data/files
@@ -248,12 +234,11 @@ CMD ["node", "apps/api/dist/main.js"]
 
 ```dockerfile
 FROM node:24-alpine AS build
-RUN npm install -g pnpm@12
+RUN npm install -g pnpm@12.30.1
 WORKDIR /app
-COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
-RUN pnpm fetch
 COPY . .
-RUN pnpm install --offline --frozen-lockfile --filter "@taxi/admin..." \
+RUN --mount=type=cache,id=pnpm,target=/pnpm-store \
+    pnpm install --frozen-lockfile --store-dir /pnpm-store --filter "@taxi/admin..." \
  && pnpm --filter "@taxi/admin..." build
 
 FROM nginx:alpine
@@ -261,11 +246,12 @@ COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/apps/admin/dist/admin/browser /usr/share/nginx/html
 ```
 
-В `docker/nginx.conf`: `/api/` и `/socket.io/` проксируются на `api:3000` (для второго нужны заголовки `Upgrade`), остальное отдаёт `index.html`. В `.dockerignore`: `node_modules`, `dist`, `.expo`, `.env`, `.git`.
+В `docker/nginx.conf`: `/api/` и `/socket.io/` проксируются на `api:3000` (для второго нужны заголовки `Upgrade`), остальное отдаёт `index.html`. Адрес `/api/v1/...` приходит на сервер как `/v1/...`. В `.dockerignore`: `node_modules`, `dist`, `.expo`, `.env`, `.git`, папки `android` и `ios`.
 
 - pnpm не запускает установочные скрипты пакетов сам. Нужным (`prisma`, `@prisma/engines`, `esbuild`) разрешить в `pnpm-workspace.yaml`.
 - Скрипты `@taxi/api`: `db:migrate` (`prisma migrate dev`), `db:deploy` (`prisma migrate deploy`), `db:seed` (`prisma db seed`). В корне есть команды с теми же именами.
-- `docker-compose.yml` проверен командой `docker compose config`. Сборка образов ещё не запускалась, это часть задачи T-002.
+- T-003 добавит сервис `migrate` (`pnpm --filter @taxi/api db:deploy`, `restart: "no"`), `api` ждёт его завершения. В `api.Dockerfile` понадобится `apk add openssl` и `prisma generate`: ему нужен адрес базы, подойдёт любой, подключения при сборке нет.
+- T-402 добавит сервис `worker` (`node apps/api/dist/worker.js`). Сейчас он сразу завершается, Docker перезапускал бы его по кругу.
 
 ## 8. Переменные окружения
 
@@ -274,6 +260,7 @@ COPY --from=build /app/apps/admin/dist/admin/browser /usr/share/nginx/html
 | Переменная | Пример для разработки | Зачем |
 |---|---|---|
 | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | `taxi`, `taxi`, `taxi` | База |
+| `POSTGRES_PORT` | `5432` | Порт базы на компьютере. Занят: поменять здесь и в `DATABASE_URL` |
 | `DATABASE_URL` | `postgresql://taxi:taxi@localhost:5432/taxi` | Для запуска без Docker |
 | `REDIS_URL` | `redis://localhost:6379` | |
 | `API_URL`, `ADMIN_URL` | `http://localhost:3000`, `http://localhost:4200` | Ссылки, CORS |
@@ -294,6 +281,6 @@ COPY --from=build /app/apps/admin/dist/admin/browser /usr/share/nginx/html
 ## 9. Ветки и проверки
 
 - Ветка на задачу: `T-203-seat-hold`. В `main` только через запрос на слияние.
-- Проверки в CI: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `prisma validate`, сверка ключей `ru.json` и `tg.json`.
+- Проверки в CI: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` (`.github/workflows/ci.yml`). Сверка ключей `ru.json` и `tg.json` это тест в `packages/i18n`. `prisma validate` добавит T-003.
 - Миграции только вперёд. Чужую применённую миграцию не правим.
 - Меняешь схему запроса: сначала `packages/shared` и [05-api.md](05-api.md), потом сервер и экраны.

@@ -36,7 +36,7 @@ claude
 
 ## Запуск
 
-> `docker compose` и `.env.example` появятся в T-002, `pnpm db:*` в T-003. До этого работают `pnpm install` и `pnpm dev`.
+> `pnpm db:*` появятся в T-003, до этого их пропускаем. Порт 5432 занят: поменяйте `POSTGRES_PORT` и `DATABASE_URL` в `.env`.
 
 ```bash
 cp .env.example .env

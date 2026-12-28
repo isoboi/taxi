@@ -1,0 +1,11 @@
+**/node_modules
+**/dist
+**/.turbo
+**/.angular
+**/.expo
+**/.env
+**/.env.*
+apps/*/android
+apps/*/ios
+.git
+.idea
