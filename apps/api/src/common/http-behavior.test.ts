@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { startApp } from '../../test/app.js';
 import { createDatabase } from '../../test/database.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
+import { Public } from '../modules/auth/auth.guard.js';
 import { AppError } from './app-error.js';
 import { Clock } from './clock.js';
 import {
@@ -20,6 +21,7 @@ const actorId = '00000000-0000-7000-8000-000000000001';
 const cityBody = z.object({ name: z.string().min(1), actor: z.uuid().default(actorId) });
 type CityBody = z.infer<typeof cityBody>;
 
+@Public()
 @Controller('test')
 class TestController {
   constructor(

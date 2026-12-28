@@ -9,7 +9,7 @@ REST для действий, WebSocket для обновлений. Схемы 
 - Формат JSON, поля в `camelCase`.
 - Время: ISO 8601 с поясом (`2026-12-26T10:00:00+05:00`). День: `2026-12-26`.
 - Деньги: целые дирамы.
-- Вход: `Authorization: Bearer <access>`. Access живёт 15 минут, refresh 30 дней и меняется при каждом обновлении.
+- Вход: `Authorization: Bearer <access>`. Access живёт `access_ttl_min`, refresh `refresh_ttl_days` и меняется при каждом обновлении. Вход нужен всем методам, кроме помеченных «без входа».
 - Заголовок `X-App: passenger` или `driver` и `X-App-Version`. Слишком старая версия получает `426 UPDATE_REQUIRED`.
 - `Accept-Language: ru` или `tg`.
 - Все методы, которые что-то меняют, принимают `Idempotency-Key` (UUID). Для занятия места, взятия поездки, посадки, выезда, завершения и пополнения он **обязателен**. Повтор с тем же ключом возвращает прежний ответ, с тем же ключом и другим телом `409 IDEMPOTENCY_MISMATCH`. После ошибки ключ свободен, запрос можно повторить. Методы до входа ключ не принимают: там работает ограничение частоты.
@@ -49,7 +49,8 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `LOW_BALANCE` | 409 | `COM-7` | Экран баланса, `details.need`, `details.balance` |
 | `TOO_EARLY` | 409 | `BOARD-3` | Через сколько минут можно |
 | `IDEMPOTENCY_MISMATCH` | 409 | Ключ уже использован для другого запроса | «Попробуйте ещё раз» с новым ключом |
-| `OTP_INVALID`, `OTP_EXPIRED` | 400 | Код входа | |
+| `OTP_INVALID`, `OTP_EXPIRED` | 400 | Код неверный. Код вышел, использован или кончились попытки | Ввести ещё раз. Получить новый |
+| `OTP_NOT_SENT` | 409 | Код не ушёл, например нет Telegram | «Получить по SMS», ждать минуту не нужно |
 | `RATE_LIMITED` | 429 | Слишком часто | `details.retryAfterSec` |
 | `UPDATE_REQUIRED` | 426 | Старая версия | «Обновите приложение» |
 | `INTERNAL` | 500 | | «Попробуйте ещё раз» |
@@ -58,9 +59,10 @@ REST для действий, WebSocket для обновлений. Схемы 
 
 | Метод | Что делает |
 |---|---|
-| `POST /auth/code` | `{ phone, channel: "telegram" \| "sms" }`. Не чаще раза в минуту и 5 раз в час на номер |
-| `POST /auth/verify` | `{ phone, code, name?, language, app }` → `{ access, refresh, user, isNew }`. 5 попыток на код |
-| `POST /auth/refresh`, `POST /auth/logout` | |
+| `POST /auth/code` | Без входа. `{ phone, channel: "telegram" \| "sms" }` → `{ expiresAt, resendAfterSec }`. Лимиты: настройки `otp_*`. Телефон `+992` и 9 цифр |
+| `POST /auth/verify` | Без входа. `{ phone, code, name?, language, app }` → `{ access, refresh, user, isNew }`. Новый человек без имени: `VALIDATION` с полем `name`, код остаётся в силе |
+| `POST /auth/refresh` | Без входа. `{ refresh }` → `{ access, refresh }`. Повтор прежнего токена в течение `refresh_grace_sec` вернёт тот же новый, позже закроет все входы человека |
+| `POST /auth/logout` | Без входа. `{ refresh }` → `204`. Доступ пропадает сразу |
 | `GET /me`, `PATCH /me` | Имя, язык |
 | `DELETE /me` | Удаление аккаунта, `REG-5` |
 | `PUT /me/device` | `{ pushToken, platform, pushEnabled }` |

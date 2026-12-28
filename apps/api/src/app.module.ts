@@ -4,10 +4,12 @@ import { CommonModule } from './common/common.module.js';
 import { ErrorFilter } from './common/error.filter.js';
 import { RequestLogMiddleware } from './common/request-log.middleware.js';
 import { HealthController } from './health.controller.js';
+import { AuthModule } from './modules/auth/auth.module.js';
 import { SettingsModule } from './modules/settings/settings.module.js';
+import { UsersModule } from './modules/users/users.module.js';
 
 @Module({
-  imports: [CommonModule, SettingsModule],
+  imports: [CommonModule, AuthModule, SettingsModule, UsersModule],
   controllers: [HealthController],
   providers: [{ provide: APP_FILTER, useClass: ErrorFilter }],
 })

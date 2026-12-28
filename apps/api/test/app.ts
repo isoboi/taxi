@@ -25,6 +25,7 @@ export const testEnv = {
   NODE_ENV: 'test',
   DATABASE_URL: 'postgresql://user:secret@127.0.0.1:1/none',
   REDIS_URL: 'redis://127.0.0.1:1',
+  TRUST_PROXY_HOPS: '0',
   API_URL: 'http://localhost:3000',
   ADMIN_URL: 'http://localhost:4200',
   JWT_SECRET: 'test-user',

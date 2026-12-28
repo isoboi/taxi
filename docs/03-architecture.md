@@ -278,6 +278,7 @@ COPY --from=build /app/apps/admin/dist/admin/browser /usr/share/nginx/html
 | `POSTGRES_PORT` | `5432` | Порт базы на компьютере. Занят: поменять здесь и в `DATABASE_URL` |
 | `DATABASE_URL` | `postgresql://taxi:taxi@localhost:5432/taxi` | Для запуска без Docker |
 | `REDIS_URL` | `redis://localhost:6379` | |
+| `TRUST_PROXY_HOPS` | `0` | Сколько своих прокси перед API. На боевом сервере за nginx `1`, иначе лимит по адресу посчитает всех за одного |
 | `API_URL`, `ADMIN_URL` | `http://localhost:3000`, `http://localhost:4200` | Ссылки, CORS |
 | `JWT_SECRET`, `STAFF_JWT_SECRET` | случайные | Разные для людей и сотрудников |
 | `FILES_KEY`, `FILES_DIR` | 32 байта base64, `/data/files` | Документы |

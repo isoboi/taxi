@@ -214,6 +214,9 @@ model Session {
   userId      String    @db.Uuid
   app         String
   refreshHash String    @unique
+  /// Прежний refresh ещё недолго принимаем: ответ с новым мог потеряться
+  prevRefreshHash String?
+  rotatedAt   DateTime? @db.Timestamptz(3)
   expiresAt   DateTime  @db.Timestamptz(3)
   revokedAt   DateTime? @db.Timestamptz(3)
   user        User      @relation(fields: [userId], references: [id])

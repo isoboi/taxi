@@ -42,6 +42,14 @@ export const settingsSchema = z.object({
   offer_gap_min: whole,
   auto_complete_after_min: positive,
   max_active_requests: positive,
+  otp_ttl_min: positive.max(60),
+  otp_attempts: positive,
+  otp_resend_sec: positive,
+  otp_phone_per_hour: positive,
+  otp_ip_per_hour: positive,
+  access_ttl_min: positive,
+  refresh_ttl_days: positive,
+  refresh_grace_sec: whole,
   dispatcher_phone: z.string().nullable(),
   emergency_numbers: z.array(z.string()),
 });
@@ -75,6 +83,7 @@ export const PUBLIC_SETTINGS = {
   dayEnd: 'day_end',
   timeStepMin: 'time_step_min',
   maxActiveRequests: 'max_active_requests',
+  otpResendSec: 'otp_resend_sec',
   dispatcherPhone: 'dispatcher_phone',
   emergencyNumbers: 'emergency_numbers',
 } as const satisfies Record<string, keyof Settings>;

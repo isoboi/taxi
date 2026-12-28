@@ -2,6 +2,7 @@ import { Global, Module } from '@nestjs/common';
 import { Clock } from './clock.js';
 import { ENV, parseEnv } from './env.js';
 import { IdempotencyService } from './idempotency.js';
+import { IpLimitService } from './ip-limit.service.js';
 import { PrismaService } from './prisma.service.js';
 import { RedisService } from './redis.service.js';
 
@@ -13,7 +14,8 @@ import { RedisService } from './redis.service.js';
     PrismaService,
     RedisService,
     IdempotencyService,
+    IpLimitService,
   ],
-  exports: [ENV, Clock, PrismaService, RedisService, IdempotencyService],
+  exports: [ENV, Clock, PrismaService, RedisService, IdempotencyService, IpLimitService],
 })
 export class CommonModule {}
