@@ -1,0 +1,168 @@
+import { radius, size, space } from '@taxi/tokens';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { format } from '@taxi/i18n';
+import { IconButton } from './icon-button';
+import { Icon } from './icons';
+import { Txt } from './text';
+import { useColors, useMessages } from './theme';
+
+interface SegmentedProps<Value extends string> {
+  /** Что выбирают: читает диктор. */
+  label: string;
+  options: readonly { value: Value; label: string }[];
+  value: Value;
+  onChange: (value: Value) => void;
+}
+
+export function Segmented<Value extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: SegmentedProps<Value>) {
+  const colors = useColors();
+  return (
+    <View
+      accessibilityRole="radiogroup"
+      accessibilityLabel={label}
+      style={[styles.segmented, { backgroundColor: colors.well }]}
+    >
+      {options.map((option) => {
+        const selected = option.value === value;
+        return (
+          <Pressable
+            key={option.value}
+            accessibilityRole="radio"
+            accessibilityLabel={option.label}
+            accessibilityState={{ checked: selected }}
+            onPress={() => onChange(option.value)}
+            style={[
+              styles.segment,
+              // длинное слово среди четырёх иначе рвётся посередине
+              options.length > 2 ? styles.segmentByText : styles.segmentEqual,
+              selected && { backgroundColor: colors.selected },
+            ]}
+          >
+            <Txt variant="small" color={selected ? 'onSelected' : 'text'} center>
+              {option.label}
+            </Txt>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+interface StepperProps {
+  label: string;
+  value: string;
+  onLess: () => void;
+  onMore: () => void;
+  canLess?: boolean;
+  canMore?: boolean;
+}
+
+export function Stepper({
+  label,
+  value,
+  onLess,
+  onMore,
+  canLess = true,
+  canMore = true,
+}: StepperProps) {
+  const { ui } = useMessages();
+  return (
+    <View style={styles.stepper}>
+      <IconButton
+        icon="minus"
+        label={`${label}: ${ui.less}`}
+        onPress={onLess}
+        disabled={!canLess}
+      />
+      <View
+        accessible
+        accessibilityLabel={`${label}: ${value}`}
+        accessibilityLiveRegion="polite"
+        style={styles.stepperValue}
+      >
+        <Txt variant="label" color="muted" center>
+          {label}
+        </Txt>
+        <Txt variant="number" center>
+          {value}
+        </Txt>
+      </View>
+      <IconButton icon="plus" label={`${label}: ${ui.more}`} onPress={onMore} disabled={!canMore} />
+    </View>
+  );
+}
+
+const MAX_STARS = 5;
+
+interface StarsProps {
+  value: number;
+  /** Нет: просто показываем оценку. */
+  onChange?: (value: number) => void;
+}
+
+export function Stars({ value, onChange }: StarsProps) {
+  const { ui } = useMessages();
+  const stars = Array.from({ length: MAX_STARS }, (_, index) => index + 1);
+  if (!onChange)
+    return (
+      <View
+        accessible
+        accessibilityRole="image"
+        accessibilityLabel={format(ui.stars, { value, max: MAX_STARS })}
+        style={styles.stars}
+      >
+        {stars.map((star) => (
+          <Icon
+            key={star}
+            name="star"
+            size={18}
+            color="holdLine"
+            filled={star <= Math.round(value)}
+          />
+        ))}
+      </View>
+    );
+  return (
+    <View accessibilityRole="radiogroup" style={styles.stars}>
+      {stars.map((star) => (
+        <Pressable
+          key={star}
+          accessibilityRole="radio"
+          accessibilityLabel={format(ui.star, { value: star, max: MAX_STARS })}
+          accessibilityState={{ checked: star === value }}
+          onPress={() => onChange(star)}
+          style={styles.star}
+        >
+          <Icon name="star" size={36} color="holdLine" filled={star <= value} />
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  segmented: {
+    flexDirection: 'row',
+    borderRadius: radius.segmented,
+    padding: 3,
+    gap: 2,
+  },
+  segment: {
+    minHeight: size.touch,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.segment,
+    paddingHorizontal: space.xs,
+  },
+  segmentEqual: { flex: 1 },
+  segmentByText: { flexGrow: 1, flexShrink: 1 },
+  stepper: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  stepperValue: { flex: 1 },
+  stars: { flexDirection: 'row' },
+  star: { width: size.touch, height: size.touch, alignItems: 'center', justifyContent: 'center' },
+});
