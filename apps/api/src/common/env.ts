@@ -21,11 +21,12 @@ const schema = z
     }),
     FILES_DIR: text,
     OTP_PROVIDER: z.enum(['console', 'live']),
-    SMS_PROVIDER: text,
+    SMS_PROVIDER: z.enum(['console', 'osonsms']),
     PUSH_PROVIDER: z.enum(['console', 'expo']),
     TELEGRAM_GATEWAY_TOKEN: text.optional(),
     SMS_API_URL: url(/^https?$/).optional(),
     SMS_API_KEY: text.optional(),
+    SMS_LOGIN: text.optional(),
     SMS_SENDER: text.optional(),
     MAP_STYLE_URL: url(/^https?$/).optional(),
     SENTRY_DSN: url(/^https?$/).optional(),
@@ -40,7 +41,7 @@ const schema = z
     if (env.OTP_PROVIDER === 'live' && !env.TELEGRAM_GATEWAY_TOKEN)
       fail('TELEGRAM_GATEWAY_TOKEN', 'нужен при OTP_PROVIDER=live');
     if (env.SMS_PROVIDER !== 'console')
-      for (const key of ['SMS_API_URL', 'SMS_API_KEY', 'SMS_SENDER'] as const)
+      for (const key of ['SMS_API_URL', 'SMS_API_KEY', 'SMS_LOGIN', 'SMS_SENDER'] as const)
         if (!env[key]) fail(key, 'нужен, если SMS_PROVIDER не console');
 
     if (env.NODE_ENV !== 'production') return;

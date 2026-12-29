@@ -285,10 +285,10 @@ COPY --from=build /app/apps/admin/dist/admin/browser /usr/share/nginx/html
 | `FILES_KEY`, `FILES_DIR` | 32 байта base64, `/data/files` | Документы |
 | `ADMIN_INITIAL_PASSWORD` | `dev-only-admin` | Первый вход |
 | `OTP_PROVIDER` | `console` | `console`, `live` |
-| `SMS_PROVIDER` | `console` | `console`, имя поставщика |
+| `SMS_PROVIDER` | `console` | `console`, `osonsms` |
 | `PUSH_PROVIDER` | `console` | `console`, `expo` |
 | `TELEGRAM_GATEWAY_TOKEN` | | Код входа |
-| `SMS_API_URL`, `SMS_API_KEY`, `SMS_SENDER` | | |
+| `SMS_API_URL`, `SMS_API_KEY`, `SMS_LOGIN`, `SMS_SENDER` | | OsonSMS: `https://api.osonsms.com`, токен, логин и имя отправителя из договора |
 | `MAP_STYLE_URL` | | Карта |
 | `SENTRY_DSN` | | Ошибки |
 | `EXPO_PUBLIC_API_URL` | `http://192.168.x.x:3000` | В приложениях. Адрес компьютера в сети, не `localhost` |

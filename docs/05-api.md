@@ -59,7 +59,7 @@ REST для действий, WebSocket для обновлений. Схемы 
 
 | Метод | Что делает |
 |---|---|
-| `POST /auth/code` | Без входа. `{ phone, channel: "telegram" \| "sms" }` → `{ expiresAt, resendAfterSec }`. Лимиты: настройки `otp_*`. Телефон `+992` и 9 цифр |
+| `POST /auth/code` | Без входа. `{ phone, channel: "telegram" \| "sms", language? }` → `{ expiresAt, resendAfterSec }`. Лимиты: настройки `otp_*`. Телефон `+992` и 9 цифр. `language` это язык SMS, без него `ru` |
 | `POST /auth/verify` | Без входа. `{ phone, code, name?, language, app }` → `{ access, refresh, user, isNew }`. Новый человек без имени: `VALIDATION` с полем `name`, код остаётся в силе |
 | `POST /auth/refresh` | Без входа. `{ refresh }` → `{ access, refresh }`. Повтор прежнего токена в течение `refresh_grace_sec` вернёт тот же новый, позже закроет все входы человека |
 | `POST /auth/logout` | Без входа. `{ refresh }` → `204`. Доступ пропадает сразу |
@@ -188,6 +188,7 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `POST /admin/documents/{id}/review` | модератор, админ |
 | `POST /admin/drivers/{id}/decision` | модератор, админ |
 | `GET /admin/files/{key}` | модератор, админ. Каждый просмотр в журнал |
+| `DELETE /admin/users/{id}` | диспетчер, админ. Удаление аккаунта по звонку, `REG-5`. Запись в журнал |
 | `GET /admin/blocks` | все |
 | `POST /admin/blocks/{id}/lift` | админ, `{ reason }` |
 | `GET,POST,PATCH /admin/cities`, `/routes`, `/meeting-places` | читают все, меняет админ |

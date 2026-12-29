@@ -76,7 +76,7 @@ export class AuthService {
     });
 
     try {
-      await this.sender.send(input, code, settings.otp_ttl_min * 60);
+      await this.sender.send(input, code, settings.otp_ttl_min * 60, id);
     } catch (error) {
       this.logger.error(
         redact(`Код не отправлен: ${error instanceof Error ? error.message : String(error)}`),

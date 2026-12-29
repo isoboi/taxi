@@ -9,9 +9,10 @@ const production = {
   STAFF_JWT_SECRET: 'b'.repeat(32),
   OTP_PROVIDER: 'live',
   TELEGRAM_GATEWAY_TOKEN: 'token',
-  SMS_PROVIDER: 'some',
+  SMS_PROVIDER: 'osonsms',
   SMS_API_URL: 'https://sms.example',
   SMS_API_KEY: 'key',
+  SMS_LOGIN: 'taxi',
   SMS_SENDER: 'taxi',
   PUSH_PROVIDER: 'expo',
 };
@@ -35,7 +36,9 @@ it('не показывает значения', () => {
 it.each([
   ['STAFF_JWT_SECRET', { STAFF_JWT_SECRET: testEnv.JWT_SECRET }],
   ['TELEGRAM_GATEWAY_TOKEN', { OTP_PROVIDER: 'live' }],
-  ['SMS_API_KEY', { SMS_PROVIDER: 'some' }],
+  ['SMS_API_KEY', { SMS_PROVIDER: 'osonsms' }],
+  ['SMS_LOGIN', { SMS_PROVIDER: 'osonsms' }],
+  ['SMS_PROVIDER', { SMS_PROVIDER: 'неизвестный' }],
 ])('%s: связанные переменные', (name, extra) => {
   expect(() => parseEnv({ ...testEnv, ...extra })).toThrow(name);
 });

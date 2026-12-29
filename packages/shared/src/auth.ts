@@ -8,6 +8,8 @@ export const personNameSchema = z.string().trim().min(1).max(50);
 export const requestCodeSchema = z.object({
   phone: phoneSchema,
   channel: z.enum(['telegram', 'sms']),
+  /** Язык текста SMS. */
+  language: languageSchema.default('ru'),
 });
 export type RequestCode = z.infer<typeof requestCodeSchema>;
 
