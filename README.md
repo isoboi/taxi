@@ -81,6 +81,7 @@ pnpm --filter @taxi/passenger start
 | [11-design-system](docs/11-design-system.md) | Цвета, шрифт, компоненты |
 | [12-testing-security](docs/12-testing-security.md) | Тесты, приёмка, безопасность |
 | [13-tasks](docs/13-tasks.md) | **С чего начать** |
+| [14-accounts](docs/14-accounts.md) | Аккаунты, ключи, поставщики |
 
 ## С чего начать команде
 
