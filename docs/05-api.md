@@ -86,8 +86,8 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `GET /requests?scope=active\|past` | «Мои поездки»: впереди от старых заявок к новым, прошлые наоборот |
 | `GET /requests/{id}` | Всё для экранов 5 и 6. Номер машины и телефон водителя добавит T-301 |
 | `PATCH /requests/{id}/time` | «Изменить время», `TIME-10`. `{ time, shift }` → заявка. Водитель уже есть: `TRIP_CHANGED` |
-| `GET /requests/{id}/cancel-preview` | `{ isFree, reason, noShowCount }`, показать до отмены |
-| `POST /requests/{id}/cancel` | |
+| `GET /requests/{id}/cancel-preview` | `{ isFree, reason, noShowCount }`, показать до отмены. Будет в T-404 |
+| `POST /requests/{id}/cancel` | → заявка. Пока водителя нет, всегда бесплатно (`CANC-5`). Водитель уже есть: `TRIP_CHANGED` до T-404. Повторная отмена отвечает так же |
 | `POST /requests/{id}/agree-short` | «Выехать втроём», `SHORT-5` |
 | `POST /questions/{id}/answer` | `{ answer }`, ответ на любой вопрос |
 | `POST /trips/{id}/share` | → `{ url }` |

@@ -1,1 +1,1 @@
-export { BookedScreen as default } from '../../seat/booked-screen';
+export { RequestScreen as default } from '../../request/request-screen';

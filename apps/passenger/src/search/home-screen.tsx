@@ -1,27 +1,15 @@
-import { format } from '@taxi/i18n';
 import { LoadFailed, useConfig, useErrorText } from '@taxi/mobile';
-import {
-  type AppConfig,
-  CAR_SEATS,
-  type Route,
-  routeSeatPrices,
-  type Shift,
-  toMinutes,
-  toTime,
-} from '@taxi/shared';
+import { type AppConfig, CAR_SEATS, type Route, routeSeatPrices, toTime } from '@taxi/shared';
 import {
   Banner,
   BottomBar,
   Button,
   Card,
   EmptyState,
-  fontStyle,
   Header,
   Screen,
   Segmented,
   Skeleton,
-  Stepper,
-  TimeScale,
   Txt,
   useMessages,
 } from '@taxi/ui';
@@ -30,12 +18,10 @@ import type { ReactNode } from 'react';
 import { useCalendar } from './calendar';
 import { type Choice, type Plan, planFor } from './plan';
 import { RouteCard } from './route-card';
+import { TimePicker } from './time-picker';
 import { useCatalog, useTexts } from './use-catalog';
 import { useChoice } from './use-choice';
 import { useNow } from './use-now';
-
-/** С чего начинает новый человек. */
-const START = { day: 'today', time: toMinutes('09:00'), shift: 'min60', seats: 1 } as const;
 
 /** Экран 2а. */
 export function HomeScreen() {
@@ -66,7 +52,7 @@ export function HomeScreen() {
         config={config.data}
         routes={routes}
         route={route}
-        choice={{ ...START, ...choice, routeId: route.id }}
+        choice={{ ...choice, routeId: route.id }}
         onChange={save}
       />
     );
@@ -111,7 +97,6 @@ function SearchForm({ header, banner, config, routes, route, choice, onChange }:
 
   const { seats, shift } = choice;
   const isWholeCar = seats === CAR_SEATS;
-  const [from, to] = [toTime(plan.window.start), toTime(plan.window.end)];
 
   const chooseDay = (day: 'now' | Plan['day']) => {
     if (day === 'now') router.push({ pathname: '/now', params: { routeId: route.id, seats } });
@@ -152,41 +137,7 @@ function SearchForm({ header, banner, config, routes, route, choice, onChange }:
           value={plan.day}
           onChange={chooseDay}
         />
-        <Stepper
-          label={t.time}
-          value={toTime(plan.time)}
-          canLess={plan.time > plan.first}
-          canMore={plan.time < plan.last}
-          onLess={() => change({ time: plan.time - config.timeStepMin })}
-          onMore={() => change({ time: plan.time + config.timeStepMin })}
-        />
-        <TimeScale
-          start={config.dayStart}
-          end={config.dayEnd}
-          from={from}
-          to={to}
-          wish={toTime(plan.time)}
-        />
-        <Txt variant="label" color="muted">
-          {t.shift}
-        </Txt>
-        <Segmented<Shift>
-          label={t.shift}
-          options={[
-            { value: 'exact', label: t.exact },
-            { value: 'min30', label: t.min30 },
-            { value: 'min60', label: t.min60 },
-            { value: 'any', label: t.any },
-          ]}
-          value={shift}
-          onChange={(value) => change({ shift: value })}
-        />
-        <Txt variant="small">
-          {from === to ? format(t.departAt, { time: from }) : format(t.departBetween, { from, to })}{' '}
-          <Txt variant="small" style={{ fontFamily: fontStyle('heading').fontFamily }}>
-            {t.wider}
-          </Txt>
-        </Txt>
+        <TimePicker plan={plan} config={config} shift={shift} onChange={change} />
       </Card>
       <Card>
         <Txt variant="label" color="muted">

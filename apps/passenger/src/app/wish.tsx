@@ -1,5 +1,1 @@
-import { SoonScreen } from '../search/soon-screen';
-
-export default function WishScreen() {
-  return <SoonScreen />;
-}
+export { WishScreen as default } from '../request/wish-screen';

@@ -5,11 +5,9 @@ import {
   intersect,
   type SeatNo,
   seatViewSchema,
-  serviceMinutes,
   somoni,
   type TakeSeats,
   toMinutes,
-  toTime,
   type TripCard,
   tripFullDetailsSchema,
   type TripView,
@@ -21,29 +19,26 @@ import {
   Button,
   Card,
   Countdown,
-  Field,
   Header,
-  PHONE_LENGTH,
-  PhoneField,
   PlaceCard,
   Screen,
   SeatMap,
-  Segmented,
   Sheet,
   Txt,
   useMessages,
 } from '@taxi/ui';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Linking, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { z } from 'zod';
 import { DriverLine } from '../search/car-card';
-import { toSeat, tripMinutes, useTimeText } from '../search/trip-time';
+import { toSeat, tripMinutes, useTimeLeft, useTimeText } from '../search/trip-time';
 import { useCatalog, useTexts } from '../search/use-catalog';
+import { RiderCard, useRider } from '../request/rider-card';
+import { clock, type Notice, useRefusal } from '../request/use-refusal';
 import type { SeatParams } from './seat-screen';
 import { isHeld, type useTripSeats } from './use-trip-seats';
 
-const MAX_NAME = 50;
 type SeenTime = TakeSeats['seenTime'];
 type TripTime = Pick<TripView, 'departsAt' | 'window'>;
 
@@ -51,17 +46,10 @@ const timeChangedSchema = z.object({
   window: z.object({ start: z.string(), end: z.string() }),
   departsAt: z.string().nullable(),
 });
-const busySchema = z.object({ busy: z.object({ start: z.string(), end: z.string() }) });
 const seatsDetailsSchema = z.object({ seats: z.array(seatViewSchema) });
 
 const toSeen = ({ departsAt, window }: TripTime): SeenTime =>
   departsAt ? { start: departsAt, end: departsAt } : window;
-const clock = (at: string) => toTime(serviceMinutes(new Date(at)));
-
-interface Notice {
-  text: string;
-  action?: { label: string; onPress: () => void };
-}
 
 interface SeatFormProps {
   params: SeatParams;
@@ -72,19 +60,19 @@ interface SeatFormProps {
 }
 
 export function SeatForm({ params, trip, data, onFull, onClosed }: SeatFormProps) {
-  const { seat: t, trip: tripTexts, search: searchTexts, errors, gallery } = useMessages();
+  const { seat: t, trip: tripTexts, search: searchTexts, errors } = useMessages();
   const { language } = useLanguage();
   const router = useRouter();
   const texts = useTexts();
   const timeText = useTimeText();
+  const timeLeft = useTimeLeft();
   const errorText = useErrorText();
+  const refusal = useRefusal();
   const config = useConfig().data;
   const route = useCatalog().data?.routes.find(({ id }) => id === params.routeId);
   const { view, busy, hold, take, change, free } = trip;
 
-  const [who, setWho] = useState<'me' | 'other'>('me');
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
+  const form = useRider();
   const [notice, setNotice] = useState<Notice | null>(null);
   /** TIME-12: с каким временем человек согласен. Изменилось: спросим, а не запишем молча. */
   const [agreed, setAgreed] = useState(() => toSeen(data));
@@ -99,7 +87,7 @@ export function SeatForm({ params, trip, data, onFull, onClosed }: SeatFormProps
 
   // в списке человек видел время, общее для него и группы: здесь показываем то же
   const { time, shift } = params;
-  const whole = tripMinutes(data);
+  const whole = timeLeft(data);
   const wanted =
     config && time && shift
       ? windowFor(toMinutes(time), shift, toMinutes(config.dayStart), toMinutes(config.dayEnd))
@@ -137,32 +125,8 @@ export function SeatForm({ params, trip, data, onFull, onClosed }: SeatFormProps
         await free();
         void view.refetch();
         break;
-      case 'TIME_CONFLICT': {
-        const other = busySchema.safeParse(details);
-        if (!other.success) break;
-        const { start, end } = other.data.busy;
-        const when = format(t.busy, { from: clock(start), to: clock(end) });
-        return setNotice({ text: `${errors.TIME_CONFLICT}. ${when}` });
-      }
-      case 'TOO_MANY_REQUESTS_ACTIVE':
-        return setNotice({
-          text: errors[code],
-          action: { label: t.openTrips, onPress: () => router.navigate('/trips') },
-        });
-      case 'PASSENGER_RESTRICTED': {
-        const dispatcher = config?.dispatcherPhone;
-        return setNotice({
-          text: errors[code],
-          ...(dispatcher && {
-            action: {
-              label: gallery.callDispatcher,
-              onPress: () => void Linking.openURL(`tel:${dispatcher}`).catch(() => undefined),
-            },
-          }),
-        });
-      }
     }
-    setNotice({ text: errorText(error) });
+    setNotice(refusal(error));
   };
 
   const press = async (seatNo: SeatNo) => {
@@ -190,10 +154,9 @@ export function SeatForm({ params, trip, data, onFull, onClosed }: SeatFormProps
     seats: chosen,
     seenTime,
     ...(time && shift && { search: { time, shift } }),
-    ...(who === 'other' && { rider: { name: name.trim(), phone: `+992${phone}` } }),
+    ...(form.rider && { rider: form.rider }),
   });
 
-  const riderReady = who === 'me' || (name.trim() !== '' && phone.length === PHONE_LENGTH);
   const isFull = data.seats.every(({ status }) => status === 'taken');
   const seatsText = (count: number) => (count === 1 ? t.one : format(t.few, { count }));
   const { place } = data.from;
@@ -246,7 +209,7 @@ export function SeatForm({ params, trip, data, onFull, onClosed }: SeatFormProps
           )}
           <Button
             label={data.driver ? t.take : t.join}
-            disabled={offline || (!unsent && (held.length === 0 || busy || !riderReady))}
+            disabled={offline || (!unsent && (held.length === 0 || busy || !form.ready))}
             onPress={() => send(unsent ?? body(agreed))}
           />
         </BottomBar>
@@ -283,36 +246,7 @@ export function SeatForm({ params, trip, data, onFull, onClosed }: SeatFormProps
         />
       )}
 
-      <Card>
-        <Segmented
-          label={t.who}
-          options={[
-            { value: 'me', label: t.me, disabled: unsent !== null },
-            { value: 'other', label: t.other, disabled: unsent !== null },
-          ]}
-          value={who}
-          onChange={setWho}
-        />
-        {who === 'other' && (
-          <>
-            <Field
-              label={t.name}
-              value={name}
-              onChangeText={setName}
-              maxLength={MAX_NAME}
-              editable={!unsent}
-              autoComplete="off"
-            />
-            <PhoneField
-              label={t.phone}
-              value={phone}
-              onChange={setPhone}
-              hint={t.smsHint}
-              editable={!unsent}
-            />
-          </>
-        )}
-      </Card>
+      <RiderCard form={form} locked={unsent !== null} />
 
       <PlaceCard
         title={placeName}

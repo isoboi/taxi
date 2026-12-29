@@ -133,6 +133,29 @@ export class RequestsService {
     return this.view(tx, id, userId);
   }
 
+  /** CANC-5: пока водителя нет, отмена бесплатна в любое время. С водителем её добавит T-404. */
+  async cancel(tx: Tx, id: string, userId: string): Promise<RequestView> {
+    const found = await tx.request.findFirst({ where: { id, userId } });
+    if (!found) throw new AppError('NOT_FOUND');
+    const serviceDay = { routeId: found.routeId, day: dayOf(found) };
+    await this.matching.lock(tx, serviceDay, userId, id);
+    const { status, tripId } = await tx.request.findUniqueOrThrow({ where: { id } });
+    // ответ на первое нажатие мог потеряться
+    if (status === 'cancelled_by_passenger') return this.view(tx, id, userId);
+    if (!tripId || !['searching', 'grouped'].includes(status)) throw new AppError('TRIP_CHANGED');
+
+    await tx.tripSeat.updateMany({ where: { requestId: id }, data: VACATED });
+    await this.trips.settle(
+      tx,
+      tripId,
+      { type: 'left', actor: `user:${userId}`, data: { requestId: id, reason: 'cancelled' } },
+      { closed: [{ id, to: 'cancelled_by_passenger' }] },
+    );
+    // CANC-12
+    await this.matching.merge(tx, serviceDay);
+    return this.view(tx, id, userId);
+  }
+
   get(id: string, userId: string): Promise<RequestView> {
     return this.view(this.prisma, id, userId);
   }

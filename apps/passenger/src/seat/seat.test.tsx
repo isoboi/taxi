@@ -11,7 +11,7 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { Linking } from 'react-native';
 import { catalog, choose, config, id, NOW, press, show, startApp, THERE } from '../../test/app';
 import { CarsScreen } from '../search/cars-screen';
-import { BookedScreen } from './booked-screen';
+import { RequestScreen } from '../request/request-screen';
 import { SeatScreen } from './seat-screen';
 
 const mockRouter = {
@@ -449,9 +449,9 @@ it('место занято: показываем место, время и су
     isShownToDrivers: false,
     trip: trip(),
   } satisfies RequestView;
-  await show(<BookedScreen />);
+  await show(<RequestScreen />);
   expect(await screen.findByText('Спереди, Сзади справа')).toBeTruthy();
   expect(screen.getByText('320 сомони')).toBeTruthy();
-  await press('На главную');
-  expect(mockRouter.dismissTo).toHaveBeenCalledWith('/');
+  await press('Поездки');
+  expect(mockRouter.dismissTo).toHaveBeenCalledWith('/trips');
 });

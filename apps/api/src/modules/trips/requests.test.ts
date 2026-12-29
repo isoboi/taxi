@@ -15,8 +15,8 @@ import { createDatabase } from '../../../test/database.js';
 import { call, createPeople, type Person, type Reply } from '../../../test/people.js';
 import type { PrismaClient } from '../../generated/prisma/client.js';
 
-const TODAY = '2030-01-10';
-const NOON = new Date(`${TODAY}T12:00:00+05:00`);
+let today = '2030-01-10';
+const noon = () => new Date(`${today}T12:00:00+05:00`);
 const driver = { driverId: id(8, 1), vehicleId: id(9, 1), commissionRate: 0 };
 
 let server: Awaited<ReturnType<typeof startApp>>;
@@ -28,7 +28,7 @@ beforeAll(async () => {
   prisma = database.prisma;
   await seed(prisma, { adminPassword: 'тест', withDevData: true, now: new Date() });
   server = await startApp({ DATABASE_URL: database.url });
-  server.clock.set(NOON);
+  server.clock.set(noon());
   people = await createPeople(server, prisma, 150);
 });
 afterAll(async () => {
@@ -37,14 +37,17 @@ afterAll(async () => {
 });
 
 // каждому тесту свой маршрут и день: чужие заявки не подсядут
+const SLOTS = 24;
 let slot = 0;
 let routeId = '';
 let date = '';
 beforeEach(() => {
   routeId = routes[slot % 2]?.id ?? '';
-  date = addDays(TODAY, 1 + (slot >> 1));
   slot++;
-  server.clock.set(NOON);
+  // заявку берут не дальше чем на две недели: дни кончились, «сегодня» идёт вперёд
+  if (slot % SLOTS === 0) today = addDays(today, SLOTS);
+  date = addDays(today, 1 + ((slot % SLOTS) >> 1));
+  server.clock.set(noon());
 });
 const at = (time: string, day = date) => new Date(`${day}T${time}:00+05:00`).toISOString();
 /** Следующая заявка подана позже предыдущей. */
@@ -209,7 +212,7 @@ describe('сбор группы', () => {
   });
 
   it('CONF-5: заявка на близкое время уже подтверждена', async () => {
-    date = TODAY;
+    date = today;
     server.clock.set(new Date(at('07:30')));
     const whole = { seatsCount: 4, seatWish: 'whole_car' };
     const soon = await ask({ time: '09:00', shift: 'exact', ...whole });
@@ -230,9 +233,9 @@ describe('сбор группы', () => {
 describe('срочная заявка', () => {
   const urgent = { isUrgent: true, date: undefined, time: undefined, shift: undefined };
   const between = (start: string, end: string) => ({
-    window: { start: at(start, TODAY), end: at(end, TODAY) },
+    window: { start: at(start, today), end: at(end, today) },
   });
-  const now = (time: string) => server.clock.set(new Date(at(time, TODAY)));
+  const now = (time: string) => server.clock.set(new Date(at(time, today)));
 
   it('TIME-8: ищет выезд от 30 минут до 2 часов', async () => {
     now('13:59');
@@ -240,7 +243,7 @@ describe('срочная заявка', () => {
     const one = await ask(urgent);
     expect(one).toMatchObject({ isUrgent: true, ...between('14:30', '16:00') });
     // обычная заявка на сегодня с тем же временем: одна машина
-    const other = await ask({ date: TODAY, time: '15:00' });
+    const other = await ask({ date: today, time: '15:00' });
     expect(other.trip?.id).toBe(one.trip?.id);
   });
 
@@ -390,10 +393,83 @@ describe('TIME-10: изменить время', () => {
   });
 });
 
+describe('CANC-5: отмена, пока водителя нет', () => {
+  const cancel = (one: Asked, key?: string) => {
+    tick();
+    return call(server, one.who, 'POST', `/requests/${one.id}/cancel`, undefined, key);
+  };
+  const seatsOf = async (tripId = '') =>
+    (await prisma.tripSeat.findMany({ where: { tripId }, orderBy: { seatNo: 'asc' } })).map(
+      ({ status }) => status,
+    );
+
+  it('место свободно, группа собирается дальше, заявка ушла в прошлые', async () => {
+    const [a, b] = [await ask(), await ask()];
+    expect(parse(await cancel(b))).toMatchObject({
+      status: 'cancelled_by_passenger',
+      seats: [],
+      price: null,
+    });
+    expect(await look(a)).toMatchObject({ status: 'searching', trip: { status: 'gathering' } });
+    expect((await seatsOf(a.trip?.id)).filter((status) => status === 'taken')).toHaveLength(1);
+    const past = await call(server, b.who, 'GET', '/requests?scope=past');
+    expect(requestListSchema.parse(past.json).items.map(({ id }) => id)).toEqual([b.id]);
+    // место в поиске сразу видит следующий
+    expect((await ask()).trip?.id).toBe(a.trip?.id);
+  });
+
+  it('был один: поездка закрыта, одно событие. Повтор отмены ничего не меняет', async () => {
+    const one = await ask();
+    const tripId = one.trip?.id ?? '';
+    const key = randomUUID();
+    const first = parse(await cancel(one, key));
+    expect(parse(await cancel(one, key))).toEqual(first);
+    expect(parse(await cancel(one)).status).toBe('cancelled_by_passenger');
+    const trip = await prisma.trip.findUniqueOrThrow({
+      where: { id: tripId },
+      include: { events: true },
+    });
+    expect(trip).toMatchObject({ status: 'cancelled', version: 2 });
+    expect(trip.events.filter(({ type }) => type === 'left')).toHaveLength(1);
+    expect(await seatsOf(tripId)).toEqual(['free', 'free', 'free', 'free']);
+    // TIME-9: время снова свободно
+    parse(await post(one.who));
+  });
+
+  it('TIME-11: ушёл из полной, время у остальных прежнее', async () => {
+    const group = [];
+    for (let i = 0; i < 4; i++) group.push(await ask());
+    const [a, b] = group;
+    if (!a || !b) throw new Error('нет группы');
+    parse(await cancel(b));
+    expect((await look(a)).trip).toMatchObject({ status: 'gathering', departsAt: at('09:00') });
+  });
+
+  it('CANC-12: замену ищем сразу', async () => {
+    const group = [];
+    for (let i = 0; i < 4; i++) group.push(await ask());
+    const waiting = await ask();
+    expect(waiting.trip?.id).not.toBe(group[0]?.trip?.id);
+    const [, leaving] = group;
+    if (!leaving) throw new Error('нет группы');
+    parse(await cancel(leaving));
+    expect((await look(waiting)).trip).toMatchObject({ id: group[0]?.trip?.id, status: 'full' });
+  });
+
+  it('водитель уже есть или заявка чужая: отказ, ничего не меняется', async () => {
+    const one = await ask();
+    expect(code(await cancel({ ...one, who: people.next() }))).toBe('NOT_FOUND');
+    await prisma.request.update({ where: { id: one.id }, data: { status: 'driver_found' } });
+    expect(code(await cancel(one))).toBe('TRIP_CHANGED');
+    await prisma.request.update({ where: { id: one.id }, data: { status: 'searching' } });
+    expect((await look(one)).seats).toEqual(one.seats);
+  });
+});
+
 describe('границы и личные данные', () => {
   it('неверные заявки', async () => {
     const who = people.next();
-    const today = serviceDay(NOON);
+    const today = serviceDay(noon());
     const wrong = [
       { date: addDays(today, -1) },
       { date: addDays(today, 15) },

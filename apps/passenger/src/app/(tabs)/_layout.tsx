@@ -3,8 +3,10 @@ import { fontStyle, Icon, useColors, useMessages } from '@taxi/ui';
 import { Tabs } from 'expo-router/js-tabs';
 import type { ComponentProps } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { useStartScreen } from '../../request/use-start-screen';
 
 export default function TabsLayout() {
+  useStartScreen();
   const colors = useColors();
   const { tabs } = useMessages();
   const tab = (title: string, icon: ComponentProps<typeof Icon>['name']) => ({

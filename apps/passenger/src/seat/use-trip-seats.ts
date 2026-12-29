@@ -1,4 +1,4 @@
-import { newKey, useApi } from '@taxi/mobile';
+import { useApi, useRepeatKey } from '@taxi/mobile';
 import {
   type HoldSeats,
   holdResultSchema,
@@ -77,12 +77,9 @@ export function useTripSeats(tripId: string) {
     }
   };
 
-  const sent = useRef({ body: '', key: '' });
+  const keyFor = useRepeatKey();
   const take = async (body: TakeSeats) => {
-    // тот же запрос ещё раз: ответ мог потеряться, а место уже занято
-    const text = JSON.stringify(body);
-    if (sent.current.body !== text) sent.current = { body: text, key: newKey() };
-    const { key } = sent.current;
+    const key = keyFor(body);
     setBusy(true);
     try {
       const result = await inTurn(() =>

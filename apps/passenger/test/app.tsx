@@ -1,6 +1,6 @@
 import { AppProvider } from '@taxi/mobile';
 import { type AppConfig, type Catalog, PUBLIC_SETTINGS } from '@taxi/shared';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import * as SecureStore from 'expo-secure-store';
 import type { ReactElement } from 'react';
 
@@ -73,6 +73,13 @@ export const show = (element: ReactElement) =>
       {element}
     </AppProvider>,
   );
-export const press = (name: string | RegExp) =>
-  fireEvent.press(screen.getByRole('button', { name }));
-export const choose = (name: string) => fireEvent.press(screen.getByRole('radio', { name }));
+/** react-query сообщает экрану о новых данных не сразу, а следующим шагом. */
+const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+export const press = async (name: string | RegExp) => {
+  await fireEvent.press(screen.getByRole('button', { name }));
+  await settle();
+};
+export const choose = async (name: string) => {
+  await fireEvent.press(screen.getByRole('radio', { name }));
+  await settle();
+};

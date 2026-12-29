@@ -167,12 +167,16 @@ export class TripsService {
   /**
    * Приводит поездку в порядок после того, как изменились люди или места: общее время,
    * полная ли машина, статусы заявок. Вызывать в той же транзакции, после lock().
+   * closed: заявки, которые этим же событием закрываются. Их места уже освобождены.
    */
   async settle(
     tx: Tx,
     tripId: string,
     event: TripEventInput,
-    { releaseDriver = false } = {},
+    {
+      releaseDriver = false,
+      closed = [],
+    }: { releaseDriver?: boolean; closed?: TripChange['requests'] } = {},
   ): Promise<Trip> {
     for (const kind of ['trip', 'seats'] as const)
       if (!isLocked(tx, kind, tripId)) throw new Error('Сначала lock');
@@ -182,7 +186,11 @@ export class TripsService {
 
     const trip = await tx.trip.findUniqueOrThrow({
       where: { id: tripId },
-      include: { requests: { where: { status: { in: [...ACTIVE] } } } },
+      include: {
+        requests: {
+          where: { status: { in: [...ACTIVE] }, id: { notIn: closed.map(({ id }) => id) } },
+        },
+      },
     });
     const { requests } = trip;
     const hasDriver = !isWithoutDriver(trip.status) && !releaseDriver;
@@ -190,7 +198,12 @@ export class TripsService {
     if (requests.length === 0) {
       // DRV-13: машина водителя ждёт новых пассажиров
       const isWaiting = trip.isDriverCar && hasDriver;
-      return this.change(tx, { tripId, ...(!isWaiting && { to: 'cancelled' }), event });
+      return this.change(tx, {
+        tripId,
+        ...(!isWaiting && { to: 'cancelled' }),
+        requests: closed,
+        event,
+      });
     }
 
     const set: TripChange['set'] = {};
@@ -224,23 +237,24 @@ export class TripsService {
         data: { confirmedAt: this.clock.now() },
       });
 
+    const nextStatus = (confirmedAt: Date | null): RequestStatus => {
+      // CONF-8: ответ «Да, еду» действует и с новым водителем
+      if (hasDriver) return confirmedAt ? 'confirmed' : 'driver_found';
+      return requests.length > 1 ? 'grouped' : 'searching';
+    };
     return this.change(tx, {
       tripId,
       ...(!hasDriver && { to: isFull ? 'full' : 'gathering' }),
       set,
-      requests: requests
-        .filter(({ status }) => status !== 'onboard')
-        .map(({ id, confirmedAt }) => ({
-          id,
-          to: hasDriver
-            ? // CONF-8: ответ «Да, еду» действует и с новым водителем
-              confirmedAt
-              ? 'confirmed'
-              : 'driver_found'
-            : requests.length > 1
-              ? 'grouped'
-              : 'searching',
-        })),
+      requests: [
+        ...closed,
+        ...requests
+          .filter(({ status }) => status !== 'onboard')
+          .map(({ id, confirmedAt }) => ({
+            id,
+            to: nextStatus(confirmedAt),
+          })),
+      ],
       event,
     });
   }

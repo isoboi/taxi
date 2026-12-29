@@ -55,6 +55,50 @@ export function Segmented<Value extends string>({
   );
 }
 
+interface ChoicesProps<Value extends string> {
+  /** Что выбирают: читает диктор. */
+  label: string;
+  options: readonly { value: Value; label: string; note: string }[];
+  disabled?: boolean;
+  value: Value;
+  onChange: (value: Value) => void;
+}
+
+/** Варианты строками: название слева, цена справа. */
+export function Choices<Value extends string>({
+  label,
+  options,
+  disabled = false,
+  value,
+  onChange,
+}: ChoicesProps<Value>) {
+  const colors = useColors();
+  return (
+    <View accessibilityRole="radiogroup" accessibilityLabel={label} style={styles.choices}>
+      {options.map((option) => {
+        const selected = option.value === value;
+        const color = selected ? 'onSelected' : 'text';
+        return (
+          <Pressable
+            key={option.value}
+            accessibilityRole="radio"
+            accessibilityLabel={`${option.label}, ${option.note}`}
+            accessibilityState={{ checked: selected, disabled }}
+            disabled={disabled}
+            onPress={() => onChange(option.value)}
+            style={[styles.choice, { backgroundColor: selected ? colors.selected : colors.well }]}
+          >
+            <Txt variant="strong" color={color}>
+              {option.label}
+            </Txt>
+            <Txt color={color}>{option.note}</Txt>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 interface StepperProps {
   label: string;
   value: string;
@@ -164,6 +208,20 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.4 },
   segmentEqual: { flex: 1 },
   segmentByText: { flexGrow: 1, flexShrink: 1 },
+  choices: { gap: space.sm },
+  choice: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    // с переносом строк середину задаёт alignContent
+    alignContent: 'center',
+    justifyContent: 'space-between',
+    columnGap: space.md,
+    minHeight: size.secondary,
+    borderRadius: radius.small,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+  },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   stepperValue: { flex: 1 },
   stars: { flexDirection: 'row' },

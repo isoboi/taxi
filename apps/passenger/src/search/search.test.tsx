@@ -105,7 +105,7 @@ describe('2а. Куда и когда', () => {
         new Date(2027, 0, 5),
       ),
     );
-    expect(screen.getByRole('radio', { name: '5 января' })).toBeChecked();
+    expect(await screen.findByRole('radio', { name: '5 января' })).toBeChecked();
   });
 
   it('последний выбор остаётся на телефоне, но не для другого человека', async () => {

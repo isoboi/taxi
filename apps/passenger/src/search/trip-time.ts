@@ -1,6 +1,10 @@
 import { format } from '@taxi/i18n';
+import { useConfig } from '@taxi/mobile';
 import { type SeatView, serviceMinutes, toTime, type TripCard, type Window } from '@taxi/shared';
 import { type Seat, useMessages } from '@taxi/ui';
+import { useNow } from './use-now';
+
+const MINUTE_MS = 60_000;
 
 type TripTime = Pick<TripCard, 'departsAt' | 'window'>;
 
@@ -10,6 +14,17 @@ export function tripMinutes({ departsAt, window }: TripTime): Window {
   return departsAt
     ? { start: minutes(departsAt), end: minutes(departsAt) }
     : { start: minutes(window.start), end: minutes(window.end) };
+}
+
+/** То же, но без времени, в которое уже не выехать. В списке машин его отсекает сервер. */
+export function useTimeLeft() {
+  const lead = useConfig().data?.minLeadMin ?? 0;
+  const earliest = (Math.ceil(useNow().getTime() / MINUTE_MS) + lead) * MINUTE_MS;
+  return ({ departsAt, window }: TripTime): Window => {
+    const isLate = Date.parse(window.start) < earliest && earliest <= Date.parse(window.end);
+    const start = isLate ? new Date(earliest).toISOString() : window.start;
+    return tripMinutes({ departsAt, window: { start, end: window.end } });
+  };
 }
 
 /** «Выезд в 10:00» или «С 09:00 до 10:00». */

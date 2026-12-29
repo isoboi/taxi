@@ -62,4 +62,15 @@ export class RequestsController {
     const call = { key, actorId: user.id, operation: `PATCH /requests/${id}/time`, body };
     return this.idempotency.run(call, (tx) => this.requests.changeTime(tx, id, user.id, body));
   }
+
+  @Post(':id/cancel')
+  @HttpCode(200)
+  cancel(
+    @CurrentUser() user: AuthUser,
+    @Param('id', requestId) id: string,
+    @OptionalIdempotencyKey() key: string | undefined,
+  ): Promise<RequestView> {
+    const call = { key, actorId: user.id, operation: `POST /requests/${id}/cancel`, body: null };
+    return this.idempotency.run(call, (tx) => this.requests.cancel(tx, id, user.id));
+  }
 }
