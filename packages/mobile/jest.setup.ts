@@ -3,6 +3,12 @@ jest.mock(
   'react-native-safe-area-context',
   () => jest.requireActual<{ default: object }>('react-native-safe-area-context/jest/mock').default,
 );
+// календарь рисует сам телефон
+jest.mock('@react-native-community/datetimepicker', () => ({
+  __esModule: true,
+  default: () => null,
+  DateTimePickerAndroid: { open: jest.fn() },
+}));
 jest.mock('expo-secure-store', () => {
   const items = new Map<string, string>();
   return {

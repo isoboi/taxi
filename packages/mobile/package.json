@@ -14,6 +14,7 @@
   "peerDependencies": {
     "react": "19.3.0",
     "react-native": "0.88.2",
+    "@react-native-community/datetimepicker": "9.2.1",
     "expo-font": "58.0.12",
     "react-native-safe-area-context": "5.11.1",
     "react-native-svg": "15.16.0",
@@ -22,6 +23,7 @@
     "expo-secure-store": "58.0.4"
   },
   "devDependencies": {
+    "@react-native-community/datetimepicker": "9.2.1",
     "@taxi/config": "workspace:*",
     "eslint": "catalog:",
     "typescript": "catalog:",

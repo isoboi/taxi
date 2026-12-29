@@ -75,13 +75,12 @@ export function useTripSeats(tripId: string) {
     }
   };
 
-  const keyFor = useRepeatKey();
+  const repeatable = useRepeatKey();
   const take = async (body: TakeSeats) => {
-    const key = keyFor(body);
     setBusy(true);
     try {
       const result = await inTurn(() =>
-        api.call(takeResultSchema, 'POST', `${path}/take`, body, key),
+        repeatable(body, (key) => api.call(takeResultSchema, 'POST', `${path}/take`, body, key)),
       );
       touched.current = false;
       return result;

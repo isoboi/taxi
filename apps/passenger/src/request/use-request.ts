@@ -9,7 +9,7 @@ export const requestKey = (id: string) => ['request', id];
 export function useRequest(id: string) {
   const api = useApi();
   const client = useQueryClient();
-  const keyFor = useRepeatKey();
+  const repeatable = useRepeatKey();
   const queryKey = requestKey(id);
   const path = `/requests/${id}`;
   const view = useQuery({
@@ -19,8 +19,9 @@ export function useRequest(id: string) {
   });
 
   const act = async (method: string, action: string, body?: ChangeTime): Promise<RequestView> => {
-    const key = keyFor({ action, body });
-    const next = await api.call(requestViewSchema, method, `${path}/${action}`, body, key);
+    const next = await repeatable({ action, body }, (key) =>
+      api.call(requestViewSchema, method, `${path}/${action}`, body, key),
+    );
     // ответ, который собрали до нажатия, не должен прийти после него
     await client.cancelQueries({ queryKey });
     client.setQueryData(queryKey, next);

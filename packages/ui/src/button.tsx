@@ -21,9 +21,18 @@ export interface ButtonProps {
   variant?: keyof typeof variants;
   disabled?: boolean;
   busy?: boolean;
+  /** Для диктора, если на экране несколько одинаковых кнопок. */
+  accessibilityLabel?: string;
 }
 
-export function Button({ label, onPress, variant = 'primary', disabled, busy }: ButtonProps) {
+export function Button({
+  label,
+  onPress,
+  variant = 'primary',
+  disabled,
+  busy,
+  accessibilityLabel = label,
+}: ButtonProps) {
   const colors = useColors();
   const { ui } = useMessages();
   const [pending, setPending] = useState(false);
@@ -49,7 +58,7 @@ export function Button({ label, onPress, variant = 'primary', disabled, busy }: 
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={isBusy ? `${label}. ${ui.sending}` : label}
+      accessibilityLabel={isBusy ? `${accessibilityLabel}. ${ui.sending}` : accessibilityLabel}
       accessibilityState={{ disabled: disabled === true || isBusy, busy: isBusy }}
       disabled={disabled === true || isBusy}
       onPress={() => void press()}

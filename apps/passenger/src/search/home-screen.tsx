@@ -1,4 +1,4 @@
-import { LoadFailed, useConfig, useErrorText } from '@taxi/mobile';
+import { LoadFailed, useCalendar, useConfig, useErrorText } from '@taxi/mobile';
 import { type AppConfig, CAR_SEATS, type Route, routeSeatPrices, toTime } from '@taxi/shared';
 import {
   Banner,
@@ -15,7 +15,6 @@ import {
 } from '@taxi/ui';
 import { useRouter } from 'expo-router';
 import type { ReactNode } from 'react';
-import { useCalendar } from './calendar';
 import { type Choice, type Plan, planFor } from './plan';
 import { RouteCard } from './route-card';
 import { TimePicker } from './time-picker';

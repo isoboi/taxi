@@ -11,6 +11,8 @@ import * as SecureStore from 'expo-secure-store';
 import { z } from 'zod';
 
 const TIMEOUT_MS = 15_000;
+/** Снимок по слабой связи уходит долго. */
+const UPLOAD_TIMEOUT_MS = 60_000;
 const KEY = 'session';
 const savedSchema = tokensSchema.extend({ user: profileSchema });
 type Saved = z.infer<typeof savedSchema>;
@@ -152,8 +154,10 @@ export class Api {
     key?: string,
   ): Promise<unknown> {
     const { url, app, version } = this.options;
+    // тип формы с файлом ставит fetch: в нём граница между полями
+    const isForm = body instanceof FormData;
     const abort = new AbortController();
-    const timer = setTimeout(() => abort.abort(), TIMEOUT_MS);
+    const timer = setTimeout(() => abort.abort(), isForm ? UPLOAD_TIMEOUT_MS : TIMEOUT_MS);
     let ok: boolean;
     let text: string;
     try {
@@ -163,11 +167,11 @@ export class Api {
         headers: {
           'X-App': app,
           'X-App-Version': version,
-          ...(body !== undefined && { 'Content-Type': 'application/json' }),
+          ...(body !== undefined && !isForm && { 'Content-Type': 'application/json' }),
           ...(access && { Authorization: `Bearer ${access}` }),
           ...(key && { 'Idempotency-Key': key }),
         },
-        ...(body !== undefined && { body: JSON.stringify(body) }),
+        ...(body !== undefined && { body: isForm ? body : JSON.stringify(body) }),
       });
       ok = response.ok;
       text = await response.text();

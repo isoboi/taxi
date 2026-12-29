@@ -110,7 +110,7 @@ function WishForm({ params, config, route }: WishFormProps) {
   const errorText = useErrorText();
   const refusal = useRefusal();
   const openRequest = useOpenRequest();
-  const keyFor = useRepeatKey();
+  const repeatable = useRepeatKey();
   const now = useNow();
   const form = useRider();
   const [seatWish, setSeatWish] = useState<SeatWish>(
@@ -167,7 +167,9 @@ function WishForm({ params, config, route }: WishFormProps) {
     const request = unsent ?? body();
     setNotice(null);
     try {
-      const view = await api.call(requestViewSchema, 'POST', '/requests', request, keyFor(request));
+      const view = await repeatable(request, (key) =>
+        api.call(requestViewSchema, 'POST', '/requests', request, key),
+      );
       client.setQueryData(requestKey(view.id), view);
       openRequest(view.id);
     } catch (error) {

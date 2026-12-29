@@ -20,7 +20,29 @@
       "package": "dev.taxi.driver"
     },
     "platforms": ["ios", "android"],
-    "plugins": ["expo-font", "expo-router", "expo-secure-store"],
+    "plugins": [
+      "expo-font",
+      "expo-router",
+      "expo-secure-store",
+      "@react-native-community/datetimepicker",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Камера нужна, чтобы снять документы и машину для проверки",
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Из галереи можно выбрать готовый снимок документа",
+          "cameraPermission": "Камера нужна, чтобы снять документы и машину для проверки",
+          "microphonePermission": false
+        }
+      ]
+    ],
     "scheme": "taxi-driver"
   }
 }

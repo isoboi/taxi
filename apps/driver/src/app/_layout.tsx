@@ -1,8 +1,12 @@
 import { AppProvider, useSession } from '@taxi/mobile';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
+import { forgetPhotos } from '../documents/photo';
 
 export default function Layout() {
+  // прошлый раз приложение могли закрыть посреди съёмки
+  useEffect(forgetPhotos, []);
   return (
     <AppProvider app="driver" theme="driver" apiUrl={process.env.EXPO_PUBLIC_API_URL}>
       <Routes />
@@ -17,6 +21,8 @@ function Routes() {
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Protected guard={signedIn}>
         <Stack.Screen name="index" />
+        <Stack.Screen name="documents/[type]" />
+        <Stack.Screen name="documents/vehicle" />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="(auth)/login" />

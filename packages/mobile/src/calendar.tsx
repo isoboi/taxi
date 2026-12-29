@@ -1,8 +1,8 @@
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
-import { useLanguage } from '@taxi/mobile';
 import { Button, Sheet, useMessages } from '@taxi/ui';
 import { useState } from 'react';
 import { Platform } from 'react-native';
+import { useApi, useLanguage } from './app-provider';
 
 /** Календарь работает во времени телефона. Полдень не даёт дню съехать в другом поясе. */
 export function toPicker(day: string): Date {
@@ -19,12 +19,15 @@ interface CalendarOptions {
   first: string;
   last: string;
   onPick: (day: string) => void;
+  /** До даты годы: день, месяц и год прокруткой, а не по одному месяцу. */
+  isFar?: boolean;
 }
 
 /** Системный календарь: на Android отдельное окно, на iPhone внутри нашего окна снизу. */
-export function useCalendar({ value, first, last, onPick }: CalendarOptions) {
+export function useCalendar({ value, first, last, onPick, isFar }: CalendarOptions) {
   const { search } = useMessages();
   const { language } = useLanguage();
+  const { options } = useApi();
   const [draft, setDraft] = useState<string | null>(null);
   const range = {
     minimumDate: toPicker(first),
@@ -38,6 +41,7 @@ export function useCalendar({ value, first, last, onPick }: CalendarOptions) {
       ...range,
       value: toPicker(value),
       firstDayOfWeek: 1,
+      display: isFar ? 'spinner' : 'default',
       onValueChange: (_, at) => onPick(fromPicker(at)),
     });
   };
@@ -46,9 +50,9 @@ export function useCalendar({ value, first, last, onPick }: CalendarOptions) {
       <DateTimePicker
         {...range}
         value={toPicker(draft)}
-        display="inline"
+        display={isFar ? 'spinner' : 'inline'}
         locale={language}
-        themeVariant="light"
+        themeVariant={options.app === 'driver' ? 'dark' : 'light'}
         onValueChange={(_, at) => setDraft(fromPicker(at))}
       />
       <Button

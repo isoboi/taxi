@@ -20,6 +20,7 @@
 | Zod | 4 | Схемы запросов |
 | Socket.IO | 4 | через `@nestjs/websockets` |
 | sharp | 0.35 | проверка и пересохранение снимков документов |
+| expo-camera, expo-image-picker, expo-image-manipulator, expo-file-system | 58 | съёмка документов водителя, сжатие и удаление снимков |
 | Expo SDK | 58 | React Native 0.88, React 19.3. Пакеты ставить через `npx expo install` |
 | Angular | 22 | standalone-компоненты, signals |
 | MapLibre | `@maplibre/maplibre-react-native` 11, `maplibre-gl` 6 | |
