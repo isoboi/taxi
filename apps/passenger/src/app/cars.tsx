@@ -1,5 +1,1 @@
-import { SoonScreen } from '../search/soon-screen';
-
-export default function CarsScreen() {
-  return <SoonScreen screen="cars" />;
-}
+export { CarsScreen as default } from '../search/cars-screen';

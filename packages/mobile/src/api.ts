@@ -81,16 +81,25 @@ export class Api {
     return schema.parse(await this.send(method, path, body));
   }
 
-  /** От имени вошедшего. Короткий вход истёк: продлеваем и повторяем один раз. */
-  async call<T>(schema: z.ZodType<T>, method: string, path: string, body?: unknown): Promise<T> {
+  /**
+   * От имени вошедшего. Короткий вход истёк: продлеваем и повторяем один раз.
+   * key: повтор с тем же ключом вернёт прежний ответ, а не займёт место второй раз.
+   */
+  async call<T>(
+    schema: z.ZodType<T>,
+    method: string,
+    path: string,
+    body?: unknown,
+    key?: string,
+  ): Promise<T> {
     const access = this.saved?.access;
     try {
-      return schema.parse(await this.send(method, path, body, access));
+      return schema.parse(await this.send(method, path, body, access, key));
     } catch (error) {
       if (!isUnauthorized(error)) throw error;
       // пока ждали ответ, вход мог продлить другой запрос
       if (this.saved?.access === access) await this.refresh();
-      return schema.parse(await this.send(method, path, body, this.saved?.access));
+      return schema.parse(await this.send(method, path, body, this.saved?.access, key));
     }
   }
 
@@ -133,6 +142,7 @@ export class Api {
     path: string,
     body?: unknown,
     access?: string,
+    key?: string,
   ): Promise<unknown> {
     const { url, app, version } = this.options;
     const abort = new AbortController();
@@ -148,6 +158,7 @@ export class Api {
           'X-App-Version': version,
           ...(body !== undefined && { 'Content-Type': 'application/json' }),
           ...(access && { Authorization: `Bearer ${access}` }),
+          ...(key && { 'Idempotency-Key': key }),
         },
         ...(body !== undefined && { body: JSON.stringify(body) }),
       });

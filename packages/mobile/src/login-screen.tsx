@@ -15,6 +15,7 @@ import {
   Field,
   formatPhone,
   Header,
+  PHONE_LENGTH,
   PhoneField,
   Screen,
   Segmented,
@@ -28,7 +29,6 @@ import { useApi, useConfig, useLanguage } from './app-provider';
 import { LegalLinks } from './legal';
 import { useErrorText } from './load';
 
-const PHONE_LENGTH = 9;
 const CODE_LENGTH = 4;
 const NAME_MAX = 50;
 

@@ -64,7 +64,7 @@ export function Field({ label, hint, error, prefix, ...input }: FieldProps) {
   );
 }
 
-const PHONE_LENGTH = 9;
+export const PHONE_LENGTH = 9;
 
 /** Номер могли вставить целиком: «+992 90 000 00 00». */
 export function phoneDigits(text: string): string {
@@ -87,17 +87,19 @@ interface PhoneFieldProps {
   value: string;
   onChange: (digits: string) => void;
   label?: string;
+  hint?: string;
   error?: string;
+  editable?: boolean;
 }
 
-export function PhoneField({ value, onChange, label, error }: PhoneFieldProps) {
+export function PhoneField({ value, onChange, label, ...field }: PhoneFieldProps) {
   const { ui } = useMessages();
   return (
     <Field
       label={label ?? ui.phone}
       value={formatPhone(value)}
       onChangeText={(text) => onChange(phoneDigits(text))}
-      error={error}
+      {...field}
       prefix={<Txt variant="strong">+992</Txt>}
       placeholder="90 000 00 00"
       keyboardType="phone-pad"

@@ -1,9 +1,20 @@
 import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
-import { AppProvider } from '@taxi/mobile';
-import { type AppConfig, type Catalog, type NowResult, PUBLIC_SETTINGS } from '@taxi/shared';
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import type { NowResult } from '@taxi/shared';
+import { act, fireEvent, screen } from '@testing-library/react-native';
 import * as SecureStore from 'expo-secure-store';
-import type { ReactElement } from 'react';
+import {
+  BACK,
+  catalog,
+  choose,
+  config,
+  id,
+  press,
+  session,
+  show,
+  startApp,
+  THERE,
+  user,
+} from '../../test/app';
 import { HomeScreen } from './home-screen';
 import { NowScreen } from './now-screen';
 
@@ -12,74 +23,17 @@ let mockParams: Record<string, string> = {};
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: mockPush, back: jest.fn() }),
   useLocalSearchParams: () => mockParams,
+  useIsFocused: () => true,
   Redirect: () => null,
 }));
-
-const id = (n: number) => `00000000-0000-7000-8000-${String(n).padStart(12, '0')}`;
-const [THERE, BACK] = [id(1), id(2)];
-const user = { id: id(9), phone: '+992000000001', name: 'Мадина', language: 'ru' };
-const session = (language = 'ru') =>
-  JSON.stringify({ access: 'a', refresh: 'r', user: { ...user, language } });
-
-const config = {
-  ...Object.fromEntries(Object.keys(PUBLIC_SETTINGS).map((key) => [key, 1])),
-  dayStart: '04:00',
-  dayEnd: '20:00',
-  timeStepMin: 30,
-  bookingDaysAhead: 14,
-  dispatcherPhone: null,
-  emergencyNumbers: [],
-} as unknown as AppConfig;
-
-const end = (n: number, ru: string, tg: string) => ({
-  cityId: id(n),
-  city: { ru, tg },
-  place: {
-    id: id(n + 10),
-    name: { ru: 'Вокзал', tg: 'Вокзал' },
-    lat: 0,
-    lng: 0,
-    arriveBeforeMin: 1,
-  },
-});
-const khujand = end(11, 'Худжанд', 'Хуҷанд');
-const dushanbe = end(12, 'Душанбе', 'Душанбе');
-const prices = { priceBack: 15000, priceFront: 17000 };
-const catalog: Catalog = {
-  routes: [
-    { id: THERE, from: khujand, to: dushanbe, ...prices },
-    { id: BACK, from: dushanbe, to: khujand, ...prices },
-  ],
-};
 
 let answers: Record<string, unknown>;
 
 beforeEach(async () => {
-  // только часы: таймеры нужны настоящие, иначе запросы не дождаться
-  jest.useFakeTimers({
-    now: new Date('2026-12-29T08:10:00+05:00'),
-    doNotFake: [
-      'hrtime',
-      'nextTick',
-      'performance',
-      'queueMicrotask',
-      'requestAnimationFrame',
-      'cancelAnimationFrame',
-      'requestIdleCallback',
-      'cancelIdleCallback',
-      'setImmediate',
-      'clearImmediate',
-      'setInterval',
-      'clearInterval',
-      'setTimeout',
-      'clearTimeout',
-    ],
-  });
+  await startApp();
   mockPush.mockClear();
   mockParams = {};
   answers = { '/config': config, '/catalog/routes': catalog };
-  await SecureStore.setItemAsync('session', session());
-  await SecureStore.deleteItemAsync('search');
   globalThis.fetch = jest.fn(async (url: string) => {
     const answer = answers[url.replace('http://api/v1', '')];
     if (!answer) throw new TypeError('Network request failed');
@@ -87,15 +41,6 @@ beforeEach(async () => {
   }) as unknown as typeof fetch;
 });
 afterEach(() => jest.useRealTimers());
-
-const show = (element: ReactElement) =>
-  render(
-    <AppProvider app="passenger" theme="passenger" apiUrl="http://api">
-      {element}
-    </AppProvider>,
-  );
-const press = (name: string) => fireEvent.press(screen.getByRole('button', { name }));
-const choose = (name: string) => fireEvent.press(screen.getByRole('radio', { name }));
 
 describe('2а. Куда и когда', () => {
   const open = async () => {

@@ -177,7 +177,14 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: radius.bar,
     borderTopRightRadius: radius.bar,
   },
-  sum: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  // крупный шрифт на узком экране: сумма уходит на новую строку, а не сжимает подпись
+  sum: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    columnGap: space.md,
+  },
   caption: { flexShrink: 1 },
   sheetArea: { flex: 1, justifyContent: 'flex-end' },
   sheet: {

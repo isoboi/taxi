@@ -2,7 +2,7 @@ import type { Language } from '@taxi/i18n';
 import { appConfigSchema } from '@taxi/shared';
 import type { ThemeName } from '@taxi/tokens';
 import { UiProvider, useAppFonts } from '@taxi/ui';
-import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
+import { focusManager, QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import Constants from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
 import {
@@ -14,6 +14,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
+import { AppState } from 'react-native';
 import { Api, ApiFailure } from './api';
 
 const LANGUAGE_KEY = 'language';
@@ -78,6 +79,13 @@ export function AppProvider({ app, theme, apiUrl, children }: AppProviderProps) 
     () => new QueryClient({ defaultOptions: { queries: { retry: retryOnce } } }),
   );
   useEffect(() => () => client.clear(), [client]);
+  // свёрнутое приложение сервер не спрашивает, а после возврата сразу обновляет данные
+  useEffect(() => {
+    const listener = AppState.addEventListener('change', (state) =>
+      focusManager.setFocused(state === 'active'),
+    );
+    return () => listener.remove();
+  }, []);
   const [chosen, setChosen] = useState<Language | null>(null);
   const [ready, setReady] = useState(false);
   const fonts = useAppFonts();

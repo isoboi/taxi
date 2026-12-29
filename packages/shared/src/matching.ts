@@ -121,6 +121,9 @@ const gaps = (seats: SeatNo[]) =>
     return previous !== undefined && (previous === FRONT || seat - previous > 1);
   }).length;
 
+/** SEAT-7: все места рядом, без промежутков. Порядок любой. */
+export const areTogether = (seats: SeatNo[]) => gaps([...seats].sort((a, b) => a - b)) === 0;
+
 /** Все наборы по count мест, номера в наборе по возрастанию. */
 function combinations(free: SeatNo[], count: number): SeatNo[][] {
   if (count === 0) return [[]];

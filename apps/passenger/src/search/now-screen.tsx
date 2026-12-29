@@ -22,7 +22,9 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { CarCard } from './car-card';
+import { tripMinutes, useTimeText } from './trip-time';
 import { useCatalog, useTexts } from './use-catalog';
+import { useLive, withClock } from './use-live';
 import { useNow } from './use-now';
 
 const MINUTE_MS = 60_000;
@@ -45,11 +47,11 @@ function NowCars({ routeId, seats }: { routeId: string; seats: number }) {
   const route = catalog.data?.routes.find(({ id }) => id === routeId);
   const cars = useQuery({
     queryKey: ['now', routeId, seats],
-    queryFn: async () => {
-      const query = `routeId=${routeId}&seats=${seats}`;
-      const result = await api.call(nowResultSchema, 'GET', `/trips/now?${query}`);
-      return { ...result, clockOffset: Date.parse(result.now) - Date.now() };
-    },
+    queryFn: async () =>
+      withClock(
+        await api.call(nowResultSchema, 'GET', `/trips/now?routeId=${routeId}&seats=${seats}`),
+      ),
+    ...useLive(),
   });
 
   const wish = (count: number) =>
@@ -110,20 +112,35 @@ interface CarListProps {
 }
 
 function CarList({ items, clockOffset, seats, onPress }: CarListProps) {
-  const { now: t } = useMessages();
+  const { now: t, trip } = useMessages();
+  const timeText = useTimeText();
   const now = useNow().getTime() + clockOffset;
   // пока экран открыт, машина могла уехать
   const waiting = items
     .map((car) => ({ car, left: Math.floor((Date.parse(car.departsAt) - now) / MINUTE_MS) }))
     .filter(({ left }) => left >= 0);
   if (waiting.length === 0) return <EmptyState title={t.emptyTitle} text={t.emptyText} />;
-  return waiting.map(({ car, left }) => (
+  return waiting.map(({ car: { id, departsAt, driver, seats: carSeats }, left }) => (
     <CarCard
-      key={car.id}
-      car={car}
-      seats={seats}
-      minutesLeft={left}
-      onPress={() => onPress(car.id)}
+      key={id}
+      title={
+        left < 60
+          ? format(t.inMinutes, { minutes: left })
+          : format(t.inHours, { hours: Math.floor(left / 60), minutes: left % 60 })
+      }
+      subtitle={timeText(tripMinutes({ departsAt, window: { start: departsAt, end: departsAt } }))}
+      tags={[
+        {
+          label: format(trip.free, {
+            count: carSeats.filter(({ status }) => status === 'free' || status === 'mine').length,
+          }),
+          tone: 'ok',
+        },
+      ]}
+      driver={driver}
+      seats={carSeats}
+      count={seats}
+      onPress={() => onPress(id)}
     />
   ));
 }

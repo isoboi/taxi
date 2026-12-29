@@ -21,6 +21,7 @@ function Routes() {
         <Stack.Screen name="cars" />
         <Stack.Screen name="wish" />
         <Stack.Screen name="trip/[id]/seat" />
+        <Stack.Screen name="request/[id]" />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="(auth)/login" />
