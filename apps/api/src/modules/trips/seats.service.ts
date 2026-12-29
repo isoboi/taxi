@@ -18,23 +18,22 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { SettingsService } from '../settings/settings.service.js';
 import { checkLimits } from './limits.js';
 import { lockSeats, lockUser } from './locks.js';
-import {
-  dayOf,
-  earliestDeparture,
-  MINUTE_MS,
-  toDate,
-  toMinute,
-  toWindow,
-  wantedTime,
-} from './minutes.js';
+import { dayOf, MINUTE_MS, toDate, toMinute, wantedTime } from './minutes.js';
+import { SearchService } from './search.service.js';
 import { FREE } from './seat-state.js';
-import { isFree, isHeldBy, toSeats, toTripView, tripInclude, type TripRow } from './trip-view.js';
+import {
+  isFree,
+  isHeldBy,
+  JOINABLE,
+  openWindow,
+  toSeats,
+  toTripView,
+  tripInclude,
+  type TripRow,
+} from './trip-view.js';
 import { TripsService } from './trips.service.js';
 
 type Tx = Prisma.TransactionClient;
-
-/** SEAT-15: в эти поездки ещё можно сесть, если есть место и время не вышло. */
-const JOINABLE = ['gathering', 'full', 'assigned', 'confirmed'];
 
 @Injectable()
 export class SeatsService {
@@ -44,6 +43,7 @@ export class SeatsService {
     private readonly settings: SettingsService,
     private readonly trips: TripsService,
     private readonly notifications: NotificationsService,
+    private readonly search: SearchService,
   ) {}
 
   /** SEAT-3: просмотр ничего не держит. */
@@ -51,7 +51,7 @@ export class SeatsService {
     const settings = await this.settings.load();
     const trip = await this.load(this.prisma, tripId);
     const isMember = trip.seats.some(({ request }) => request?.userId === userId);
-    if (!isMember && !JOINABLE.includes(trip.status)) throw new AppError('NOT_FOUND');
+    if (!isMember && !JOINABLE.some((one) => one === trip.status)) throw new AppError('NOT_FOUND');
     return toTripView(trip, userId, this.clock.now(), settings);
   }
 
@@ -69,7 +69,7 @@ export class SeatsService {
     const settings = await this.settings.load(tx);
     const trip = await this.load(tx, tripId);
     this.openTime(trip, userId, now, settings);
-    this.requireSeats(trip, userId, seats, now);
+    await this.requireSeats(tx, trip, userId, seats, now);
 
     await tx.tripSeat.updateMany({ where: { heldById: userId }, data: FREE });
     const holdExpiresAt = new Date(now.getTime() + settings.seat_hold_sec * 1000);
@@ -104,7 +104,7 @@ export class SeatsService {
     const settings = await this.settings.load(tx);
     const trip = await this.load(tx, tripId);
     const open = this.openTime(trip, userId, now, settings);
-    this.requireSeats(trip, userId, input.seats, now);
+    await this.requireSeats(tx, trip, userId, input.seats, now);
     const seats = trip.seats.filter(
       (seat) => input.seats.includes(seat.seatNo as SeatNo) && isHeldBy(seat, userId, now),
     );
@@ -178,21 +178,27 @@ export class SeatsService {
   private openTime(trip: TripRow, userId: string, now: Date, settings: Settings): Window {
     // водитель не пассажир в своей машине
     if (trip.driver?.userId === userId) throw new AppError('FORBIDDEN');
-    const { departsAt } = trip;
-    const time = departsAt
-      ? departsAt > now && { start: toMinute(departsAt), end: toMinute(departsAt) }
-      : intersect(toWindow(trip), { start: earliestDeparture(now, settings), end: Infinity });
-    if (!time || !JOINABLE.includes(trip.status)) throw new AppError('TRIP_CLOSED');
+    const time = openWindow(trip, now, settings);
+    if (!time) throw new AppError('TRIP_CLOSED');
     return time;
   }
 
   /** SEAT-5, SEAT-6: подходят только свободные места и свои удержанные, причём все сразу. */
-  private requireSeats(trip: TripRow, userId: string, wanted: SeatNo[], now: Date): void {
+  private async requireSeats(
+    tx: Tx,
+    trip: TripRow,
+    userId: string,
+    wanted: SeatNo[],
+    now: Date,
+  ): Promise<void> {
     const isBusy = (seat: TripRow['seats'][number]) =>
       !isFree(seat, now) && !isHeldBy(seat, userId, now);
     if (!trip.seats.some((seat) => wanted.includes(seat.seatNo as SeatNo) && isBusy(seat))) return;
     const isFull = trip.seats.every(({ status }) => status === 'taken' || status === 'own');
-    throw new AppError(isFull ? 'TRIP_FULL' : 'SEAT_TAKEN', { seats: toSeats(trip, userId, now) });
+    const seats = toSeats(trip, userId, now);
+    if (!isFull) throw new AppError('SEAT_TAKEN', { seats });
+    const alternatives = await this.search.alternatives(tx, trip, userId, wanted.length);
+    throw new AppError('TRIP_FULL', { seats, alternatives });
   }
 }
 

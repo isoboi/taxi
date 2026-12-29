@@ -1,4 +1,6 @@
 import {
+  type DriverCard,
+  intersect,
   routeSeatPrices,
   type SeatNo,
   type SeatView,
@@ -6,9 +8,20 @@ import {
   type Settings,
   toTime,
   type TripView,
+  type Window,
 } from '@taxi/shared';
 import type { Prisma, TripSeat } from '../../generated/prisma/client.js';
+import type { TripStatus } from '../../generated/prisma/enums.js';
 import { toRouteEnd } from '../catalog/route-end.js';
+import { earliestDeparture, toMinute, toWindow } from './minutes.js';
+
+/** SEAT-15: в эти поездки ещё можно сесть, если есть место и время не вышло. */
+export const JOINABLE = [
+  'gathering',
+  'full',
+  'assigned',
+  'confirmed',
+] as const satisfies TripStatus[];
 
 export const tripInclude = {
   route: { include: { fromCity: true, toCity: true } },
@@ -47,8 +60,30 @@ export function toSeats({ seats, route }: TripRow, userId: string, now: Date): S
   });
 }
 
+/** До того как место занято: без номера машины и телефона. */
+export function toDriverCard({ driver, vehicle }: TripRow, settings: Settings): DriverCard | null {
+  if (!driver || !vehicle) return null;
+  // REV-2
+  const isRated = driver.reviews >= settings.rating_min_reviews && driver.rating;
+  return {
+    name: driver.user.name,
+    rating: isRated ? isRated.toNumber() : null,
+    model: vehicle.model,
+    color: vehicle.color,
+  };
+}
+
+/** SEAT-15: время, на которое поездка ещё может выехать. null: сесть в неё уже нельзя. */
+export function openWindow(trip: TripRow, now: Date, settings: Settings): Window | null {
+  const { departsAt, status } = trip;
+  if (!JOINABLE.some((one) => one === status)) return null;
+  if (departsAt)
+    return departsAt > now ? { start: toMinute(departsAt), end: toMinute(departsAt) } : null;
+  return intersect(toWindow(trip), { start: earliestDeparture(now, settings), end: Infinity });
+}
+
 export function toTripView(trip: TripRow, userId: string, now: Date, settings: Settings): TripView {
-  const { route, fromPlace, departsAt, driver, vehicle } = trip;
+  const { route, fromPlace, departsAt } = trip;
   const held = trip.seats.find((seat) => isHeldBy(seat, userId, now));
   const arriveBy = departsAt && new Date(departsAt.getTime() - fromPlace.arriveBeforeMin * 60_000);
   return {
@@ -61,19 +96,7 @@ export function toTripView(trip: TripRow, userId: string, now: Date, settings: S
     arriveBy: arriveBy?.toISOString() ?? null,
     seats: toSeats(trip, userId, now),
     holdExpiresAt: held?.holdExpiresAt?.toISOString() ?? null,
-    driver:
-      driver && vehicle
-        ? {
-            name: driver.user.name,
-            // REV-2
-            rating:
-              driver.reviews >= settings.rating_min_reviews && driver.rating
-                ? driver.rating.toNumber()
-                : null,
-            model: vehicle.model,
-            color: vehicle.color,
-          }
-        : null,
+    driver: toDriverCard(trip, settings),
     version: trip.version,
     now: now.toISOString(),
   };

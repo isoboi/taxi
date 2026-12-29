@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import {
-  addDays,
   type ChangeTime,
   type CreateRequest,
   intersect,
@@ -20,7 +19,15 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { SettingsService } from '../settings/settings.service.js';
 import { checkLimits } from './limits.js';
 import { MatchingService } from './matching.service.js';
-import { dayOf, dayWindow, earliestDeparture, toDate, toMinute, wantedTime } from './minutes.js';
+import {
+  dayOf,
+  dayWindow,
+  earliestDeparture,
+  requireBookable,
+  toDate,
+  toMinute,
+  wantedTime,
+} from './minutes.js';
 import { requestInclude, toRequestView } from './request-view.js';
 import { VACATED } from './seat-state.js';
 import { ACTIVE } from './statuses.js';
@@ -188,8 +195,7 @@ function requestedTime(
     return { day: today, wantedAt: window.start, window };
   }
   const day = input.date;
-  if (day < today || day > addDays(today, settings.booking_days_ahead))
-    throw new AppError('VALIDATION', { fields: [{ path: 'date', code: 'custom' }] });
+  requireBookable(day, now, settings);
   const { wantedAt, window } = wantedTime(day, input, 'time', settings);
   requireTimeLeft(window, now, settings);
   return { day, wantedAt, window };

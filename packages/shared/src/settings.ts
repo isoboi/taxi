@@ -41,6 +41,7 @@ export const settingsSchema = z.object({
   booking_days_ahead: positive,
   departure_round_min: positive,
   offer_gap_min: whole,
+  alternatives_max: positive,
   auto_complete_after_min: positive,
   max_active_requests: positive,
   otp_ttl_min: positive.max(60),

@@ -1,8 +1,14 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
 import {
   type HoldResult,
   type HoldSeats,
   holdSeatsSchema,
+  type NowQuery,
+  nowQuerySchema,
+  type NowResult,
+  type SearchQuery,
+  searchQuerySchema,
+  type SearchResult,
   type TakeResult,
   type TakeSeats,
   takeSeatsSchema,
@@ -16,6 +22,7 @@ import {
 } from '../../common/idempotency.js';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe.js';
 import { type AuthUser, CurrentUser } from '../auth/auth.guard.js';
+import { SearchService } from './search.service.js';
 import { SeatsService } from './seats.service.js';
 
 // строчными буквами: по id сортируем блокировки, а база отдаёт его строчными
@@ -25,8 +32,25 @@ const tripId = new ZodValidationPipe(z.uuid().toLowerCase());
 export class TripsController {
   constructor(
     private readonly seats: SeatsService,
+    private readonly search: SearchService,
     private readonly idempotency: IdempotencyService,
   ) {}
+
+  @Get('search')
+  find(
+    @CurrentUser() user: AuthUser,
+    @Query(new ZodValidationPipe(searchQuerySchema)) query: SearchQuery,
+  ): Promise<SearchResult> {
+    return this.search.search(user.id, query);
+  }
+
+  @Get('now')
+  now(
+    @CurrentUser() user: AuthUser,
+    @Query(new ZodValidationPipe(nowQuerySchema)) { routeId, seats }: NowQuery,
+  ): Promise<NowResult> {
+    return this.search.now(user.id, routeId, seats);
+  }
 
   @Get(':id')
   view(@CurrentUser() user: AuthUser, @Param('id', tripId) id: string): Promise<TripView> {

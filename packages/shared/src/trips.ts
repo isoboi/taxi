@@ -18,6 +18,8 @@ const driverCardSchema = z.object({
   color: z.string(),
 });
 
+export type DriverCard = z.infer<typeof driverCardSchema>;
+
 /** Машина с водителем в списке. Номера машины и телефона здесь нет: они только у занявших место. */
 export const driverCarSchema = z.object({
   id: z.uuid(),
@@ -31,6 +33,8 @@ export const nowQuerySchema = z.object({
   routeId: z.uuid(),
   seats: z.coerce.number().int().min(1).max(CAR_SEATS),
 });
+
+export type NowQuery = z.infer<typeof nowQuerySchema>;
 
 /** GET /trips/now. now: часы сервера, на телефоне они могут врать. */
 export const nowResultSchema = z.object({
@@ -127,3 +131,37 @@ export const takeResultSchema = z.object({
   trip: tripViewSchema,
 });
 export type TakeResult = z.infer<typeof takeResultSchema>;
+
+/** GET /trips/search. outside: машины позже выбранного времени (TIME-16). */
+export const searchQuerySchema = nowQuerySchema.extend({
+  date: z.iso.date(),
+  time: timeOfDaySchema,
+  shift: shiftSchema,
+  outside: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+});
+export type SearchQuery = z.infer<typeof searchQuerySchema>;
+
+/** Карточка машины или группы на экране 3. */
+export const tripCardSchema = z.object({
+  id: z.uuid(),
+  /** Когда поедем вместе с этим пассажиром. У точного времени начало равно концу. */
+  window: tripWindowSchema,
+  departsAt: instant.nullable(),
+  seats: z.array(seatViewSchema.omit({ wantedTime: true })),
+  /** Сколько мест уже занято. */
+  people: z.int(),
+  /** null: группа, водителя ещё ищем. */
+  driver: driverCardSchema.nullable(),
+});
+export type TripCard = z.infer<typeof tripCardSchema>;
+export const searchResultSchema = z.object({ now: instant, items: z.array(tripCardSchema) });
+export type SearchResult = z.infer<typeof searchResultSchema>;
+
+/** details у TRIP_FULL. */
+export const tripFullDetailsSchema = z.object({
+  seats: z.array(seatViewSchema),
+  alternatives: z.array(tripCardSchema),
+});

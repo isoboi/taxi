@@ -1,5 +1,7 @@
 import {
+  addDays,
   atDushanbe,
+  serviceDay,
   type Settings,
   type Shift,
   toMinutes,
@@ -27,6 +29,13 @@ export const dayWindow = (day: string, settings: Settings): Window => ({
   start: toMinute(atDushanbe(day, toMinutes(settings.day_start))),
   end: toMinute(atDushanbe(day, toMinutes(settings.day_end))),
 });
+
+/** Дни, на которые можно искать и оставлять заявку. */
+export function requireBookable(day: string, now: Date, settings: Settings): void {
+  const today = serviceDay(now);
+  if (day < today || day > addDays(today, settings.booking_days_ahead))
+    throw new AppError('VALIDATION', { fields: [{ path: 'date', code: 'custom' }] });
+}
 
 /** TIME-1: желаемое время и промежуток заявки. */
 export function wantedTime(
