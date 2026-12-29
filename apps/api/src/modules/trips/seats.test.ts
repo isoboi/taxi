@@ -15,7 +15,7 @@ import { startApp } from '../../../test/app.js';
 import { createDatabase } from '../../../test/database.js';
 import { call as request, createPeople, type Person, type Reply } from '../../../test/people.js';
 import type { PrismaClient } from '../../generated/prisma/client.js';
-import { lockDay } from './locks.js';
+import { lockDay } from '../../common/locks.js';
 import { TripsService } from './trips.service.js';
 
 const DAY = '2030-01-15';
@@ -128,6 +128,8 @@ describe('удержание', () => {
     const tripId = await newTrip();
     const people = Array.from({ length: 100 }, person);
     const replies = await Promise.all(people.map((who) => hold(who, tripId, [4])));
+    // сбой сервера виден сразу с причиной, а не словом INTERNAL
+    expect(server.logs.filter((line) => line.includes('Error'))).toEqual([]);
     expect(replies.filter(({ status }) => status === 200)).toHaveLength(1);
     const refused = replies.filter(({ status }) => status !== 200);
     expect(new Set(refused.map(code))).toEqual(new Set(['SEAT_TAKEN']));

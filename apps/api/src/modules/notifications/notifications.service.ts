@@ -20,6 +20,22 @@ export class NotificationsService {
     });
   }
 
+  /** Ответ модератора. Текст с причиной worker соберёт из анкеты, личного в params нет. */
+  documentResult(
+    tx: Prisma.TransactionClient,
+    result: { driverId: string; userId: string; language: Language; decision: string; at: Date },
+  ): Promise<void> {
+    const { driverId, userId, language, decision, at } = result;
+    return this.add(tx, {
+      type: 'document_result',
+      channel: 'push',
+      userId,
+      language,
+      params: { driverId, decision },
+      dedupeKey: `document_result:${driverId}:${at.getTime()}:push`,
+    });
+  }
+
   /** SEAT-11: у того, кого записали, приложения может не быть. */
   riderBooked(
     tx: Prisma.TransactionClient,

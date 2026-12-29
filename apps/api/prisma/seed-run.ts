@@ -111,6 +111,7 @@ async function seedPeople(tx: Prisma.TransactionClient, now: Date): Promise<void
       types.map((type, t) => ({
         id: data.id(10, n * 100 + t),
         driverId: id,
+        ...((type === 'vehicle_docs' || type === 'vehicle_photo') && { vehicleId: data.id(9, n) }),
         type,
         // самих файлов нет: просмотр документа в разработке ответит «не найдено»
         fileKey: `dev/${n}/${type}`,

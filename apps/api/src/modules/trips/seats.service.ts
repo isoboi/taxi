@@ -17,7 +17,7 @@ import type { Prisma } from '../../generated/prisma/client.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { checkLimits } from './limits.js';
-import { lockSeats, lockUser } from './locks.js';
+import { lockSeats, lockUser } from '../../common/locks.js';
 import { dayOf, MINUTE_MS, toDate, toMinute, wantedTime } from './minutes.js';
 import { SearchService } from './search.service.js';
 import { FREE } from './seat-state.js';

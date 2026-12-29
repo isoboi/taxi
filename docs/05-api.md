@@ -49,6 +49,7 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `DRIVER_NOT_APPROVED` | 403 | `DRV-1` | Экран документов |
 | `DRIVER_BLOCKED` | 403 | `CANC-8` | Экран блокировки, `details.until` |
 | `DOCUMENT_EXPIRED` | 403 | `DOC-1` | Экран документов |
+| `DOCUMENTS_CHANGED` | 409 | Водитель прислал другое, пока модератор смотрел, или решать уже нечего | Админка: загрузить анкету заново |
 | `LOW_BALANCE` | 409 | `COM-7` | Экран баланса, `details.need`, `details.balance` |
 | `TOO_EARLY` | 409 | `BOARD-3` | Через сколько минут можно |
 | `IDEMPOTENCY_MISMATCH` | 409 | Ключ уже использован для другого запроса | «Попробуйте ещё раз» с новым ключом |
@@ -152,10 +153,12 @@ REST для действий, WebSocket для обновлений. Схемы 
 
 | Метод | Что делает |
 |---|---|
-| `GET /driver/me` | Статус проверки, блокировка, баланс (если ставка больше 0) |
-| `POST /driver/documents` | `multipart`: `type`, файл до 10 МБ, `number`, `expiresAt` |
-| `PUT /driver/vehicle`, `PUT /driver/qr` | Машина, картинка QR |
-| `POST /driver/submit` | Отправить на проверку |
+| `GET /driver/me` | Анкета (`driverViewSchema`): статус, причина, все шесть документов, машина, `hasQr`, `blockedUntil`, `closedBy` (что мешает брать поездки, `null`: ничего). Баланс добавит этап 6 |
+| `POST /driver/documents` | `multipart`: файл `file` до 10 МБ, `type`, `number?`, `expiresAt` (`DOC-3`) → анкета |
+| `GET /driver/documents/{id}/file` | Свой снимок, JPEG |
+| `PUT /driver/vehicle` | `{ plate, model, color }` → анкета (`DOC-4`). Номер занят: `VALIDATION`, поле `plate`, код `taken` |
+| `GET, PUT, DELETE /driver/qr` | Картинка QR: посмотреть, загрузить (`multipart`, `file`), удалить |
+| `POST /driver/submit` | Отправить на проверку → анкета. Чего не хватает: `VALIDATION`, поля `documents.passport`, `vehicle`, коды `missing`, `expired`, `needs_photo`, `rejected` |
 | `GET /driver/groups?routeId&date` | Вкладка «Группы» |
 | `GET /driver/groups/{tripId}` | Состав: места, цены, рейтинг, комиссия, сколько получит |
 | `POST /driver/groups/{tripId}/accept` | `{ version }`. Изменился состав: `TRIP_CHANGED` |
@@ -182,6 +185,8 @@ REST для действий, WebSocket для обновлений. Схемы 
 
 Причины отмены: `vehicle_problem`, `illness`, `plans_changed`, `other`.
 
+**Документы водителя.** Снимок: JPEG, PNG или WebP. HEIC с iPhone приложение само сохраняет в JPEG. Внутри не картинка: `VALIDATION`, поле `file`. Больше 10 МБ: тот же код, HTTP 413. `closedBy` проверяется при каждом взятии поездки: `DriversService.requireOpen`. `hasValid`: прежний документ ещё действует, хотя новый на проверке (`DOC-2`). Пока анкета на проверке или водителю отказали, изменения получают `FORBIDDEN` (`DOC-5`).
+
 ## 5. Админка
 
 Вход: `POST /admin/auth/login` `{ login, password }`, потом `POST /admin/auth/totp` `{ code }`. Сессия 12 часов, в `httpOnly` cookie, с защитой от CSRF.
@@ -198,7 +203,8 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `POST /admin/no-shows/{id}/remove` | диспетчер, админ |
 | `GET /admin/drivers`, `GET /admin/drivers/{id}` | модератор, админ, диспетчер без документов |
 | `POST /admin/documents/{id}/review` | модератор, админ |
-| `POST /admin/drivers/{id}/decision` | модератор, админ |
+| `POST /admin/drivers/{id}/decision` | модератор, админ. `driverDecisionSchema`: `approve`, `needs_photo` или `reject`, плюс что было на экране |
+| `POST /admin/drivers/{id}/reopen` | диспетчер, админ. Разрешить подать документы снова (`DOC-5`) |
 | `GET /admin/files/{key}` | модератор, админ. Каждый просмотр в журнал |
 | `DELETE /admin/users/{id}` | диспетчер, админ. Удаление аккаунта по звонку, `REG-5`. Запись в журнал |
 | `GET /admin/blocks` | все |

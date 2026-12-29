@@ -8,7 +8,7 @@ import type { PrismaService } from '../../common/prisma.service.js';
 import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
 import { RequestStatus, TripStatus } from '../../generated/prisma/enums.js';
 import { SettingsService } from '../settings/settings.service.js';
-import { lockDay, lockDriver, lockSeats, lockTrip } from './locks.js';
+import { lockDay, lockDriver, lockSeats, lockTrip } from '../../common/locks.js';
 import { canMoveRequest, canMoveTrip } from './statuses.js';
 import { type TripEventInput, TripsService } from './trips.service.js';
 

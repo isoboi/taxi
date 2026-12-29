@@ -19,6 +19,7 @@
 | BullMQ | 6 | |
 | Zod | 4 | Схемы запросов |
 | Socket.IO | 4 | через `@nestjs/websockets` |
+| sharp | 0.35 | проверка и пересохранение снимков документов |
 | Expo SDK | 58 | React Native 0.88, React 19.3. Пакеты ставить через `npx expo install` |
 | Angular | 22 | standalone-компоненты, signals |
 | MapLibre | `@maplibre/maplibre-react-native` 11, `maplibre-gl` 6 | |
@@ -136,6 +137,12 @@ taxi/
 
 Интерфейс `FileStorage` с одной реализацией: зашифрованные файлы (AES-256-GCM, ключ `FILES_KEY`) на томе Docker. Отдаёт только API после проверки прав. Если понадобится S3, меняется одна реализация.
 
+- Снимок принимаем в память, проверяем и пересохраняем через `sharp`: JPEG до 2000 точек, без места съёмки. Открытый снимок на диск не попадает.
+- Имя файла подписано вместе с содержимым: подменённый или испорченный файл не откроется.
+- Файл пишется до транзакции. Не сохранилось или прислали повтор: файл удаляется.
+- Снимок, который модератор ещё не смотрел, при замене удаляется вместе с записью. Проверенные остаются. Сколько хранить, скажет юрист.
+- Потеряли `FILES_KEY`: документы не открыть. Копию ключа хранить отдельно от копии файлов.
+
 ## 7. Docker
 
 Мобильные приложения в Docker не запускаются. Всё остальное запускается.
@@ -155,6 +162,7 @@ x-api: &api
     NODE_ENV: ${NODE_ENV:-development}
     DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
     REDIS_URL: redis://redis:6379
+    FILES_DIR: /data/files
 
 services:
   db:
@@ -285,7 +293,7 @@ COPY --from=build /app/apps/admin/dist/admin/browser /usr/share/nginx/html
 | `TRUST_PROXY_HOPS` | `0` | Сколько своих прокси перед API. На боевом сервере за nginx `1`, иначе лимит по адресу посчитает всех за одного |
 | `API_URL`, `ADMIN_URL` | `http://localhost:3000`, `http://localhost:4200` | Ссылки, CORS |
 | `JWT_SECRET`, `STAFF_JWT_SECRET` | случайные | Разные для людей и сотрудников |
-| `FILES_KEY`, `FILES_DIR` | 32 байта base64, `/data/files` | Документы |
+| `FILES_KEY`, `FILES_DIR` | 32 байта base64. Папка: в Docker `/data/files`, у разработчика `.files` (от `apps/api`) | Документы |
 | `ADMIN_INITIAL_PASSWORD` | `dev-only-admin` | Первый вход |
 | `OTP_PROVIDER` | `console` | `console`, `live` |
 | `SMS_PROVIDER` | `console` | `console`, `osonsms` |

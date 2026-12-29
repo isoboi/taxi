@@ -6,6 +6,7 @@ dist/
 /apps/api/src/generated/
 expo-env.d.ts
 coverage/
+.files/
 *.tsbuildinfo
 
 # секреты

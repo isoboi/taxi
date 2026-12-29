@@ -249,6 +249,8 @@ model Driver {
 model DriverDocument {
   id         String             @id @default(uuid(7)) @db.Uuid
   driverId   String             @db.Uuid
+  /// DOC-4: только у документов на машину и её фото. Пусто, пока машину не указали
+  vehicleId  String?            @db.Uuid
   type       DocumentType
   fileKey    String
   number     String?
@@ -259,20 +261,22 @@ model DriverDocument {
   reviewedAt DateTime?          @db.Timestamptz(3)
   createdAt  DateTime           @default(now()) @db.Timestamptz(3)
   driver     Driver             @relation(fields: [driverId], references: [id])
+  vehicle    Vehicle?           @relation(fields: [vehicleId], references: [id])
 
   @@index([driverId, type, createdAt])
   @@index([expiresAt])
 }
 
 model Vehicle {
-  id       String  @id @default(uuid(7)) @db.Uuid
-  driverId String  @db.Uuid
-  plate    String  @unique
-  model    String
-  color    String
-  isActive Boolean @default(true)
-  driver   Driver  @relation(fields: [driverId], references: [id])
-  trips    Trip[]
+  id        String           @id @default(uuid(7)) @db.Uuid
+  driverId  String           @db.Uuid
+  plate     String           @unique
+  model     String
+  color     String
+  isActive  Boolean          @default(true)
+  driver    Driver           @relation(fields: [driverId], references: [id])
+  trips     Trip[]
+  documents DriverDocument[]
 
   @@index([driverId])
 }

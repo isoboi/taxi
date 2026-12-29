@@ -1,0 +1,130 @@
+import { z } from 'zod';
+
+const instant = z.iso.datetime({ offset: true });
+const reasonSchema = z.string().trim().min(1).max(300);
+
+/** Снимок до 10 МБ. Сервер всё равно пересохраняет его меньшим. */
+export const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
+/** До скольких точек по длинной стороне сжимаем снимок. */
+export const PHOTO_SIDE = 2000;
+
+export const documentTypeSchema = z.enum([
+  'passport',
+  'driver_license',
+  'taxi_license',
+  'vehicle_docs',
+  'selfie',
+  'vehicle_photo',
+]);
+export type DocumentType = z.infer<typeof documentTypeSchema>;
+export const DOCUMENT_TYPES = documentTypeSchema.options;
+
+/** DOC-3: у этих документов срок обязателен, у документов на машину по желанию. */
+export const DATED_DOCUMENTS = [
+  'passport',
+  'driver_license',
+  'taxi_license',
+] as const satisfies DocumentType[];
+/** DOC-4: относятся к машине. Сменил машину: нужны новые. */
+export const VEHICLE_DOCUMENTS = [
+  'vehicle_docs',
+  'vehicle_photo',
+] as const satisfies DocumentType[];
+
+export const verificationStatusSchema = z.enum([
+  'draft',
+  'pending',
+  'approved',
+  'needs_photo',
+  'rejected',
+]);
+export type VerificationStatus = z.infer<typeof verificationStatusSchema>;
+
+const number = z.string().trim().min(1).max(30).optional();
+/** POST /driver/documents. Поля формы рядом с файлом `file`. */
+export const uploadDocumentSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.enum(DATED_DOCUMENTS), number, expiresAt: z.iso.date() }),
+  z.object({ type: z.literal('vehicle_docs'), number, expiresAt: z.iso.date().optional() }),
+  z.object({ type: z.enum(['selfie', 'vehicle_photo']) }),
+]);
+export type UploadDocument = z.infer<typeof uploadDocumentSchema>;
+
+/** На номерах одинаковые с виду буквы набирают и по-русски, и латиницей. */
+const LATIN: Record<string, string> = {
+  А: 'A',
+  В: 'B',
+  Е: 'E',
+  К: 'K',
+  М: 'M',
+  Н: 'H',
+  О: 'O',
+  Р: 'P',
+  С: 'C',
+  Т: 'T',
+  У: 'Y',
+  Х: 'X',
+};
+export const plateSchema = z
+  .string()
+  .max(20)
+  .transform((text) =>
+    text
+      .toUpperCase()
+      .replace(/[\s-]/g, '')
+      .replace(/[А-Я]/g, (letter) => LATIN[letter] ?? letter),
+  )
+  .pipe(z.string().regex(/^[A-Z0-9]{4,10}$/));
+
+/** PUT /driver/vehicle */
+export const vehicleSchema = z.object({
+  plate: plateSchema,
+  model: z.string().trim().min(1).max(40),
+  color: z.string().trim().min(1).max(30),
+});
+export type VehicleInput = z.infer<typeof vehicleSchema>;
+
+export const driverDocumentSchema = z.object({
+  type: documentTypeSchema,
+  /** null: снимка ещё нет. */
+  id: z.uuid().nullable(),
+  /** missing: снять. draft: снят, но не отправлен. expired: был принят, срок вышел. */
+  status: z.enum(['missing', ...verificationStatusSchema.options, 'expired']),
+  number: z.string().nullable(),
+  expiresAt: z.iso.date().nullable(),
+  /** Почему нужен новый снимок. */
+  reason: z.string().nullable(),
+  /** DOC-2: новый ещё на проверке, а прежний действует. */
+  hasValid: z.boolean(),
+});
+export type DriverDocumentView = z.infer<typeof driverDocumentSchema>;
+
+/** GET /driver/me */
+export const driverViewSchema = z.object({
+  status: verificationStatusSchema,
+  /** Причина отказа или просьбы переснять. */
+  reason: z.string().nullable(),
+  /** Всегда все шесть, в одном порядке. */
+  documents: z.array(driverDocumentSchema),
+  vehicle: z.object({ plate: z.string(), model: z.string(), color: z.string() }).nullable(),
+  hasQr: z.boolean(),
+  blockedUntil: instant.nullable(),
+  /** Что мешает брать поездки. null: ничего, вкладки открыты (DRV-1). */
+  closedBy: z.enum(['DRIVER_NOT_APPROVED', 'DOCUMENT_EXPIRED', 'DRIVER_BLOCKED']).nullable(),
+});
+export type DriverView = z.infer<typeof driverViewSchema>;
+
+/**
+ * POST /admin/drivers/{id}/decision. documents и plate: что модератор видел на экране.
+ * Водитель успел прислать другое: DOCUMENTS_CHANGED, нужно посмотреть заново.
+ */
+const seen = { documents: z.array(z.uuid()).min(1).max(10), plate: z.string() };
+export const driverDecisionSchema = z.discriminatedUnion('decision', [
+  z.object({ decision: z.literal('approve'), ...seen }),
+  z.object({
+    decision: z.literal('needs_photo'),
+    ...seen,
+    retake: z.array(z.object({ type: documentTypeSchema, reason: reasonSchema })).min(1),
+  }),
+  z.object({ decision: z.literal('reject'), ...seen, reason: reasonSchema }),
+]);
+export type DriverDecision = z.infer<typeof driverDecisionSchema>;

@@ -9,10 +9,12 @@ export class PrismaService extends PrismaClient implements OnModuleDestroy {
     super({
       adapter: new PrismaPg({
         connectionString: env.DATABASE_URL,
-        connectionTimeoutMillis: 5000,
+        // сюда входит и ожидание свободного подключения, поэтому как maxWait ниже
+        connectionTimeoutMillis: 12_000,
       }),
-      // запросы за одним местом встают в очередь: по умолчанию хвост отвалился бы через 2 секунды
-      transactionOptions: { maxWait: 5000, timeout: 10_000 },
+      // запросы за одним местом встают в очередь: по умолчанию хвост отвалился бы через 2 секунды.
+      // Приложение ждёт ответа 15 секунд, поэтому ждём чуть меньше
+      transactionOptions: { maxWait: 12_000, timeout: 10_000 },
     });
   }
 

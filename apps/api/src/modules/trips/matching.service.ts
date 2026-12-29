@@ -11,7 +11,7 @@ import {
 import { Clock } from '../../common/clock.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { SettingsService } from '../settings/settings.service.js';
-import { lockDay, lockSeats, lockTrips, lockUser } from './locks.js';
+import { lockDay, lockSeats, lockTrips, lockUser } from '../../common/locks.js';
 import { dayOf, earliestDeparture, toMinute, toWindow } from './minutes.js';
 import { FREE, VACATED } from './seat-state.js';
 import { ACTIVE, isWithoutDriver } from './statuses.js';

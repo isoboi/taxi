@@ -15,7 +15,7 @@ import {
   lockTrip,
   lockUser,
   ownNewTrip,
-} from './locks.js';
+} from '../../common/locks.js';
 import { dayOf, earliestDeparture, MINUTE_MS, toDate, toMinute, toWindow } from './minutes.js';
 import { ACTIVE, canMoveRequest, canMoveTrip, isWithoutDriver } from './statuses.js';
 

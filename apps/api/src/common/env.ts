@@ -19,6 +19,7 @@ const schema = z
     FILES_KEY: text.refine((value) => Buffer.from(value, 'base64').length === 32, {
       error: 'нужно ровно 32 байта в base64',
     }),
+    // относительный путь считается от apps/api
     FILES_DIR: text,
     OTP_PROVIDER: z.enum(['console', 'live']),
     SMS_PROVIDER: z.enum(['console', 'osonsms']),
