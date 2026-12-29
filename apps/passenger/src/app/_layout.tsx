@@ -1,0 +1,30 @@
+import { AppProvider, useSession } from '@taxi/mobile';
+import { Stack } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+
+export default function Layout() {
+  return (
+    <AppProvider app="passenger" theme="passenger" apiUrl={process.env.EXPO_PUBLIC_API_URL}>
+      <Routes />
+      <StatusBar style="light" />
+    </AppProvider>
+  );
+}
+
+function Routes() {
+  const signedIn = useSession().status === 'user';
+  return (
+    <Stack screenOptions={{ headerShown: false }}>
+      <Stack.Protected guard={signedIn}>
+        <Stack.Screen name="index" />
+      </Stack.Protected>
+      <Stack.Protected guard={!signedIn}>
+        <Stack.Screen name="(auth)/login" />
+      </Stack.Protected>
+      {/* только для разработки: taxi-passenger://gallery */}
+      <Stack.Protected guard={__DEV__}>
+        <Stack.Screen name="gallery" />
+      </Stack.Protected>
+    </Stack>
+  );
+}

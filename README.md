@@ -54,7 +54,7 @@ pnpm dev
 Приложение на телефоне:
 
 ```bash
-# в .env приложения: EXPO_PUBLIC_API_URL=http://<адрес компьютера в сети>:3000
+cp apps/passenger/.env.example apps/passenger/.env   # вписать адрес компьютера в сети
 pnpm --filter @taxi/passenger android   # первая сборка, потом достаточно start
 pnpm --filter @taxi/passenger start
 ```

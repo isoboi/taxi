@@ -47,6 +47,7 @@ taxi/
 │   ├── i18n/                ru.json, tg.json
 │   ├── tokens/              цвета, размеры (для ui и admin)
 │   ├── ui/                  компоненты React Native для двух приложений
+│   ├── mobile/              вход, запросы к серверу и хранение входа для двух приложений
 │   └── config/              tsconfig, eslint, prettier
 ├── docker/                  Dockerfile, nginx
 ├── docs/
@@ -59,9 +60,9 @@ taxi/
 
 - `packages/shared` не знает про NestJS, React Native, Angular и базу. Только TypeScript и Zod.
 - Правила, которые нужны и серверу, и экрану (промежуток времени, цена, подбор мест), пишем один раз в `shared`. Решает всё равно сервер.
-- Приложения не импортируют код друг друга. Общее выносим в `packages/ui`.
+- Приложения не импортируют код друг друга. Компоненты выносим в `packages/ui`, вход и запросы к серверу в `packages/mobile`.
 - Сайт: `pnpm --filter @taxi/site build` собирает `apps/site/dist` из текстов `packages/i18n` (раздел `site`) и цветов `packages/tokens`. Скриптов на странице нет. Телефон, адрес, юрлицо и ссылки на магазины лежат в `apps/site/site.config.json`: `null` показывается как «скоро», сборка перечисляет незаполненное. Цен и сроков числами на сайте нет: их меняют в админке.
-- Имена пакетов: `@taxi/shared`, `@taxi/i18n`, `@taxi/tokens`, `@taxi/ui`.
+- Имена пакетов: `@taxi/shared`, `@taxi/i18n`, `@taxi/tokens`, `@taxi/ui`, `@taxi/mobile`.
 
 ## 3. Модули сервера
 
@@ -108,6 +109,8 @@ taxi/
 
 - Expo с **development build**, не Expo Go: нужны фоновая геопозиция, карта и кнопки в уведомлениях.
 - Экраны через `expo-router`, данные через TanStack Query, формы и локальное состояние через `useState`. Отдельный менеджер состояния не нужен.
+- Запросы к серверу через `useApi()`: `open` без входа, `call` от имени человека. Он сам продлевает вход, причём один раз на все запросы: повтор токена сервер примет за кражу.
+- `react-native-reanimated`, `worklets` и `gesture-handler` исключены из сборки (`expo.autolinking.exclude` в `package.json` приложений): их тянет боковая шторка `expo-router`, у нас её нет, а последние версии с Expo 58 не собираются. Понадобятся: поставить через `npx expo install` и убрать из исключений.
 - Ключи входа в `expo-secure-store`. Данные активной поездки и очередь без сети в `expo-sqlite`.
 - Сборка: `eas build` или локально. Для iPhone локально нужен Mac.
 - iPhone: платный аккаунт Apple Developer, ключ APNs. Android: проект Firebase для FCM.

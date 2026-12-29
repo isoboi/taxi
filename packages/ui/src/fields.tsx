@@ -113,10 +113,11 @@ interface CodeFieldProps {
   value: string;
   onChange: (code: string) => void;
   error?: string;
+  autoFocus?: boolean;
 }
 
 /** Поле одно, клетки нарисованы под ним: так телефон сам подставляет код из сообщения. */
-export function CodeField({ value, onChange, error }: CodeFieldProps) {
+export function CodeField({ value, onChange, error, autoFocus }: CodeFieldProps) {
   const colors = useColors();
   const { ui } = useMessages();
   const [focused, setFocused] = useState(false);
@@ -159,6 +160,7 @@ export function CodeField({ value, onChange, error }: CodeFieldProps) {
         <TextInput
           accessibilityLabel={ui.code}
           accessibilityHint={error}
+          autoFocus={autoFocus}
           value={value}
           onChangeText={(text) => onChange(text.replace(/\D/g, '').slice(0, CODE_LENGTH))}
           onFocus={() => setFocused(true)}

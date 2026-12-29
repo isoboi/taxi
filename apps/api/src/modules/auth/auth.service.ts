@@ -99,13 +99,16 @@ export class AuthService {
     if (!otp) throw new AppError('OTP_EXPIRED');
 
     // попытку списываем до сравнения и вне общей транзакции: отказ не должен её вернуть
-    const { count } = await this.prisma.otpCode.updateMany({
+    const [tried] = await this.prisma.otpCode.updateManyAndReturn({
       where: { id: otp.id, usedAt: null, attempts: { lt: settings.otp_attempts } },
       data: { attempts: { increment: 1 } },
+      select: { attempts: true },
     });
-    if (count === 0) throw new AppError('OTP_EXPIRED');
+    if (!tried) throw new AppError('OTP_EXPIRED');
     if (!this.tokens.isSameHash(this.tokens.hashCode(otp.id, code), otp.codeHash))
-      throw new AppError('OTP_INVALID');
+      throw new AppError('OTP_INVALID', {
+        attemptsLeft: settings.otp_attempts - tried.attempts,
+      });
 
     const known = await this.prisma.user.findUnique({ where: { phone } });
     if (!known && !name) {

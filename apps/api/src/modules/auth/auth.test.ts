@@ -136,6 +136,13 @@ describe('код', () => {
     expectError(await verify(code), 400, 'OTP_EXPIRED');
   });
 
+  it('неверный код: говорим, сколько попыток осталось', async () => {
+    const code = await requestCode();
+    for (const attemptsLeft of [4, 3, 2, 1, 0])
+      expect(expectError(await verify(wrong(code)), 400, 'OTP_INVALID')).toEqual({ attemptsLeft });
+    expectError(await verify(code), 400, 'OTP_EXPIRED');
+  });
+
   it('через 5 минут код не действует', async () => {
     const code = await requestCode();
     pass(5 * MINUTE);
