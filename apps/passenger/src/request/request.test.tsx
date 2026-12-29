@@ -147,11 +147,12 @@ describe('4в. Своя заявка', () => {
     expect(screen.queryByText('Если спереди занято')).toBeNull();
     await press('Отправить заявку');
     await waitFor(() =>
-      expect(mockRouter.replace).toHaveBeenCalledWith({
+      expect(mockRouter.push).toHaveBeenCalledWith({
         pathname: '/request/[id]',
         params: { id: REQUEST },
       }),
     );
+    expect(mockRouter.dismissTo).toHaveBeenCalledWith('/trips');
     expect(sent('POST /requests')[0]?.body).toEqual({
       routeId: THERE,
       isUrgent: false,
@@ -224,7 +225,7 @@ describe('4в. Своя заявка', () => {
     await press('Отправить заявку');
     await waitFor(() => expect(screen.getByRole('radio', { name: /Сзади/ })).toBeDisabled());
     await press('Отправить заявку');
-    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalled());
+    await waitFor(() => expect(mockRouter.push).toHaveBeenCalled());
     const [first, second] = sent('POST /requests');
     expect(first?.key).toBeTruthy();
     expect(second).toEqual(first);
@@ -237,7 +238,7 @@ describe('4в. Своя заявка', () => {
     await open();
     await press('Отправить заявку');
     expect(await screen.findByText(/08:00.*15:00/)).toBeTruthy();
-    expect(mockRouter.replace).not.toHaveBeenCalled();
+    expect(mockRouter.push).not.toHaveBeenCalled();
   });
 });
 
@@ -258,6 +259,15 @@ describe('5. Собираем машину', () => {
     expect(screen.queryByText(/сзади в центре/)).toBeNull();
     expect(screen.getByText('Место за вами, платите в конце.')).toBeTruthy();
     expect(screen.queryByText('Выехать втроём')).toBeNull();
+  });
+
+  it('все хотят в одно время: не обещаем уточнить его потом', async () => {
+    answers[`GET /requests/${REQUEST}`] = request({
+      trip: trip({ window: { start: at('11:00'), end: at('11:00') } }),
+    });
+    await open();
+    expect(screen.getByText('Выезд в 11:00')).toBeTruthy();
+    expect(screen.queryByText('Точное время сообщим')).toBeNull();
   });
 
   it('прошедшее время не показываем', async () => {
@@ -338,6 +348,17 @@ describe('6. Ищем водителя', () => {
     expect(screen.getByText('150 сомони')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Не смогу поехать' })).toBeEnabled();
     expect(screen.queryByRole('button', { name: 'Изменить время' })).toBeNull();
+  });
+
+  it('SEAT-8: вся машина, а не список из четырёх мест', async () => {
+    answers[`GET /requests/${REQUEST}`] = full({
+      seats: [1, 2, 3, 4],
+      seatsCount: 4,
+      price: 62000,
+    });
+    await show(<RequestScreen />);
+    expect(await screen.findByText('Вся машина')).toBeTruthy();
+    expect(screen.queryByText(/Сзади слева/)).toBeNull();
   });
 
   it('NODRV-3: срочную диспетчер ищет сразу', async () => {

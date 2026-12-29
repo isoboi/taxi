@@ -1,6 +1,6 @@
 import { format } from '@taxi/i18n';
 import { ApiFailure, openMap, useErrorText, useLanguage } from '@taxi/mobile';
-import { type RequestView, somoni, type TripView } from '@taxi/shared';
+import { CAR_SEATS, type RequestView, somoni, type TripView } from '@taxi/shared';
 import { Banner, Button, PlaceCard, Row, Sheet, Txt, useMessages } from '@taxi/ui';
 import { type ReactNode, useState } from 'react';
 import { useSeatNames } from './seat-names';
@@ -38,7 +38,10 @@ export function SeatRows({ request }: { request: RequestView }) {
   return (
     <>
       {rider && <Row label={t.rider} value={rider.name} />}
-      <Row label={t.seats} value={seatNames(seats)} />
+      <Row
+        label={t.seats}
+        value={seats.length === CAR_SEATS ? search.wholeCar : seatNames(seats, '\n')}
+      />
       {price !== null && (
         <Row label={booked.sum} value={format(search.price, { sum: somoni(price) })} />
       )}

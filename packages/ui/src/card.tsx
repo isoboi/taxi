@@ -47,7 +47,7 @@ export function Divider() {
 export function Row({ label, value }: { label: string; value: string }) {
   return (
     <View style={styles.row} accessible accessibilityLabel={`${label}: ${value}`}>
-      <Txt color="muted" style={styles.shrink}>
+      <Txt color="muted" style={styles.label}>
         {label}
       </Txt>
       <Txt variant="strong" style={styles.value}>
@@ -76,6 +76,7 @@ const styles = StyleSheet.create({
     paddingVertical: space.xs,
   },
   row: { flexDirection: 'row', justifyContent: 'space-between', gap: space.md },
-  shrink: { flexShrink: 1 },
+  // подпись короткая: сначала переносится значение, иначе слово рвётся посередине
+  label: { flexShrink: 0, maxWidth: '50%' },
   value: { flexShrink: 1, textAlign: 'right' },
 });

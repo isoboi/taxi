@@ -46,6 +46,7 @@ import { useTimeText } from '../search/trip-time';
 import { useCatalog, useTexts } from '../search/use-catalog';
 import { useNow } from '../search/use-now';
 import { RiderCard, useRider } from './rider-card';
+import { useOpenRequest } from './use-open-request';
 import { requestKey } from './use-request';
 import { type Notice, useRefusal } from './use-refusal';
 
@@ -108,6 +109,7 @@ function WishForm({ params, config, route }: WishFormProps) {
   const timeText = useTimeText();
   const errorText = useErrorText();
   const refusal = useRefusal();
+  const openRequest = useOpenRequest();
   const keyFor = useRepeatKey();
   const now = useNow();
   const form = useRider();
@@ -167,7 +169,7 @@ function WishForm({ params, config, route }: WishFormProps) {
     try {
       const view = await api.call(requestViewSchema, 'POST', '/requests', request, keyFor(request));
       client.setQueryData(requestKey(view.id), view);
-      router.replace({ pathname: '/request/[id]', params: { id: view.id } });
+      openRequest(view.id);
     } catch (error) {
       const isLost = error instanceof ApiFailure && error.code === 'OFFLINE';
       setUnsent(isLost ? request : null);

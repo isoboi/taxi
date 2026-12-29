@@ -32,9 +32,10 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { z } from 'zod';
 import { DriverLine } from '../search/car-card';
-import { toSeat, tripMinutes, useTimeLeft, useTimeText } from '../search/trip-time';
+import { isTimeOpen, toSeat, tripMinutes, useTimeLeft, useTimeText } from '../search/trip-time';
 import { useCatalog, useTexts } from '../search/use-catalog';
 import { RiderCard, useRider } from '../request/rider-card';
+import { useOpenRequest } from '../request/use-open-request';
 import { clock, type Notice, useRefusal } from '../request/use-refusal';
 import type { SeatParams } from './seat-screen';
 import { isHeld, type useTripSeats } from './use-trip-seats';
@@ -68,6 +69,7 @@ export function SeatForm({ params, trip, data, onFull, onClosed }: SeatFormProps
   const timeLeft = useTimeLeft();
   const errorText = useErrorText();
   const refusal = useRefusal();
+  const openRequest = useOpenRequest();
   const config = useConfig().data;
   const route = useCatalog().data?.routes.find(({ id }) => id === params.routeId);
   const { view, busy, hold, take, change, free } = trip;
@@ -142,7 +144,7 @@ export function SeatForm({ params, trip, data, onFull, onClosed }: SeatFormProps
     setNotice(null);
     try {
       const { requestId } = await take(body);
-      router.replace({ pathname: '/request/[id]', params: { id: requestId } });
+      openRequest(requestId);
     } catch (error) {
       const fresh = await explain(error);
       const isLost = error instanceof ApiFailure && error.code === 'OFFLINE';
@@ -162,11 +164,11 @@ export function SeatForm({ params, trip, data, onFull, onClosed }: SeatFormProps
   const { place } = data.from;
   const placeName = place.name[language];
   const sum = held.reduce((total, { price }) => total + price, 0);
+  // «Выберите место ещё раз» уже не поможет: важнее сказать, что мест нет
   const shownNotice =
-    notice ??
-    (isFull && !unsent
+    isFull && !unsent
       ? { text: t.full, action: { label: t.otherCar, onPress: router.back } }
-      : null);
+      : notice;
 
   return (
     <Screen
@@ -218,7 +220,7 @@ export function SeatForm({ params, trip, data, onFull, onClosed }: SeatFormProps
       <Card>
         <View>
           <Txt variant="title">{timeText(shown)}</Txt>
-          {!data.departsAt && (
+          {isTimeOpen(shown) && (
             <Txt variant="small" color="muted">
               {tripTexts.exactLater}
             </Txt>

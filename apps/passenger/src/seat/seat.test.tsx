@@ -212,8 +212,8 @@ describe('4а и 4б. Выбор места', () => {
 
     await pick(RIGHT);
     await press('Занять место');
-    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalled());
-    expect(mockRouter.replace).toHaveBeenCalledWith({
+    await waitFor(() => expect(mockRouter.push).toHaveBeenCalled());
+    expect(mockRouter.push).toHaveBeenCalledWith({
       pathname: '/request/[id]',
       params: { id: id(50) },
     });
@@ -265,6 +265,18 @@ describe('4а и 4б. Выбор места', () => {
     expect(screen.getByRole('button', { name: 'Занять место' })).toBeDisabled();
   });
 
+  it('пока выбирал снова, заняли все места: говорим об этом, а не «выберите ещё раз»', async () => {
+    await open();
+    next['POST hold'] = new Refusal('SEAT_TAKEN', {
+      seats: ([1, 2, 3, 4] as const).map((seatNo) => seat(seatNo, 'taken')),
+    });
+    await press(LEFT);
+    expect(await screen.findByText('Мест больше нет')).toBeTruthy();
+    expect(screen.queryByText(/выберите другое/i)).toBeNull();
+    await press('Выбрать другую машину');
+    expect(mockRouter.back).toHaveBeenCalled();
+  });
+
   it('TIME-12: время изменилось, записываем только после согласия', async () => {
     await open();
     await pick(LEFT);
@@ -274,9 +286,9 @@ describe('4а и 4б. Выбор места', () => {
     });
     await press('Занять место');
     expect(await screen.findByText('Теперь так: Выезд в 10:30. Вам подходит?')).toBeTruthy();
-    expect(mockRouter.replace).not.toHaveBeenCalled();
+    expect(mockRouter.push).not.toHaveBeenCalled();
     await press('Подходит');
-    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalled());
+    await waitFor(() => expect(mockRouter.push).toHaveBeenCalled());
     const [first, second] = sent('POST', '/take');
     expect(second?.body.seenTime).toEqual({ start: at('10:30'), end: at('10:30') });
     expect(second?.key).not.toBe(first?.key);
@@ -293,7 +305,7 @@ describe('4а и 4б. Выбор места', () => {
     expect(await screen.findByText('Связь прервалась. Нажмите ещё раз')).toBeTruthy();
     expect(screen.getByRole('button', { name: RIGHT })).toBeDisabled();
     await press('Занять место');
-    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalled());
+    await waitFor(() => expect(mockRouter.push).toHaveBeenCalled());
     const [first, second] = sent('POST', '/take');
     expect(second).toEqual(first);
   });
@@ -322,7 +334,7 @@ describe('4а и 4б. Выбор места', () => {
     const shown = await open();
     await pick(LEFT);
     await press('Занять место');
-    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalled());
+    await waitFor(() => expect(mockRouter.push).toHaveBeenCalled());
     await shown.unmount();
     await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
     expect(sent('DELETE', '/hold')).toHaveLength(0);
@@ -450,7 +462,7 @@ it('место занято: показываем место, время и су
     trip: trip(),
   } satisfies RequestView;
   await show(<RequestScreen />);
-  expect(await screen.findByText('Спереди, Сзади справа')).toBeTruthy();
+  expect(await screen.findByText('Спереди\nСзади справа')).toBeTruthy();
   expect(screen.getByText('320 сомони')).toBeTruthy();
   await press('Поездки');
   expect(mockRouter.dismissTo).toHaveBeenCalledWith('/trips');

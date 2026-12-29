@@ -4,7 +4,7 @@ import { BottomBar, Button, Card, Header, Icon, Screen, Txt, useMessages } from 
 import { space } from '@taxi/tokens';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { useTimeLeft, useTimeText } from '../search/trip-time';
+import { isTimeOpen, useTimeLeft, useTimeText } from '../search/trip-time';
 import { ChangeTimeSheet } from './change-time';
 import { CancelButton, MeetingPlace, SeatRows, type StageProps } from './parts';
 import { useSeatNames } from './seat-names';
@@ -64,7 +64,7 @@ export function Gathering({ request, actions, isOffline, banner, onBack }: Stage
         {trip && (
           <View>
             <Txt variant="heading">{timeText(timeLeft(trip))}</Txt>
-            {!trip.departsAt && (
+            {isTimeOpen(timeLeft(trip)) && (
               <Txt variant="small" color="muted">
                 {tripTexts.exactLater}
               </Txt>

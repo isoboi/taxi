@@ -3,7 +3,7 @@ import { format } from '@taxi/i18n';
 import { space } from '@taxi/tokens';
 import { Card, Icon, SeatMini, Tag, type Tone, Txt, useMessages } from '@taxi/ui';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { toSeat, tripMinutes, useTimeText } from './trip-time';
+import { isTimeOpen, toSeat, tripMinutes, useTimeText } from './trip-time';
 import { useTexts } from './use-catalog';
 
 function useDriverText() {
@@ -109,7 +109,8 @@ interface TripCardViewProps {
 export function TripCardView({ trip, count, onPress }: TripCardViewProps) {
   const { trip: t } = useMessages();
   const timeText = useTimeText();
-  const { driver, departsAt, seats, people } = trip;
+  const { driver, seats, people } = trip;
+  const minutes = tripMinutes(trip);
   const need = CAR_SEATS - people;
   const tags: CarCardProps['tags'] = driver
     ? [
@@ -122,8 +123,8 @@ export function TripCardView({ trip, count, onPress }: TripCardViewProps) {
       ];
   return (
     <CarCard
-      title={timeText(tripMinutes(trip))}
-      subtitle={departsAt ? undefined : t.exactLater}
+      title={timeText(minutes)}
+      subtitle={isTimeOpen(minutes) ? t.exactLater : undefined}
       tags={tags}
       driver={driver}
       seats={seats}

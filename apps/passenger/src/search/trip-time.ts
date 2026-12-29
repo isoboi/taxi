@@ -27,6 +27,9 @@ export function useTimeLeft() {
   };
 }
 
+/** «Точное время сообщим» нужно только под промежутком: люди могли сойтись на одной минуте. */
+export const isTimeOpen = ({ start, end }: Window) => start !== end;
+
 /** «Выезд в 10:00» или «С 09:00 до 10:00». */
 export function useTimeText() {
   const { trip: t } = useMessages();
