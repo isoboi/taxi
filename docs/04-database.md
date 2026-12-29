@@ -752,14 +752,15 @@ CREATE TRIGGER ledger_no_change BEFORE UPDATE OR DELETE ON "LedgerEntry"
 | Из | В | Что произошло |
 |---|---|---|
 | нет | `gathering` | Первая заявка или водитель выложил свою машину (тогда сразу `assigned`) |
-| `gathering` | `full` | Заняты все 4 места, водителя нет |
+| `gathering` | `full` | Заняты все 4 места и назначено точное время, водителя нет |
+| `full` | `gathering` | Пассажир ушёл, `departsAt` остаётся (`TIME-11`) |
 | `gathering`, `full` | `assigned` | Водитель взял |
 | `assigned` | `confirmed` | Водитель ответил «Да», взял срочную поездку или выбрал «Еду с тремя» |
 | `assigned`, `confirmed` | `gathering` или `full` | Водитель отменил или промолчал, группа осталась |
 | `confirmed` | `boarding` | Водитель открыл посадку |
 | `boarding` | `in_progress` | «Все в машине, едем» |
 | `in_progress` | `completed` | «Завершить поездку» или автозавершение |
-| любой до `in_progress` | `cancelled` | В поездке не осталось заявок или её отменил диспетчер |
+| любой до `in_progress` | `cancelled` | В поездке не осталось заявок (кроме машины водителя, `DRV-13`) или её отменил диспетчер |
 
 После отмены водителем `departsAt` сохраняется: место, время и цена у пассажиров не меняются. `driverId`, `vehicleId`, `commissionRate`, `assignedAt` и `driverConfirmedAt` очищаются.
 
@@ -773,11 +774,18 @@ CREATE TRIGGER ledger_no_change BEFORE UPDATE OR DELETE ON "LedgerEntry"
 | `confirmed` | Пассажир подтвердил выезд |
 | `onboard` | Водитель отметил «Сел в машину» |
 | `completed` | Поездка завершена |
-| `cancelled_by_passenger`, `cancelled_by_service`, `no_show` | Конечные |
+| `cancelled_by_passenger`, `cancelled_by_service` | Конечные |
+| `no_show` | Не пришёл. Ответил «Да, я в машине»: снова `onboard` (`BOARD-4`) |
 
 У каждой активной заявки всегда есть поездка (`tripId`), даже если пассажир пока один.
 
 Переходы меняет только модуль `trips`, через одну функцию. Прямой `update` статуса в других модулях запрещён. Каждый переход пишет строку в `TripEvent`.
+
+Код в `apps/api/src/modules/trips`:
+
+- `statuses.ts`: разрешённые переходы. Другой переход: `TRIP_CHANGED`.
+- `TripsService.change`: единственная функция, которая меняет статусы. Один вызов: `version` + 1 и одна строка `TripEvent`.
+- `TripsService.settle`: после изменения людей или мест считает общее время, точное время и статусы. Вызывать в той же транзакции, после `lock`.
 
 ## 6. Место нельзя занять дважды
 
@@ -791,6 +799,8 @@ CREATE TRIGGER ledger_no_change BEFORE UPDATE OR DELETE ON "LedgerEntry"
 2. строка `Driver` (`FOR UPDATE`), если участвует водитель;
 3. строка `Trip` (`FOR UPDATE`);
 4. строки `TripSeat` по возрастанию `seatNo` (`FOR UPDATE`).
+
+Несколько поездок сразу: по возрастанию `id`, сначала все `Trip`, потом все `TripSeat`. Блокировки берём только функциями из `trips/locks.ts`: неверный порядок они не пропускают.
 
 ### Удержание места
 

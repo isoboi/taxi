@@ -3,6 +3,7 @@ import type { Catalog, RouteEnd } from '@taxi/shared';
 import { Clock } from '../../common/clock.js';
 import { PrismaService } from '../../common/prisma.service.js';
 import type { Prisma } from '../../generated/prisma/client.js';
+import { currentPlace } from './current-place.js';
 
 @Controller('catalog')
 export class CatalogController {
@@ -29,14 +30,6 @@ export class CatalogController {
     };
   }
 }
-
-/** MEET-1, MEET-2: место, которое действует сейчас. Новое важнее старого. */
-const currentPlace = (now: Date) =>
-  ({
-    where: { activeFrom: { lte: now }, OR: [{ activeTo: null }, { activeTo: { gt: now } }] },
-    orderBy: { activeFrom: 'desc' },
-    take: 1,
-  }) satisfies Prisma.City$placesArgs;
 
 type CityWithPlace = Prisma.CityGetPayload<{ include: { places: true } }>;
 

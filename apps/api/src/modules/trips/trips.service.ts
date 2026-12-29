@@ -1,0 +1,243 @@
+import { Injectable } from '@nestjs/common';
+import { CAR_SEATS, intersect, pickDeparture, routeSeatPrices, type Window } from '@taxi/shared';
+import { AppError } from '../../common/app-error.js';
+import { Clock } from '../../common/clock.js';
+import type { Prisma, Request, Trip } from '../../generated/prisma/client.js';
+import type { RequestStatus, TripStatus } from '../../generated/prisma/enums.js';
+import { currentPlace } from '../catalog/current-place.js';
+import { SettingsService } from '../settings/settings.service.js';
+import { isLocked, lockDay, lockDriver, lockSeats, lockTrip } from './locks.js';
+import { ACTIVE, canMoveRequest, canMoveTrip, isWithoutDriver } from './statuses.js';
+
+type Tx = Prisma.TransactionClient;
+
+const MINUTE_MS = 60_000;
+const toMinute = (at: Date) => Math.floor(at.getTime() / MINUTE_MS);
+const toDate = (minute: number) => new Date(minute * MINUTE_MS);
+
+export interface TripEventInput {
+  /** Что произошло: joined, left, driver_took, merged. */
+  type: string;
+  actor: 'system' | `user:${string}` | `staff:${string}`;
+  data?: Prisma.InputJsonObject;
+}
+
+export interface NewTrip {
+  routeId: string;
+  /** День по Душанбе: 2026-12-26. */
+  day: string;
+  windowStart: Date;
+  windowEnd: Date;
+  isUrgent?: boolean;
+  isDriverCar?: boolean;
+}
+
+interface TripChange {
+  tripId: string;
+  to?: TripStatus;
+  set?: Omit<Prisma.TripUncheckedUpdateInput, 'id' | 'status' | 'version'>;
+  requests?: { id: string; to: RequestStatus }[];
+  event: TripEventInput;
+}
+
+@Injectable()
+export class TripsService {
+  constructor(
+    private readonly clock: Clock,
+    private readonly settings: SettingsService,
+  ) {}
+
+  /** Всё, что нужно, чтобы менять состав поездки, в одном верном порядке. */
+  async lock(tx: Tx, tripId: string, driverId?: string): Promise<void> {
+    // маршрут и день у поездки не меняются, поэтому прочитать их можно до блокировки
+    const trip = await tx.trip.findUnique({
+      where: { id: tripId },
+      select: { routeId: true, serviceDate: true },
+    });
+    if (!trip) throw new AppError('NOT_FOUND');
+    await lockDay(tx, trip.routeId, trip.serviceDate.toISOString().slice(0, 10));
+    if (driverId) await lockDriver(tx, driverId);
+    await lockTrip(tx, tripId);
+    await lockSeats(tx, tripId);
+  }
+
+  /** Пустая поездка с четырьмя местами. Перед этим нужен lockDay. */
+  async create(tx: Tx, input: NewTrip, event: TripEventInput): Promise<Trip> {
+    const { routeId, day, ...rest } = input;
+    if (!isLocked(tx, 'day', `${routeId}:${day}`)) throw new Error('Сначала lockDay');
+    const now = this.clock.now();
+    const city = { include: { places: currentPlace(now) } };
+    const route = await tx.route.findFirst({
+      where: { id: routeId, isActive: true },
+      include: { fromCity: city, toCity: city },
+    });
+    const from = route?.fromCity.places[0];
+    const to = route?.toCity.places[0];
+    if (!route || !from || !to) throw new AppError('NOT_FOUND');
+    return tx.trip.create({
+      data: {
+        ...rest,
+        routeId,
+        serviceDate: new Date(day),
+        fromPlaceId: from.id,
+        toPlaceId: to.id,
+        createdAt: now,
+        seats: {
+          create: routeSeatPrices(route).map((price, i) => ({ seatNo: i + 1, price })),
+        },
+        events: { create: { ...event, createdAt: now } },
+      },
+    });
+  }
+
+  /**
+   * Единственное место, где меняются статусы поездки и заявок. Один вызов это одно событие:
+   * version растёт на 1, в TripEvent одна строка.
+   */
+  async change(tx: Tx, change: TripChange): Promise<Trip> {
+    const { tripId, to, set, requests = [], event } = change;
+    if (!isLocked(tx, 'trip', tripId)) throw new Error('Сначала lockTrip');
+    const now = this.clock.now();
+    const trip = await tx.trip.findUniqueOrThrow({ where: { id: tripId } });
+    const moved: Record<string, [string, string]> = {};
+
+    if (to && to !== trip.status) {
+      if (!canMoveTrip(trip.status, to)) throw new AppError('TRIP_CHANGED');
+      moved.trip = [trip.status, to];
+    }
+
+    const current = await tx.request.findMany({
+      where: { tripId, id: { in: requests.map(({ id }) => id) } },
+      select: { id: true, status: true },
+    });
+    const statuses = new Map(current.map(({ id, status }) => [id, status]));
+    for (const { id, to: next } of requests) {
+      const status = statuses.get(id);
+      if (status === next) continue;
+      if (!status || !canMoveRequest(status, next)) throw new AppError('TRIP_CHANGED');
+      moved[id] = [status, next];
+      await tx.request.update({
+        where: { id },
+        data: { status: next, ...(next.startsWith('cancelled') && { cancelledAt: now }) },
+      });
+    }
+
+    const driverLeft = to && isWithoutDriver(to) && !isWithoutDriver(trip.status);
+    const updated = await tx.trip.update({
+      where: { id: tripId },
+      data: {
+        ...set,
+        ...(to && { status: to }),
+        // departsAt остаётся: у пассажиров место, время и цена те же (CANC-7)
+        ...(driverLeft && {
+          driverId: null,
+          vehicleId: null,
+          commissionRate: null,
+          assignedAt: null,
+          driverConfirmedAt: null,
+          isDriverCar: false,
+        }),
+        version: { increment: 1 },
+      },
+    });
+    await tx.tripEvent.create({
+      data: {
+        tripId,
+        type: event.type,
+        actor: event.actor,
+        createdAt: now,
+        data: { ...event.data, moved },
+      },
+    });
+    return updated;
+  }
+
+  /**
+   * Приводит поездку в порядок после того, как изменились люди или места: общее время,
+   * полная ли машина, статусы заявок. Вызывать в той же транзакции, после lock().
+   */
+  async settle(
+    tx: Tx,
+    tripId: string,
+    event: TripEventInput,
+    { releaseDriver = false } = {},
+  ): Promise<Trip> {
+    for (const kind of ['trip', 'seats'] as const)
+      if (!isLocked(tx, kind, tripId)) throw new Error('Сначала lock');
+    // люди водителя уезжают вместе с ним
+    if (releaseDriver)
+      await tx.tripSeat.updateMany({ where: { tripId, status: 'own' }, data: { status: 'free' } });
+
+    const trip = await tx.trip.findUniqueOrThrow({
+      where: { id: tripId },
+      include: { requests: { where: { status: { in: [...ACTIVE] } } } },
+    });
+    const { requests } = trip;
+    const hasDriver = !isWithoutDriver(trip.status) && !releaseDriver;
+
+    if (requests.length === 0) {
+      // DRV-13: машина водителя ждёт новых пассажиров
+      const isWaiting = trip.isDriverCar && hasDriver;
+      return this.change(tx, { tripId, ...(!isWaiting && { to: 'cancelled' }), event });
+    }
+
+    const set: TripChange['set'] = {};
+    let { departsAt } = trip;
+    const taken = await tx.tripSeat.count({
+      where: { tripId, status: { in: ['taken', 'own'] } },
+    });
+    if (!departsAt) {
+      const window = commonWindow(requests);
+      set.windowStart = toDate(window.start);
+      set.windowEnd = toDate(window.end);
+      if (taken === CAR_SEATS) departsAt = await this.departure(tx, requests, window);
+      if (departsAt) set.departsAt = departsAt;
+    }
+    // времени уже не назначить: полной машину не называем, дальше решает NODRV-4
+    const isFull = taken === CAR_SEATS && departsAt !== null;
+
+    return this.change(tx, {
+      tripId,
+      ...(!hasDriver && { to: isFull ? 'full' : 'gathering' }),
+      set,
+      requests: requests
+        .filter(({ status }) => status !== 'onboard')
+        .map(({ id, confirmedAt }) => ({
+          id,
+          to: hasDriver
+            ? // CONF-8: ответ «Да, еду» действует и с новым водителем
+              confirmedAt
+              ? 'confirmed'
+              : 'driver_found'
+            : requests.length > 1
+              ? 'grouped'
+              : 'searching',
+        })),
+      event,
+    });
+  }
+
+  /** TIME-3. null: общий промежуток уже прошёл. */
+  private async departure(tx: Tx, requests: Request[], window: Window): Promise<Date | null> {
+    const settings = await this.settings.load(tx);
+    // округляем вверх: «сейчас» 10:00:30 плюс 30 минут это уже не 10:30
+    const earliest = Math.ceil(this.clock.now().getTime() / MINUTE_MS) + settings.min_lead_min;
+    const wanted = requests.map(({ wantedAt }) => toMinute(wantedAt));
+    const minute = pickDeparture(wanted, window, settings.departure_round_min, earliest);
+    return minute === null ? null : toDate(minute);
+  }
+}
+
+/** TIME-2 */
+function commonWindow(requests: Request[]): Window {
+  const windows = requests.map(({ windowStart, windowEnd }) => ({
+    start: toMinute(windowStart),
+    end: toMinute(windowEnd),
+  }));
+  const common = windows.reduce<Window | null>((all, window) => all && intersect(all, window), {
+    start: -Infinity,
+    end: Infinity,
+  });
+  if (!common) throw new Error('В поездке люди без общего времени');
+  return common;
+}
