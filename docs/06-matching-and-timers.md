@@ -16,140 +16,27 @@
 
 ## 2. Код подбора
 
-Чистые функции без базы и без текущего времени, поэтому их легко проверять. Файл `packages/shared/src/matching.ts`. Время здесь: целые минуты (`Math.floor(date.getTime() / 60000)`).
+Чистые функции без базы и без текущего времени, поэтому их легко проверять: `packages/shared/src/matching.ts`, тесты рядом. Время здесь: целые минуты (`Math.floor(date.getTime() / 60000)`).
 
-```ts
-export type SeatNo = 1 | 2 | 3 | 4;
-export type SeatWish = 'front' | 'back' | 'any' | 'whole_car';
-export type Shift = 'exact' | 'min30' | 'min60' | 'any';
+| Функция | Что делает |
+|---|---|
+| `windowFor` | Промежуток пассажира по времени и сдвигу, `TIME-1` |
+| `intersect` | Общее время двух промежутков или `null`, `TIME-2` |
+| `pickDeparture` | Точное время выезда, `TIME-3` |
+| `planSeats` | Рассаживает всех или отвечает `null`, если не помещаются |
+| `chooseTrip` | Лучшая поездка для новой заявки. `null`: создать новую |
 
-export interface Window { start: number; end: number }
+**Время выезда:** середина желаемых времён (медиана), внутри общего промежутка, кратно `departure_round_min`. Круглое время не раньше `earliest` («сейчас» + `min_lead_min`): при 15:31 это 15:35. Круглого в промежутке нет: берём ближайшее внутри него.
 
-export interface Rider {
-  id: string;
-  createdAt: number;
-  wantedAt: number;
-  window: Window;
-  seatsCount: number;
-  wish: SeatWish;
-  frontFallback: 'back' | 'wait_front';
-  /** Места, которые человек выбрал сам. Их не меняем. */
-  lockedSeats?: SeatNo[];
-}
+**Места:**
 
-export interface Candidate {
-  tripId: string;
-  window: Window;
-  /** Точное время, если уже назначено. */
-  departsAt?: number;
-  riders: Rider[];
-  /** Места, занятые людьми водителя или удерживаемые прямо сейчас. */
-  blockedSeats: SeatNo[];
-}
+1. Закреплённые места (`lockedSeats`) не меняются: человек выбрал их сам или группу уже взял водитель, `SEAT-10`.
+2. Место спереди, если оно свободно, получает самая ранняя заявка «Спереди», `SEAT-9`.
+3. Остальных сажаем по времени заявки. Без просьбы место спереди даём последним, `PRICE-3`. Это важнее, чем посадить двоих рядом.
+4. Несколько мест одного человека рядом, если такие остались. Переднее место не рядом ни с одним.
+5. Кто-то не поместился: пробуем другие места для тех, кто раньше. Не вышло совсем: `null`.
 
-export type SeatPlan = Map<string, SeatNo[]>;
-
-const ALL: SeatNo[] = [1, 2, 3, 4];
-const SHIFT_MIN: Record<Exclude<Shift, 'any'>, number> = { exact: 0, min30: 30, min60: 60 };
-
-/** Промежуток пассажира. dayStart и dayEnd это границы «Любого» времени. */
-export function windowFor(wantedAt: number, shift: Shift, dayStart: number, dayEnd: number): Window {
-  if (shift === 'any') return { start: dayStart, end: dayEnd };
-  const s = SHIFT_MIN[shift];
-  return { start: Math.max(dayStart, wantedAt - s), end: Math.min(dayEnd, wantedAt + s) };
-}
-
-export function intersect(a: Window, b: Window): Window | null {
-  const start = Math.max(a.start, b.start);
-  const end = Math.min(a.end, b.end);
-  return start <= end ? { start, end } : null;
-}
-
-/**
- * Время выезда внутри общего промежутка, ближе всего к желаниям всех.
- * earliest это «сейчас» + min_lead_min. null: промежуток уже прошёл.
- */
-export function pickDeparture(wanted: number[], common: Window, roundTo: number, earliest: number): number | null {
-  const w = intersect(common, { start: earliest, end: Infinity });
-  if (!w) return null;
-  const v = [...wanted].sort((x, y) => x - y);
-  const m = v.length >> 1;
-  const median = v.length % 2 ? v[m]! : (v[m - 1]! + v[m]!) / 2;
-  const clamp = (t: number) => Math.min(w.end, Math.max(w.start, t));
-  return clamp(Math.round(clamp(median) / roundTo) * roundTo);
-}
-
-function options(r: Rider, free: SeatNo[]): SeatNo[][] {
-  if (r.lockedSeats) return r.lockedSeats.every((s) => free.includes(s)) ? [r.lockedSeats] : [];
-  if (r.seatsCount === 4 || r.wish === 'whole_car') return free.length === 4 ? [ALL] : [];
-  const sets: SeatNo[][] = [];
-  const walk = (from: number, picked: SeatNo[]) => {
-    if (picked.length === r.seatsCount) { sets.push(picked); return; }
-    for (let i = from; i < free.length; i++) walk(i + 1, [...picked, free[i]!]);
-  };
-  walk(0, []);
-  const hasFront = (s: SeatNo[]) => s.includes(1);
-  const gaps = (s: SeatNo[]) => s.reduce((n, x, i) => n + (i && (x - s[i - 1]! > 1 || s[i - 1] === 1) ? 1 : 0), 0);
-  const cost = (s: SeatNo[]) =>
-    (r.wish === 'front' ? (hasFront(s) ? 0 : 10) : hasFront(s) ? 10 : 0) + gaps(s);
-  return sets
-    .filter((s) => {
-      if (r.wish === 'back' && r.seatsCount <= 3) return !hasFront(s);
-      if (r.wish === 'front' && r.frontFallback === 'wait_front') return hasFront(s);
-      return true;
-    })
-    .sort((a, b) => cost(a) - cost(b));
-}
-
-/**
- * Рассадить всех. Выбранные самими места не трогаем.
- * Раньше создал заявку, раньше получает место спереди.
- */
-export function planSeats(riders: Rider[], blocked: SeatNo[]): SeatPlan | null {
-  const order = [...riders].sort(
-    (a, b) => Number(!!b.lockedSeats) - Number(!!a.lockedSeats) || a.createdAt - b.createdAt,
-  );
-  const firstForFront = order.find((r) => r.wish === 'front' && !r.lockedSeats);
-  const frontIsFree =
-    !blocked.includes(1) && !order.some((r) => r.lockedSeats?.includes(1) || r.wish === 'whole_car');
-  const place = (i: number, free: SeatNo[]): SeatPlan | null => {
-    if (i === order.length) return new Map();
-    const r = order[i]!;
-    for (const seats of options(r, free)) {
-      // место спереди нельзя отдать тому, кто подал заявку позже
-      if (r === firstForFront && frontIsFree && !seats.includes(1)) continue;
-      const rest = place(i + 1, free.filter((s) => !seats.includes(s)));
-      if (rest) return rest.set(r.id, seats);
-    }
-    return null;
-  };
-  return place(0, ALL.filter((s) => !blocked.includes(s)));
-}
-
-export interface Match { tripId: string; window: Window; seats: SeatPlan; people: number }
-
-/**
- * Лучшая поездка для новой заявки или null, если нужно создать новую.
- * earliest это «сейчас» + min_lead_min, только для поездок без точного времени.
- */
-export function chooseTrip(rider: Rider, candidates: Candidate[], earliest: number): Match | null {
-  const fits: (Match & { gap: number })[] = [];
-  for (const c of candidates) {
-    const at = c.departsAt === undefined ? intersect(c.window, { start: earliest, end: Infinity }) : { start: c.departsAt, end: c.departsAt };
-    const window = at && intersect(at, rider.window);
-    if (!window) continue;
-    const seats = planSeats([...c.riders, rider], c.blockedSeats);
-    if (!seats) continue;
-    const people = c.riders.reduce((n, r) => n + r.seatsCount, 0) + c.blockedSeats.length;
-    const nearest = Math.min(window.end, Math.max(window.start, rider.wantedAt));
-    fits.push({ tripId: c.tripId, window, seats, people, gap: Math.abs(nearest - rider.wantedAt) });
-  }
-  fits.sort((a, b) => b.people - a.people || a.gap - b.gap || (a.tripId < b.tripId ? -1 : 1));
-  if (!fits[0]) return null;
-  const { gap: _gap, ...best } = fits[0];
-  return best;
-}
-```
+**Поездка:** сначала где занято больше мест, потом где время ближе к желаемому. `earliest` действует только для поездок без точного времени.
 
 ## 3. Когда запускается подбор
 

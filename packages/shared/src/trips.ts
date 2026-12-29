@@ -3,6 +3,7 @@ import { CAR_SEATS } from './pricing.js';
 
 /** SEAT-1: 1 спереди, 2 сзади слева, 3 в центре, 4 справа. */
 export const seatNoSchema = z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]);
+export type SeatNo = z.infer<typeof seatNoSchema>;
 export const seatStatusSchema = z.enum(['free', 'held', 'taken', 'mine']);
 
 /** Машина с водителем в списке. Номера машины и телефона здесь нет: они только у занявших место. */
