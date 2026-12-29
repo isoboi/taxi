@@ -35,11 +35,13 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `FORBIDDEN` | 403 | Нет прав | |
 | `NOT_FOUND` | 404 | Нет или не ваше | |
 | `SEAT_TAKEN` | 409 | Место заняли раньше, `SEAT-5` | «Место только что заняли», `details.seats` обновляет схему |
-| `TRIP_FULL` | 409 | Мест не осталось | «Мест больше нет», `details.alternatives` |
+| `TRIP_FULL` | 409 | Мест не осталось | «Мест больше нет», `details.seats`. `details.alternatives` добавит T-205 |
 | `HOLD_EXPIRED` | 409 | Время удержания вышло | Вернуться к выбору места |
 | `GROUP_TAKEN` | 409 | Группу взял другой водитель | «Эту группу только что взяли», обновить список |
 | `TRIP_CHANGED` | 409 | Состав изменился, пока водитель смотрел | Показать новый состав |
-| `TIME_CONFLICT` | 409 | `TIME-9`, `DRV-9` | Когда можно |
+| `TRIP_TIME_CHANGED` | 409 | `TIME-12` | Показать новое время, `details.window`, `details.departsAt`. Согласен: повторить с новым `seenTime` и новым ключом |
+| `TRIP_CLOSED` | 409 | `SEAT-15` | Другие машины |
+| `TIME_CONFLICT` | 409 | `TIME-9`, `DRV-9` | Когда занято, `details.busy: { start, end }` |
 | `TOO_MANY_REQUESTS_ACTIVE` | 409 | `TIME-9` | Открыть «Мои поездки» |
 | `QUESTION_CLOSED` | 409 | Вопрос уже закрыт | Показать текущее состояние |
 | `PASSENGER_RESTRICTED` | 403 | `CANC-6` | «Позвоните диспетчеру» |
@@ -75,10 +77,10 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `GET /catalog/routes` | Маршруты, цены за место, города и действующие места встречи, названия сразу на двух языках. Закрытый маршрут или город и город без места встречи не отдаём |
 | `GET /trips/search?routeId&date&time&shift&seats` | Подходящие машины и группы. `outside=true` покажет и вне промежутка |
 | `GET /trips/now?routeId&seats` | «Сейчас»: `{ now, items }`, `now` это часы сервера. Схема в `packages/shared/src/trips.ts`, метод добавит T-205 |
-| `GET /trips/{id}` | Для показа перед выбором места |
-| `POST /trips/{id}/hold` | `{ seats: [4] }` → `{ expiresAt, seats }`. Новый вызов заменяет прошлый выбор |
-| `DELETE /trips/{id}/hold` | Отпустить |
-| `POST /trips/{id}/take` | `{ seats, search: { time, shift }, rider?: { name, phone } }` → заявка |
+| `GET /trips/{id}` | Для показа перед выбором места. В поездку сесть уже нельзя и человек не в ней: `NOT_FOUND` |
+| `POST /trips/{id}/hold` | `{ seats: [4] }` → `{ now, expiresAt, seats }`, `seats` это все 4 места. Новый вызов заменяет прошлый выбор, и в другой машине тоже (`SEAT-14`) |
+| `DELETE /trips/{id}/hold` | Отпустить → `204` |
+| `POST /trips/{id}/take` | `{ seats, seenTime: { start, end }, search?: { time, shift }, rider?: { name, phone } }` → `{ requestId, status, price, trip }` |
 | `POST /requests` | Своя или срочная заявка |
 | `GET /requests?scope=active\|past` | «Мои поездки» |
 | `GET /requests/{id}` | Всё для экранов 5–9 |
@@ -116,8 +118,8 @@ REST для действий, WebSocket для обновлений. Схемы 
 {
   "id": "0193f7c2-8b10-7a44-8f0e-1c2d3e4f5a6b",
   "status": "gathering",
-  "from": { "city": "Худжанд", "place": "Рынок Панчшанбе, стоянка такси", "lat": 40.28, "lng": 69.62 },
-  "to": { "city": "Душанбе", "place": "Автовокзал", "lat": 38.56, "lng": 68.79 },
+  "from": { "cityId": "…", "city": { "ru": "Худжанд", "tg": "Хуҷанд" }, "place": { "id": "…", "name": { "ru": "…", "tg": "…" }, "lat": 40.28, "lng": 69.62, "arriveBeforeMin": 10 } },
+  "to": { "…": "так же, как from" },
   "window": { "start": "2026-12-26T09:00:00+05:00", "end": "2026-12-26T10:00:00+05:00" },
   "departsAt": null,
   "arriveBy": null,
@@ -127,10 +129,16 @@ REST для действий, WebSocket для обновлений. Схемы 
     { "seatNo": 3, "status": "free", "price": 15000 },
     { "seatNo": 4, "status": "mine", "price": 15000, "wantedTime": "09:00" }
   ],
+  "holdExpiresAt": null,
   "driver": null,
-  "version": 3
+  "version": 3,
+  "now": "2026-12-26T06:00:00+05:00"
 }
 ```
+
+- `mine` это и выбранное сейчас, и уже занятое мной место. Держу ли я выбор, видно по `holdExpiresAt`.
+- `now` это часы сервера: отсчёт «Держим место» считаем от них.
+- `seenTime` в `take` это время, которое было на экране: `window` или `departsAt` дважды. По нему сервер понимает, с чем человек согласился (`TIME-6`, `TIME-12`). Нет `search`: человек выбрал машину сам, например в «Сейчас».
 
 - Имён, телефонов и идентификаторов попутчиков в ответе **нет совсем**, даже скрытых полей.
 - `driver` до взятия `null`. В поиске: имя, рейтинг, модель и цвет. Номер машины и телефон только у тех, кто занял место.

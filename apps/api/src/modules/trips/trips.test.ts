@@ -93,14 +93,14 @@ const leave = (tripId: string, requestId: string) =>
   });
 const take = (tripId: string, departsAt = at('09:00'), to: TripStatus = 'assigned') =>
   prisma.$transaction(async (tx) => {
-    await trips.lock(tx, tripId, driver.driverId);
+    await trips.lock(tx, tripId, driver);
     const set = { ...driver, departsAt, assignedAt: clock.now() };
     await trips.change(tx, { tripId, to, set, event: event('driver_took') });
     return trips.settle(tx, tripId, event('settled'));
   });
 const release = (tripId: string) =>
   prisma.$transaction(async (tx) => {
-    await trips.lock(tx, tripId, driver.driverId);
+    await trips.lock(tx, tripId, driver);
     return trips.settle(tx, tripId, event('driver_left'), { releaseDriver: true });
   });
 
@@ -372,7 +372,7 @@ describe('блокировки', () => {
       wrong,
     );
     await run(async (tx) => {
-      await trips.lock(tx, a, driver.driverId);
+      await trips.lock(tx, a, driver);
       // уже взятая блокировка не мешает
       await lockTrip(tx, a);
     });

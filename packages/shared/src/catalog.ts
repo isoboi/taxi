@@ -3,7 +3,7 @@ import { z } from 'zod';
 /** На двух языках сразу: язык в приложении меняют и без сети. */
 const localizedSchema = z.object({ ru: z.string(), tg: z.string() });
 
-const endSchema = z.object({
+export const routeEndSchema = z.object({
   cityId: z.uuid(),
   city: localizedSchema,
   /** MEET-1: одно место встречи на город. */
@@ -15,12 +15,12 @@ const endSchema = z.object({
     arriveBeforeMin: z.int(),
   }),
 });
-export type RouteEnd = z.infer<typeof endSchema>;
+export type RouteEnd = z.infer<typeof routeEndSchema>;
 
 export const routeSchema = z.object({
   id: z.uuid(),
-  from: endSchema,
-  to: endSchema,
+  from: routeEndSchema,
+  to: routeEndSchema,
   /** Цены за место в дирамах. */
   priceBack: z.int(),
   priceFront: z.int(),

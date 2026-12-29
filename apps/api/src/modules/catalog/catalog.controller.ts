@@ -4,6 +4,7 @@ import { Clock } from '../../common/clock.js';
 import { PrismaService } from '../../common/prisma.service.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { currentPlace } from './current-place.js';
+import { toRouteEnd } from './route-end.js';
 
 @Controller('catalog')
 export class CatalogController {
@@ -33,12 +34,6 @@ export class CatalogController {
 
 type CityWithPlace = Prisma.CityGetPayload<{ include: { places: true } }>;
 
-function toEnd({ id: cityId, nameRu, nameTg, places: [place] }: CityWithPlace): RouteEnd | null {
-  if (!place) return null;
-  const { id, lat, lng, arriveBeforeMin } = place;
-  return {
-    cityId,
-    city: { ru: nameRu, tg: nameTg },
-    place: { id, name: { ru: place.nameRu, tg: place.nameTg }, lat, lng, arriveBeforeMin },
-  };
+function toEnd({ places: [place], ...city }: CityWithPlace): RouteEnd | null {
+  return place ? toRouteEnd(city, place) : null;
 }

@@ -3,7 +3,7 @@ import type { Prisma } from '../../generated/prisma/client.js';
 type Tx = Prisma.TransactionClient;
 
 /** docs/04-database.md, раздел 6. Номер это место в порядке блокировок. */
-const RANK = { day: 1, driver: 2, trip: 3, seats: 4 } as const;
+const RANK = { day: 1, user: 2, driver: 3, trip: 4, seats: 5 } as const;
 type Kind = keyof typeof RANK;
 interface Lock {
   kind: Kind;
@@ -39,6 +39,19 @@ export function lockDay(tx: Tx, routeId: string, day: string): Promise<void> {
     key,
     // ::text: ответ void драйвер Prisma прочитать не умеет
     () => tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))::text`,
+  );
+}
+
+/**
+ * Всё, что один человек занимает в разных машинах. NO KEY: чужие записи со ссылкой
+ * на этого человека не ждут.
+ */
+export function lockUser(tx: Tx, userId: string): Promise<void> {
+  return acquire(
+    tx,
+    'user',
+    userId,
+    () => tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId}::uuid FOR NO KEY UPDATE`,
   );
 }
 

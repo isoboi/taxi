@@ -1,8 +1,8 @@
 import { z } from 'zod';
+import { timeOfDaySchema } from './time.js';
 
 const whole = z.int().nonnegative();
 const positive = z.int().positive();
-const timeOfDay = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 
 /** Все ключи таблицы Setting. Сами числа только в базе: docs/02-business-rules.md, раздел 1. */
 export const settingsSchema = z.object({
@@ -35,8 +35,8 @@ export const settingsSchema = z.object({
   rating_min_reviews: whole,
   rating_check_below: z.number().min(0).max(5),
   doc_remind_days: z.array(positive),
-  day_start: timeOfDay,
-  day_end: timeOfDay,
+  day_start: timeOfDaySchema,
+  day_end: timeOfDaySchema,
   time_step_min: positive,
   booking_days_ahead: positive,
   departure_round_min: positive,

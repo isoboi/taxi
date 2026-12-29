@@ -796,53 +796,20 @@ CREATE TRIGGER ledger_no_change BEFORE UPDATE OR DELETE ON "LedgerEntry"
 Самой первой, до этого списка, идёт строка `IdempotencyKey`: её пишет `IdempotencyService.run`, а действие выполняется внутри той же транзакции.
 
 1. `pg_advisory_xact_lock` на маршрут и день (только когда меняется **состав** поездок);
-2. строка `Driver` (`FOR UPDATE`), если участвует водитель;
-3. строка `Trip` (`FOR UPDATE`);
-4. строки `TripSeat` по возрастанию `seatNo` (`FOR UPDATE`).
+2. строка `User` (`FOR NO KEY UPDATE`), если человек выбирает или занимает место: его выбор (`SEAT-14`) и число заявок (`TIME-9`) считаем по очереди;
+3. строка `Driver` (`FOR UPDATE`), если участвует водитель;
+4. строка `Trip` (`FOR UPDATE`);
+5. строки `TripSeat` по возрастанию `seatNo` (`FOR UPDATE`).
 
 Несколько поездок сразу: по возрастанию `id`, сначала все `Trip`, потом все `TripSeat`. Блокировки берём только функциями из `trips/locks.ts`: неверный порядок они не пропускают.
 
-### Удержание места
+### Удержание и закрепление
 
-Место держит либо пользователь (`heldById`), либо диспетчер (`heldByStaffId`), но не оба. Второй параметр всегда `NULL`.
+Код в `apps/api/src/modules/trips/seats.service.ts`. Место держит либо пользователь (`heldById`), либо диспетчер (`heldByStaffId`), но не оба.
 
-Одна транзакция. Если изменилось меньше строк, чем мест попросили, откатываем всё и отвечаем `SEAT_TAKEN`.
+**Удержание.** Одна транзакция: блокируем строку человека, потом места всех машин, где он что-то держит, и новой. Хоть одно место занято: `SEAT_TAKEN` (все места заняты: `TRIP_FULL`), ничего не меняется, прежний выбор тоже. Иначе отпускаем прежний выбор и держим новый. В `TripSeat.price` пишем сегодняшнюю цену (`PRICE-7`). Строку `Trip` не блокируем и `version` не меняем.
 
-```sql
--- $1 tripId, $2 массив номеров мест, $3 userId или NULL, $4 секунд удержания, $5 staffId или NULL
-SELECT id FROM "TripSeat"
- WHERE "tripId" = $1::uuid ORDER BY "seatNo" FOR UPDATE;
-
--- отпустить прежний выбор этого же человека в этой поездке
-UPDATE "TripSeat"
-   SET status = 'free', "heldById" = NULL, "heldByStaffId" = NULL, "holdExpiresAt" = NULL
- WHERE "tripId" = $1::uuid AND status = 'held'
-   AND "heldById" IS NOT DISTINCT FROM $3::uuid
-   AND "heldByStaffId" IS NOT DISTINCT FROM $5::uuid;
-
-UPDATE "TripSeat"
-   SET status = 'held', "heldById" = $3::uuid, "heldByStaffId" = $5::uuid,
-       "holdExpiresAt" = now() + make_interval(secs => $4)
- WHERE "tripId" = $1::uuid AND "seatNo" = ANY($2::int[])
-   AND (status = 'free' OR (status = 'held' AND "holdExpiresAt" < now()));
-```
-
-Если пришёл отказ, прежнее удержание тоже остаётся: транзакция откатилась целиком.
-
-### Закрепление места
-
-```sql
--- $1 tripId, $2 номера мест, $3 userId или NULL, $4 requestId, $5 staffId или NULL
-UPDATE "TripSeat"
-   SET status = 'taken', "requestId" = $4::uuid, "isLocked" = true,
-       "heldById" = NULL, "heldByStaffId" = NULL, "holdExpiresAt" = NULL
- WHERE "tripId" = $1::uuid AND "seatNo" = ANY($2::int[])
-   AND status = 'held' AND "holdExpiresAt" >= now()
-   AND "heldById" IS NOT DISTINCT FROM $3::uuid
-   AND "heldByStaffId" IS NOT DISTINCT FROM $5::uuid;
-```
-
-Меньше строк, чем мест: `HOLD_EXPIRED`, откат. Заявку создаём до этого запроса, в той же транзакции: на неё ссылается место. Потом пересчитываем окно и статус поездки.
+**Закрепление.** `TripsService.lock` с человеком, затем проверяем, что **все** места ещё держит он. Кто-то занял: `SEAT_TAKEN`, время вышло: `HOLD_EXPIRED`. Потом заявка, места `taken` и `isLocked`, в конце `settle`.
 
 ### Водитель берёт группу
 
@@ -856,7 +823,7 @@ UPDATE "Trip"
 
 Ноль строк: `GROUP_TAKEN`. Перед этим блокируем строку водителя, чтобы он не взял две поездки сразу с двух телефонов.
 
-**Просроченное удержание считается свободным сразу**, по времени базы. Фоновая задача только чистит строки и рассылает обновление экранов.
+**Просроченное удержание считается свободным сразу**, по `Clock`. Фоновая задача только чистит строки и рассылает обновление экранов.
 
 ## 7. Деньги
 

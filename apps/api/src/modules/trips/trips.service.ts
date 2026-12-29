@@ -6,7 +6,7 @@ import type { Prisma, Request, Trip } from '../../generated/prisma/client.js';
 import type { RequestStatus, TripStatus } from '../../generated/prisma/enums.js';
 import { currentPlace } from '../catalog/current-place.js';
 import { SettingsService } from '../settings/settings.service.js';
-import { isLocked, lockDay, lockDriver, lockSeats, lockTrip } from './locks.js';
+import { isLocked, lockDay, lockDriver, lockSeats, lockTrip, lockUser } from './locks.js';
 import { ACTIVE, canMoveRequest, canMoveTrip, isWithoutDriver } from './statuses.js';
 
 type Tx = Prisma.TransactionClient;
@@ -48,7 +48,11 @@ export class TripsService {
   ) {}
 
   /** Всё, что нужно, чтобы менять состав поездки, в одном верном порядке. */
-  async lock(tx: Tx, tripId: string, driverId?: string): Promise<void> {
+  async lock(
+    tx: Tx,
+    tripId: string,
+    { userId, driverId }: { userId?: string; driverId?: string } = {},
+  ): Promise<void> {
     // маршрут и день у поездки не меняются, поэтому прочитать их можно до блокировки
     const trip = await tx.trip.findUnique({
       where: { id: tripId },
@@ -56,6 +60,7 @@ export class TripsService {
     });
     if (!trip) throw new AppError('NOT_FOUND');
     await lockDay(tx, trip.routeId, trip.serviceDate.toISOString().slice(0, 10));
+    if (userId) await lockUser(tx, userId);
     if (driverId) await lockDriver(tx, driverId);
     await lockTrip(tx, tripId);
     await lockSeats(tx, tripId);
