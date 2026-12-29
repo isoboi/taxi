@@ -41,6 +41,7 @@ export const settings: Record<string, Prisma.InputJsonValue | null> = {
   day_start: '04:00',
   day_end: '20:00',
   time_step_min: 30,
+  booking_days_ahead: 14,
   departure_round_min: 5,
   offer_gap_min: 60,
   auto_complete_after_min: 180,

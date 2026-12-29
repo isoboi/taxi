@@ -4,7 +4,7 @@ import { Icon } from './icons';
 import { useColors } from './theme';
 
 interface IconButtonProps {
-  icon: 'back' | 'minus' | 'plus' | 'close';
+  icon: 'back' | 'minus' | 'plus' | 'close' | 'swap';
   /** Читает диктор: подписи на экране нет. */
   label: string;
   onPress: () => void;

@@ -16,7 +16,11 @@ function Routes() {
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Protected guard={signedIn}>
-        <Stack.Screen name="index" />
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="now" />
+        <Stack.Screen name="cars" />
+        <Stack.Screen name="wish" />
+        <Stack.Screen name="trip/[id]/seat" />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="(auth)/login" />

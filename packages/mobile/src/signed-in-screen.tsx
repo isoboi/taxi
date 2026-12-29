@@ -4,7 +4,7 @@ import { Button, Card, Header, Screen, Txt, useMessages } from '@taxi/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useApi, useSession } from './app-provider';
 
-/** Временно: у пассажира вместо него будет «Куда и когда» (T-207), у водителя документы (T-107). */
+/** Временно: у пассажира это «Профиль» до T-603, у водителя первый экран до T-107. */
 export function SignedInScreen() {
   const api = useApi();
   const session = useSession();

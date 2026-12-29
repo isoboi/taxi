@@ -14,7 +14,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { Api } from './api';
+import { Api, ApiFailure } from './api';
 
 const LANGUAGE_KEY = 'language';
 
@@ -54,6 +54,12 @@ export function useConfig() {
   });
 }
 
+/** Стандартные три повтора держали бы человека без сети у пустого экрана 7 секунд. */
+const retryOnce = (count: number, error: Error) =>
+  count < 1 &&
+  error instanceof ApiFailure &&
+  (error.code === 'OFFLINE' || error.code === 'INTERNAL');
+
 interface AppProviderProps {
   app: 'passenger' | 'driver';
   theme: ThemeName;
@@ -68,7 +74,9 @@ export function AppProvider({ app, theme, apiUrl, children }: AppProviderProps) 
   const [api] = useState(
     () => new Api({ url: apiUrl, app, version: Constants.expoConfig?.version ?? '0.0.0' }),
   );
-  const [client] = useState(() => new QueryClient());
+  const [client] = useState(
+    () => new QueryClient({ defaultOptions: { queries: { retry: retryOnce } } }),
+  );
   useEffect(() => () => client.clear(), [client]);
   const [chosen, setChosen] = useState<Language | null>(null);
   const [ready, setReady] = useState(false);

@@ -1,0 +1,20 @@
+import { expect, it } from 'vitest';
+import { priceRange, routeSeatPrices, somoni } from './pricing.js';
+
+it('PRICE-3: «150 или 170», вся машина одной суммой', () => {
+  const prices = routeSeatPrices({ priceBack: 15000, priceFront: 17000 });
+  expect([1, 2, 3, 4].map((seats) => priceRange(prices, seats))).toEqual([
+    { low: 15000, high: 17000 },
+    { low: 30000, high: 32000 },
+    { low: 45000, high: 47000 },
+    { low: 62000, high: 62000 },
+  ]);
+});
+
+it('PRICE-3: в машине, где спереди занято, цена одна', () => {
+  expect(priceRange([15000, 15000], 1)).toEqual({ low: 15000, high: 15000 });
+});
+
+it('дирамы показываем, только когда они есть', () => {
+  expect([15000, 4960, 4905, 0].map(somoni)).toEqual(['150', '49,60', '49,05', '0']);
+});

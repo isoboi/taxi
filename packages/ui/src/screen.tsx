@@ -44,12 +44,14 @@ export function Screen({ header, banner, footer, children }: ScreenProps) {
 
 interface HeaderProps {
   title: string;
+  /** Крупный заголовок первого экрана. */
+  large?: boolean;
   subtitle?: string;
   onBack?: () => void;
   children?: ReactNode;
 }
 
-export function Header({ title, subtitle, onBack, children }: HeaderProps) {
+export function Header({ title, large, subtitle, onBack, children }: HeaderProps) {
   const colors = useColors();
   const { ui } = useMessages();
   return (
@@ -74,7 +76,7 @@ export function Header({ title, subtitle, onBack, children }: HeaderProps) {
         />
       )}
       <View>
-        <Txt variant="title" color="onHeader" accessibilityRole="header">
+        <Txt variant={large ? 'display' : 'title'} color="onHeader" accessibilityRole="header">
           {title}
         </Txt>
         {subtitle && (

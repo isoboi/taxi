@@ -6,3 +6,26 @@ const DUSHANBE_OFFSET_MS = 5 * 60 * 60 * 1000;
 export function serviceDay(at: Date): string {
   return new Date(at.getTime() + DUSHANBE_OFFSET_MS).toISOString().slice(0, 10);
 }
+
+/** Сколько минут прошло с полуночи по Душанбе. */
+export function serviceMinutes(at: Date): number {
+  return Math.floor((at.getTime() + DUSHANBE_OFFSET_MS) / 60_000) % (24 * 60);
+}
+
+export function addDays(day: string, count: number): string {
+  const at = new Date(`${day}T00:00:00Z`);
+  at.setUTCDate(at.getUTCDate() + count);
+  return at.toISOString().slice(0, 10);
+}
+
+/** «09:30» → 570 */
+export function toMinutes(time: string): number {
+  const [hours = 0, minutes = 0] = time.split(':').map(Number);
+  return hours * 60 + minutes;
+}
+
+/** 570 → «09:30» */
+export function toTime(minutes: number): string {
+  const two = (value: number) => String(value).padStart(2, '0');
+  return `${two(Math.floor(minutes / 60))}:${two(minutes % 60)}`;
+}

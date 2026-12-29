@@ -101,7 +101,7 @@
 | `PlateNumber` | Номер машины |
 | `PlaceCard` | Место встречи и «На карте» |
 | `Field`, `PhoneField`, `CodeField` | |
-| `BottomBar` | Сумма и кнопка внизу |
+| `BottomBar` | Сумма и кнопка внизу. `aboveTabs`: ниже есть панель разделов |
 | `Banner` | Ошибка, «Нет связи», «Водитель подъехал» |
 | `Sheet` | Окно снизу: отмена, SOS |
 | `Stars`, `Skeleton`, `EmptyState` | |

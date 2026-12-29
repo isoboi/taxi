@@ -72,9 +72,9 @@ REST для действий, WebSocket для обновлений. Схемы 
 
 | Метод | Что делает |
 |---|---|
-| `GET /catalog/routes` | Маршруты, цены, места встречи |
+| `GET /catalog/routes` | Маршруты, цены за место, города и действующие места встречи, названия сразу на двух языках. Закрытый маршрут или город и город без места встречи не отдаём |
 | `GET /trips/search?routeId&date&time&shift&seats` | Подходящие машины и группы. `outside=true` покажет и вне промежутка |
-| `GET /trips/now?routeId&seats` | «Сейчас» |
+| `GET /trips/now?routeId&seats` | «Сейчас»: `{ now, items }`, `now` это часы сервера. Схема в `packages/shared/src/trips.ts`, метод добавит T-205 |
 | `GET /trips/{id}` | Для показа перед выбором места |
 | `POST /trips/{id}/hold` | `{ seats: [4] }` → `{ expiresAt, seats }`. Новый вызов заменяет прошлый выбор |
 | `DELETE /trips/{id}/hold` | Отпустить |

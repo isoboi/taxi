@@ -34,10 +34,12 @@ export function Banner({ text, tone = 'error', action }: BannerProps) {
 interface BottomBarProps {
   caption?: string;
   value?: string;
+  /** Ниже панель разделов: место под жестами телефона занимает она. */
+  aboveTabs?: boolean;
   children: ReactNode;
 }
 
-export function BottomBar({ caption, value, children }: BottomBarProps) {
+export function BottomBar({ caption, value, aboveTabs, children }: BottomBarProps) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   return (
@@ -47,7 +49,7 @@ export function BottomBar({ caption, value, children }: BottomBarProps) {
         {
           backgroundColor: colors.card,
           borderColor: colors.line,
-          paddingBottom: insets.bottom + space.md,
+          paddingBottom: (aboveTabs ? 0 : insets.bottom) + space.md,
         },
       ]}
     >

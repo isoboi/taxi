@@ -26,6 +26,7 @@ import { BackHandler, Linking } from 'react-native';
 import { ApiFailure } from './api';
 import { useApi, useConfig, useLanguage } from './app-provider';
 import { LegalLinks } from './legal';
+import { useErrorText } from './load';
 
 const PHONE_LENGTH = 9;
 const CODE_LENGTH = 4;
@@ -38,7 +39,8 @@ export function LoginScreen() {
   const api = useApi();
   const config = useConfig();
   const { language, languageChosen, chooseLanguage } = useLanguage();
-  const { login: t, errors, ui, gallery } = useMessages();
+  const { login: t, errors, gallery } = useMessages();
+  const errorText = useErrorText();
 
   const [step, setStep] = useState<Step>('phone');
   const [phone, setPhone] = useState('');
@@ -76,7 +78,7 @@ export function LoginScreen() {
     if (!(error instanceof ApiFailure)) throw error;
     if (error.code === 'RATE_LIMITED' && typeof error.details.retryAfterSec === 'number')
       wait(error.details.retryAfterSec);
-    setProblem(error.code === 'OFFLINE' ? ui.offline : errors[error.code]);
+    setProblem(errorText(error));
   };
 
   const requestCode = async (channel: RequestCode['channel']) => {

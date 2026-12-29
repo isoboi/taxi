@@ -9,7 +9,7 @@ import { useColors, useMessages } from './theme';
 interface SegmentedProps<Value extends string> {
   /** Что выбирают: читает диктор. */
   label: string;
-  options: readonly { value: Value; label: string }[];
+  options: readonly { value: Value; label: string; disabled?: boolean }[];
   value: Value;
   onChange: (value: Value) => void;
 }
@@ -34,13 +34,15 @@ export function Segmented<Value extends string>({
             key={option.value}
             accessibilityRole="radio"
             accessibilityLabel={option.label}
-            accessibilityState={{ checked: selected }}
+            accessibilityState={{ checked: selected, disabled: option.disabled === true }}
+            disabled={option.disabled}
             onPress={() => onChange(option.value)}
             style={[
               styles.segment,
               // длинное слово среди четырёх иначе рвётся посередине
               options.length > 2 ? styles.segmentByText : styles.segmentEqual,
               selected && { backgroundColor: colors.selected },
+              option.disabled && styles.disabled,
             ]}
           >
             <Txt variant="small" color={selected ? 'onSelected' : 'text'} center>
@@ -159,6 +161,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.segment,
     paddingHorizontal: space.xs,
   },
+  disabled: { opacity: 0.4 },
   segmentEqual: { flex: 1 },
   segmentByText: { flexGrow: 1, flexShrink: 1 },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: space.md },

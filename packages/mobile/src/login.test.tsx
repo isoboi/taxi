@@ -54,6 +54,7 @@ const config = {
   dayStart: '04:00',
   dayEnd: '20:00',
   timeStepMin: 1,
+  bookingDaysAhead: 1,
   maxActiveRequests: 1,
   otpResendSec: 1,
   dispatcherPhone: '+992000000000',
