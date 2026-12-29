@@ -6,14 +6,19 @@ import type { Prisma, Request, Trip } from '../../generated/prisma/client.js';
 import type { RequestStatus, TripStatus } from '../../generated/prisma/enums.js';
 import { currentPlace } from '../catalog/current-place.js';
 import { SettingsService } from '../settings/settings.service.js';
-import { isLocked, lockDay, lockDriver, lockSeats, lockTrip, lockUser } from './locks.js';
+import {
+  isLocked,
+  lockDay,
+  lockDriver,
+  lockSeats,
+  lockTrip,
+  lockUser,
+  ownNewTrip,
+} from './locks.js';
+import { dayOf, earliestDeparture, MINUTE_MS, toDate, toMinute, toWindow } from './minutes.js';
 import { ACTIVE, canMoveRequest, canMoveTrip, isWithoutDriver } from './statuses.js';
 
 type Tx = Prisma.TransactionClient;
-
-const MINUTE_MS = 60_000;
-const toMinute = (at: Date) => Math.floor(at.getTime() / MINUTE_MS);
-const toDate = (minute: number) => new Date(minute * MINUTE_MS);
 
 export interface TripEventInput {
   /** Что произошло: joined, left, driver_took, merged. */
@@ -59,11 +64,11 @@ export class TripsService {
       select: { routeId: true, serviceDate: true },
     });
     if (!trip) throw new AppError('NOT_FOUND');
-    await lockDay(tx, trip.routeId, trip.serviceDate.toISOString().slice(0, 10));
+    await lockDay(tx, trip.routeId, dayOf(trip));
     if (userId) await lockUser(tx, userId);
     if (driverId) await lockDriver(tx, driverId);
     await lockTrip(tx, tripId);
-    await lockSeats(tx, tripId);
+    await lockSeats(tx, [tripId]);
   }
 
   /** Пустая поездка с четырьмя местами. Перед этим нужен lockDay. */
@@ -79,7 +84,7 @@ export class TripsService {
     const from = route?.fromCity.places[0];
     const to = route?.toCity.places[0];
     if (!route || !from || !to) throw new AppError('NOT_FOUND');
-    return tx.trip.create({
+    const trip = await tx.trip.create({
       data: {
         ...rest,
         routeId,
@@ -93,6 +98,8 @@ export class TripsService {
         events: { create: { ...event, createdAt: now } },
       },
     });
+    ownNewTrip(tx, trip.id);
+    return trip;
   }
 
   /**
@@ -201,6 +208,22 @@ export class TripsService {
     // времени уже не назначить: полной машину не называем, дальше решает NODRV-4
     const isFull = taken === CAR_SEATS && departsAt !== null;
 
+    // CONF-5: сел, когда до выезда оставалось мало, значит уже подтвердил
+    const { confirm_before_min } = await this.settings.load(tx);
+    const confirmed = requests.filter(
+      ({ confirmedAt, joinedAt }) =>
+        !confirmedAt &&
+        joinedAt &&
+        departsAt &&
+        departsAt.getTime() - joinedAt.getTime() < confirm_before_min * MINUTE_MS,
+    );
+    for (const request of confirmed) request.confirmedAt = this.clock.now();
+    if (confirmed.length > 0)
+      await tx.request.updateMany({
+        where: { id: { in: confirmed.map(({ id }) => id) } },
+        data: { confirmedAt: this.clock.now() },
+      });
+
     return this.change(tx, {
       tripId,
       ...(!hasDriver && { to: isFull ? 'full' : 'gathering' }),
@@ -225,8 +248,7 @@ export class TripsService {
   /** TIME-3. null: общий промежуток уже прошёл. */
   private async departure(tx: Tx, requests: Request[], window: Window): Promise<Date | null> {
     const settings = await this.settings.load(tx);
-    // округляем вверх: «сейчас» 10:00:30 плюс 30 минут это уже не 10:30
-    const earliest = Math.ceil(this.clock.now().getTime() / MINUTE_MS) + settings.min_lead_min;
+    const earliest = earliestDeparture(this.clock.now(), settings);
     const wanted = requests.map(({ wantedAt }) => toMinute(wantedAt));
     const minute = pickDeparture(wanted, window, settings.departure_round_min, earliest);
     return minute === null ? null : toDate(minute);
@@ -235,10 +257,7 @@ export class TripsService {
 
 /** TIME-2 */
 function commonWindow(requests: Request[]): Window {
-  const windows = requests.map(({ windowStart, windowEnd }) => ({
-    start: toMinute(windowStart),
-    end: toMinute(windowEnd),
-  }));
+  const windows = requests.map(toWindow);
   const common = windows.reduce<Window | null>((all, window) => all && intersect(all, window), {
     start: -Infinity,
     end: Infinity,

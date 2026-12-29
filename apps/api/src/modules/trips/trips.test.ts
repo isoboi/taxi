@@ -365,7 +365,7 @@ describe('блокировки', () => {
     await expect(
       run(async (tx) => (await lockTrip(tx, a), lockDriver(tx, driver.driverId))),
     ).rejects.toThrow(wrong);
-    await expect(run(async (tx) => (await lockSeats(tx, a), lockTrip(tx, a)))).rejects.toThrow(
+    await expect(run(async (tx) => (await lockSeats(tx, [a]), lockTrip(tx, a)))).rejects.toThrow(
       wrong,
     );
     await expect(run(async (tx) => (await lockTrip(tx, b), lockTrip(tx, a)))).rejects.toThrow(

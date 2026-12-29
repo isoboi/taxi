@@ -31,6 +31,8 @@ export interface Rider {
   frontFallback: FrontFallback;
   /** SEAT-10: места, которые менять нельзя. Выбрал сам или группу уже взял водитель. */
   lockedSeats?: SeatNo[];
+  /** Где сидит сейчас. При равном выборе остаётся там же. */
+  currentSeats?: SeatNo[];
 }
 
 export interface Candidate {
@@ -132,20 +134,21 @@ const isWholeCar = ({ seatsCount, wish }: Rider) =>
 
 /** Куда можно посадить человека, лучшее первым. */
 function options(rider: Rider, free: SeatNo[]): SeatNo[][] {
-  const { lockedSeats, seatsCount, wish, frontFallback } = rider;
+  const { lockedSeats, currentSeats = [], seatsCount, wish, frontFallback } = rider;
   if (lockedSeats) return lockedSeats.every((seat) => free.includes(seat)) ? [lockedSeats] : [];
   if (isWholeCar(rider)) return free.length === ALL.length ? [ALL] : [];
 
   // PRICE-3: место спереди дороже, без просьбы его даём последним. Это важнее, чем сидеть рядом
   const cost = (seats: SeatNo[]) =>
     (hasFront(seats) === (wish === 'front') ? 0 : ALL.length) + gaps(seats);
+  const kept = (seats: SeatNo[]) => seats.filter((seat) => currentSeats.includes(seat)).length;
   return combinations(free, seatsCount)
     .filter((seats) => {
       if (wish === 'back') return !hasFront(seats);
       if (wish === 'front' && frontFallback === 'wait_front') return hasFront(seats);
       return true;
     })
-    .sort((a, b) => cost(a) - cost(b));
+    .sort((a, b) => cost(a) - cost(b) || kept(b) - kept(a));
 }
 
 /**
@@ -206,4 +209,23 @@ export function chooseTrip(rider: Rider, candidates: Candidate[], earliest: numb
       (a.match.tripId < b.match.tripId ? -1 : 1),
   );
   return fits[0]?.match ?? null;
+}
+
+/**
+ * Рассадка, если всех из source перенести в target, или null. Переносим только группу
+ * целиком: никто не остаётся без попутчика (TIME-14).
+ */
+export function planMerge(target: Candidate, source: Candidate, earliest: number): SeatPlan | null {
+  const { departsAt } = target;
+  // время, которое людям уже сообщили, не меняем (TIME-11)
+  if (source.departsAt !== undefined && source.departsAt !== departsAt) return null;
+  const fits =
+    departsAt === undefined
+      ? intersect(target.window, source.window)
+      : source.riders.every(({ window }) =>
+          intersect(window, { start: departsAt, end: departsAt }),
+        );
+  if (!fits) return null;
+  if (typeof fits === 'object' && !notBefore(fits, earliest)) return null;
+  return planSeats([...target.riders, ...source.riders], target.blockedSeats);
 }

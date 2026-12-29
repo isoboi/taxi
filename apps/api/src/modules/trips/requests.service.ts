@@ -1,0 +1,196 @@
+import { Injectable } from '@nestjs/common';
+import {
+  addDays,
+  type ChangeTime,
+  type CreateRequest,
+  intersect,
+  type RequestList,
+  type RequestsQuery,
+  type RequestView,
+  type SeatWish,
+  serviceDay,
+  type Settings,
+  type Window,
+} from '@taxi/shared';
+import { AppError } from '../../common/app-error.js';
+import { Clock } from '../../common/clock.js';
+import { PrismaService } from '../../common/prisma.service.js';
+import type { Prisma } from '../../generated/prisma/client.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
+import { SettingsService } from '../settings/settings.service.js';
+import { checkLimits } from './limits.js';
+import { MatchingService } from './matching.service.js';
+import { dayOf, dayWindow, earliestDeparture, toDate, toMinute, wantedTime } from './minutes.js';
+import { requestInclude, toRequestView } from './request-view.js';
+import { VACATED } from './seat-state.js';
+import { ACTIVE } from './statuses.js';
+import { TripsService } from './trips.service.js';
+
+type Tx = Prisma.TransactionClient;
+
+@Injectable()
+export class RequestsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly clock: Clock,
+    private readonly settings: SettingsService,
+    private readonly trips: TripsService,
+    private readonly matching: MatchingService,
+    private readonly notifications: NotificationsService,
+  ) {}
+
+  /** SEAT-8: своя заявка. Сервер сразу сажает её в подходящую группу или создаёт новую. */
+  async create(tx: Tx, userId: string, input: CreateRequest): Promise<RequestView> {
+    const { routeId, seatsCount, seatWish, frontFallback, rider, isUrgent } = input;
+    const now = this.clock.now();
+    const settings = await this.settings.load(tx);
+    const { day, wantedAt, window } = requestedTime(input, now, settings);
+    const route = await tx.route.findFirst({ where: { id: routeId, isActive: true } });
+    if (!route) throw new AppError('NOT_FOUND');
+
+    await this.matching.lock(tx, { routeId, day }, userId);
+    await checkLimits(tx, settings, { userId, window, isForOther: !!rider });
+    const user = await tx.user.findUniqueOrThrow({ where: { id: userId } });
+    const phone = rider?.phone ?? user.phone;
+    if (!phone) throw new AppError('UNAUTHORIZED');
+    const { id } = await tx.request.create({
+      data: {
+        userId,
+        routeId,
+        serviceDate: new Date(day),
+        wantedAt: toDate(wantedAt),
+        shift: input.isUrgent ? 'any' : input.shift,
+        windowStart: toDate(window.start),
+        windowEnd: toDate(window.end),
+        seatsCount,
+        seatWish,
+        frontFallback,
+        // PRICE-2
+        priceBack: route.priceBack,
+        priceFront: route.priceFront,
+        isUrgent,
+        riderName: rider?.name ?? user.name,
+        riderPhone: phone,
+        isForOther: rider !== undefined,
+        createdAt: now,
+      },
+    });
+    await this.matching.place(tx, id, `user:${userId}`);
+    await this.matching.merge(tx, { routeId, day });
+    if (rider)
+      await this.notifications.riderBooked(tx, { requestId: id, phone, language: user.language });
+    return this.view(tx, id, userId);
+  }
+
+  /** TIME-10: заявка выходит из группы без водителя и ищет заново. */
+  async changeTime(tx: Tx, id: string, userId: string, input: ChangeTime): Promise<RequestView> {
+    const found = await tx.request.findFirst({ where: { id, userId } });
+    if (!found) throw new AppError('NOT_FOUND');
+    // маршрут и день у заявки не меняются, остальное читаем уже после блокировки
+    const serviceDay = { routeId: found.routeId, day: dayOf(found) };
+    await this.matching.lock(tx, serviceDay, userId, id);
+    const request = await tx.request.findUniqueOrThrow({ where: { id }, include: { seats: true } });
+    if (!request.tripId || !['searching', 'grouped'].includes(request.status))
+      throw new AppError('TRIP_CHANGED');
+
+    const settings = await this.settings.load(tx);
+    const { wantedAt, window } = wantedTime(serviceDay.day, input, 'time', settings);
+    requireTimeLeft(window, this.clock.now(), settings);
+    const { isForOther } = request;
+    await checkLimits(tx, settings, { userId, window, isForOther, exceptId: id });
+
+    const chosen = request.seats.filter(({ isLocked }) => isLocked).map(({ seatNo }) => seatNo);
+    await tx.tripSeat.updateMany({ where: { requestId: id }, data: VACATED });
+    await tx.request.update({
+      where: { id },
+      data: {
+        wantedAt: toDate(wantedAt),
+        shift: input.shift,
+        windowStart: toDate(window.start),
+        windowEnd: toDate(window.end),
+        isUrgent: false,
+        tripId: null,
+        confirmedAt: null,
+        ...(chosen.length > 0 && wishFrom(chosen)),
+      },
+    });
+    const actor = `user:${userId}` as const;
+    await this.trips.settle(tx, request.tripId, {
+      type: 'left',
+      actor,
+      data: { requestId: id, reason: 'time_changed' },
+    });
+    await this.matching.place(tx, id, actor);
+    // CANC-12: освободившееся место может подойти другой группе
+    await this.matching.merge(tx, serviceDay);
+    return this.view(tx, id, userId);
+  }
+
+  get(id: string, userId: string): Promise<RequestView> {
+    return this.view(this.prisma, id, userId);
+  }
+
+  async list(userId: string, { scope, cursor, limit }: RequestsQuery): Promise<RequestList> {
+    const isActive = scope === 'active';
+    const rows = await this.prisma.request.findMany({
+      where: {
+        userId,
+        status: isActive ? { in: [...ACTIVE] } : { notIn: [...ACTIVE] },
+        // id это uuid v7: он растёт со временем создания
+        ...(cursor && { id: isActive ? { gt: cursor } : { lt: cursor } }),
+      },
+      include: requestInclude,
+      orderBy: { id: isActive ? 'asc' : 'desc' },
+      take: limit + 1,
+    });
+    const settings = await this.settings.load();
+    const now = this.clock.now();
+    const page = rows.slice(0, limit);
+    return {
+      items: page.map((row) => toRequestView(row, userId, now, settings)),
+      nextCursor: rows.length > limit ? (page.at(-1)?.id ?? null) : null,
+    };
+  }
+
+  private async view(tx: Tx, id: string, userId: string): Promise<RequestView> {
+    const row = await tx.request.findFirst({ where: { id, userId }, include: requestInclude });
+    if (!row) throw new AppError('NOT_FOUND');
+    return toRequestView(row, userId, this.clock.now(), await this.settings.load(tx));
+  }
+}
+
+/** Было место на схеме, стало пожелание (TIME-10). */
+function wishFrom(seats: number[]): { seatWish: SeatWish; frontFallback: 'wait_front' | 'back' } {
+  if (seats.length === 4) return { seatWish: 'whole_car', frontFallback: 'back' };
+  return seats.includes(1)
+    ? { seatWish: 'front', frontFallback: 'wait_front' }
+    : { seatWish: 'back', frontFallback: 'back' };
+}
+
+function requireTimeLeft(window: Window, now: Date, settings: Settings): void {
+  if (window.end < earliestDeparture(now, settings)) throw new AppError('TIME_PASSED');
+}
+
+function requestedTime(
+  input: CreateRequest,
+  now: Date,
+  settings: Settings,
+): { day: string; wantedAt: number; window: Window } {
+  const today = serviceDay(now);
+  if (input.isUrgent) {
+    // TIME-13: ближайшие часы, но не ночью
+    const soon = {
+      start: earliestDeparture(now, settings),
+      end: toMinute(now) + settings.urgent_before_min,
+    };
+    const window = intersect(soon, dayWindow(today, settings));
+    if (!window) throw new AppError('TIME_PASSED');
+    return { day: today, wantedAt: window.start, window };
+  }
+  const day = input.date;
+  if (day < today || day > addDays(today, settings.booking_days_ahead))
+    throw new AppError('VALIDATION', { fields: [{ path: 'date', code: 'custom' }] });
+  const { wantedAt, window } = wantedTime(day, input, 'time', settings);
+  requireTimeLeft(window, now, settings);
+  return { day, wantedAt, window };
+}

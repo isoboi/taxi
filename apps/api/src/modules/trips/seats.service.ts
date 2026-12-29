@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import {
-  atDushanbe,
   type HoldResult,
   intersect,
   routeSeatPrices,
@@ -8,10 +7,8 @@ import {
   type Settings,
   type TakeResult,
   type TakeSeats,
-  toMinutes,
   type TripView,
   type Window,
-  windowFor,
 } from '@taxi/shared';
 import { AppError } from '../../common/app-error.js';
 import { Clock } from '../../common/clock.js';
@@ -19,17 +16,22 @@ import { PrismaService } from '../../common/prisma.service.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { SettingsService } from '../settings/settings.service.js';
+import { checkLimits } from './limits.js';
 import { lockSeats, lockUser } from './locks.js';
-import { ACTIVE } from './statuses.js';
+import {
+  dayOf,
+  earliestDeparture,
+  MINUTE_MS,
+  toDate,
+  toMinute,
+  toWindow,
+  wantedTime,
+} from './minutes.js';
+import { FREE } from './seat-state.js';
 import { isFree, isHeldBy, toSeats, toTripView, tripInclude, type TripRow } from './trip-view.js';
 import { TripsService } from './trips.service.js';
 
 type Tx = Prisma.TransactionClient;
-
-const MINUTE_MS = 60_000;
-const toMinute = (at: Date) => Math.floor(at.getTime() / MINUTE_MS);
-const toDate = (minute: number) => new Date(minute * MINUTE_MS);
-const FREE = { status: 'free', heldById: null, heldByStaffId: null, holdExpiresAt: null } as const;
 
 /** SEAT-15: в эти поездки ещё можно сесть, если есть место и время не вышло. */
 const JOINABLE = ['gathering', 'full', 'assigned', 'confirmed'];
@@ -61,8 +63,7 @@ export class SeatsService {
       select: { tripId: true },
       distinct: ['tripId'],
     });
-    const tripIds = [...new Set([tripId, ...held.map((seat) => seat.tripId)])].sort();
-    for (const id of tripIds) await lockSeats(tx, id);
+    await lockSeats(tx, [tripId, ...held.map((seat) => seat.tripId)]);
 
     const now = this.clock.now();
     const settings = await this.settings.load(tx);
@@ -93,7 +94,7 @@ export class SeatsService {
   }
 
   async release(tx: Tx, tripId: string, userId: string): Promise<void> {
-    await lockSeats(tx, tripId);
+    await lockSeats(tx, [tripId]);
     await tx.tripSeat.updateMany({ where: { tripId, heldById: userId }, data: FREE });
   }
 
@@ -111,16 +112,16 @@ export class SeatsService {
 
     const time = requestTime(trip, open, input, settings);
     const { rider } = input;
-    await this.checkLimits(tx, userId, time.window, !rider, settings);
+    await checkLimits(tx, settings, { userId, window: time.window, isForOther: !!rider });
 
     const user = await tx.user.findUniqueOrThrow({ where: { id: userId } });
     const phone = rider?.phone ?? user.phone;
     if (!phone) throw new AppError('UNAUTHORIZED');
     const priceOf = (isFront: boolean, current: number) =>
       seats.find(({ seatNo }) => (seatNo === 1) === isFront)?.price ?? current;
-    // CONF-5: до выезда мало времени, занять место и значит подтвердить
-    const isSoon = (departsAt: Date | null, minutes: number) =>
-      departsAt !== null && departsAt.getTime() - now.getTime() < minutes * MINUTE_MS;
+    const isUrgent =
+      trip.departsAt !== null &&
+      trip.departsAt.getTime() - now.getTime() < settings.urgent_before_min * MINUTE_MS;
 
     const { id: requestId } = await tx.request.create({
       data: {
@@ -136,13 +137,12 @@ export class SeatsService {
         seatWish: 'any',
         priceFront: priceOf(true, trip.route.priceFront),
         priceBack: priceOf(false, trip.route.priceBack),
-        isUrgent: trip.isUrgent || isSoon(trip.departsAt, settings.urgent_before_min),
+        isUrgent: trip.isUrgent || isUrgent,
         riderName: rider?.name ?? user.name,
         riderPhone: phone,
         isForOther: rider !== undefined,
         joinedAt: now,
         createdAt: now,
-        confirmedAt: isSoon(trip.departsAt, settings.confirm_before_min) ? now : null,
       },
     });
     // SEAT-10: место выбрано на схеме, система его не меняет
@@ -151,23 +151,13 @@ export class SeatsService {
       data: { ...FREE, status: 'taken', requestId, isLocked: true },
     });
     await tx.tripSeat.updateMany({ where: { tripId, heldById: userId }, data: FREE });
-    const { departsAt } = await this.trips.settle(tx, tripId, {
+    await this.trips.settle(tx, tripId, {
       type: 'joined',
       actor: `user:${userId}`,
       data: { requestId, seats: input.seats },
     });
-    // последнее место назначило время, и до него уже мало
-    if (!trip.departsAt && isSoon(departsAt, settings.confirm_before_min))
-      await tx.request.update({ where: { id: requestId }, data: { confirmedAt: now } });
     if (rider)
-      await this.notifications.add(tx, {
-        type: 'rider_booked',
-        channel: 'sms',
-        phone,
-        language: user.language,
-        params: { requestId },
-        dedupeKey: `rider_booked:${requestId}:sms`,
-      });
+      await this.notifications.riderBooked(tx, { requestId, phone, language: user.language });
 
     const { status } = await tx.request.findUniqueOrThrow({ where: { id: requestId } });
     return {
@@ -191,10 +181,7 @@ export class SeatsService {
     const { departsAt } = trip;
     const time = departsAt
       ? departsAt > now && { start: toMinute(departsAt), end: toMinute(departsAt) }
-      : intersect(
-          { start: toMinute(trip.windowStart), end: toMinute(trip.windowEnd) },
-          { start: Math.ceil(now.getTime() / MINUTE_MS) + settings.min_lead_min, end: Infinity },
-        );
+      : intersect(toWindow(trip), { start: earliestDeparture(now, settings), end: Infinity });
     if (!time || !JOINABLE.includes(trip.status)) throw new AppError('TRIP_CLOSED');
     return time;
   }
@@ -207,32 +194,6 @@ export class SeatsService {
     const isFull = trip.seats.every(({ status }) => status === 'taken' || status === 'own');
     throw new AppError(isFull ? 'TRIP_FULL' : 'SEAT_TAKEN', { seats: toSeats(trip, userId, now) });
   }
-
-  /** TIME-9 */
-  private async checkLimits(
-    tx: Tx,
-    userId: string,
-    window: Window,
-    isForSelf: boolean,
-    settings: Settings,
-  ): Promise<void> {
-    const active = await tx.request.findMany({
-      where: { userId, status: { in: [...ACTIVE] } },
-      select: { isForOther: true, windowStart: true, windowEnd: true },
-    });
-    if (active.length >= settings.max_active_requests)
-      throw new AppError('TOO_MANY_REQUESTS_ACTIVE');
-    const other = active.find(
-      ({ isForOther, windowStart, windowEnd }) =>
-        isForSelf &&
-        !isForOther &&
-        intersect(window, { start: toMinute(windowStart), end: toMinute(windowEnd) }),
-    );
-    if (other)
-      throw new AppError('TIME_CONFLICT', {
-        busy: { start: other.windowStart.toISOString(), end: other.windowEnd.toISOString() },
-      });
-  }
 }
 
 /** Желаемое время и промежуток новой заявки в минутах. */
@@ -242,14 +203,8 @@ function requestTime(
   { search, seenTime }: TakeSeats,
   settings: Settings,
 ): { wantedAt: number; window: Window } {
-  const day = trip.serviceDate.toISOString().slice(0, 10);
-  const minuteOf = (time: string) => toMinute(atDushanbe(day, toMinutes(time)));
   if (search) {
-    const [dayStart, dayEnd] = [minuteOf(settings.day_start), minuteOf(settings.day_end)];
-    const wantedAt = minuteOf(search.time);
-    if (wantedAt < dayStart || wantedAt > dayEnd)
-      throw new AppError('VALIDATION', { fields: [{ path: 'search.time', code: 'custom' }] });
-    const window = windowFor(wantedAt, search.shift, dayStart, dayEnd);
+    const { wantedAt, window } = wantedTime(dayOf(trip), search, 'search.time', settings);
     // TIME-4: время внутри промежутка, согласия не спрашиваем
     if (intersect(open, window)) return { wantedAt, window };
     requireSeen(trip, open, seenTime);

@@ -42,6 +42,7 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `TRIP_TIME_CHANGED` | 409 | `TIME-12` | Показать новое время, `details.window`, `details.departsAt`. Согласен: повторить с новым `seenTime` и новым ключом |
 | `TRIP_CLOSED` | 409 | `SEAT-15` | Другие машины |
 | `TIME_CONFLICT` | 409 | `TIME-9`, `DRV-9` | Когда занято, `details.busy: { start, end }` |
+| `TIME_PASSED` | 409 | `min_lead_min`, `TIME-13` | На это время машину уже не собрать, выбрать другое |
 | `TOO_MANY_REQUESTS_ACTIVE` | 409 | `TIME-9` | Открыть «Мои поездки» |
 | `QUESTION_CLOSED` | 409 | Вопрос уже закрыт | Показать текущее состояние |
 | `PASSENGER_RESTRICTED` | 403 | `CANC-6` | «Позвоните диспетчеру» |
@@ -81,10 +82,10 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `POST /trips/{id}/hold` | `{ seats: [4] }` → `{ now, expiresAt, seats }`, `seats` это все 4 места. Новый вызов заменяет прошлый выбор, и в другой машине тоже (`SEAT-14`) |
 | `DELETE /trips/{id}/hold` | Отпустить → `204` |
 | `POST /trips/{id}/take` | `{ seats, seenTime: { start, end }, search?: { time, shift }, rider?: { name, phone } }` → `{ requestId, status, price, trip }` |
-| `POST /requests` | Своя или срочная заявка |
-| `GET /requests?scope=active\|past` | «Мои поездки» |
-| `GET /requests/{id}` | Всё для экранов 5–9 |
-| `PATCH /requests/{id}/time` | «Изменить время», `TIME-10` |
+| `POST /requests` | Своя или срочная заявка → заявка |
+| `GET /requests?scope=active\|past` | «Мои поездки»: впереди от старых заявок к новым, прошлые наоборот |
+| `GET /requests/{id}` | Всё для экранов 5 и 6. Номер машины и телефон водителя добавит T-301 |
+| `PATCH /requests/{id}/time` | «Изменить время», `TIME-10`. `{ time, shift }` → заявка. Водитель уже есть: `TRIP_CHANGED` |
 | `GET /requests/{id}/cancel-preview` | `{ isFree, reason, noShowCount }`, показать до отмены |
 | `POST /requests/{id}/cancel` | |
 | `POST /requests/{id}/agree-short` | «Выехать втроём», `SHORT-5` |
@@ -110,7 +111,9 @@ REST для действий, WebSocket для обновлений. Схемы 
 }
 ```
 
-`rider` нужен только при заказе другому. Для срочной заявки `date`, `time` и `shift` не передаются.
+`rider` нужен только при заказе другому. Для срочной заявки `date`, `time` и `shift` не передаются. `whole_car` только вместе с 4 местами.
+
+**Заявка в ответе** (`requestViewSchema`): статус, желаемое время и промежуток человека, `seats` и `price` этой заявки, `rider`, `trip` (поездка глазами пассажира). `isShownToDrivers`: можно писать «Группу уже видят водители».
 
 ### Поездка глазами пассажира
 

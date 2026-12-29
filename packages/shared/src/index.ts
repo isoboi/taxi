@@ -4,6 +4,7 @@ export * from './catalog.js';
 export * from './errors.js';
 export * from './matching.js';
 export * from './pricing.js';
+export * from './requests.js';
 export * from './settings.js';
 export * from './time.js';
 export * from './trips.js';

@@ -4,6 +4,7 @@ import {
   chooseTrip,
   intersect,
   pickDeparture,
+  planMerge,
   planSeats,
   type Rider,
   type Shift,
@@ -214,4 +215,53 @@ describe('выбор поездки', () => {
   it('подходящих нет: null, нужна новая поездка', () => {
     expect(chooseTrip(rider('a'), [], 0)).toBeNull();
   });
+});
+
+describe('объединение', () => {
+  const group = (tripId: string, riders: Rider[], extra: Partial<Candidate> = {}): Candidate => {
+    const windows = riders.map(({ window }) => window);
+    return {
+      tripId,
+      riders,
+      blockedSeats: [],
+      window: {
+        start: Math.max(...windows.map(({ start }) => start)),
+        end: Math.min(...windows.map(({ end }) => end)),
+      },
+      ...extra,
+    };
+  };
+
+  it('TIME-2: у всех есть общее время и хватает мест', () => {
+    const a = group('a', [rider('1'), rider('2')]);
+    expect(planMerge(a, group('b', [rider('3', { time: '10:00' })]), 0)?.size).toBe(3);
+    expect(planMerge(a, group('b', [rider('3', { time: '11:30' })]), 0)).toBeNull();
+    expect(planMerge(a, group('b', [rider('3', { seatsCount: 3 })]), 0)).toBeNull();
+    // общее время уже прошло
+    expect(planMerge(a, group('b', [rider('3')]), at('10:01'))).toBeNull();
+  });
+
+  it('SEAT-10: оба сами выбрали одно и то же место, группы не объединяем', () => {
+    const a = group('a', [rider('1', { lockedSeats: [2] })]);
+    expect(planMerge(a, group('b', [rider('2', { lockedSeats: [2] })]), 0)).toBeNull();
+    const seats = planMerge(a, group('b', [rider('2', { lockedSeats: [3] })]), 0);
+    expect(seats && Object.fromEntries(seats)).toEqual({ 1: [2], 2: [3] });
+  });
+
+  it('TIME-11: сообщённое время не меняем', () => {
+    const fixed = (tripId: string, time: string) =>
+      group(tripId, [rider(tripId)], { departsAt: at(time) });
+    expect(planMerge(fixed('a', '09:30'), group('b', [rider('1')]), 0)).not.toBeNull();
+    expect(
+      planMerge(fixed('a', '09:30'), group('b', [rider('1', { time: '11:00' })]), 0),
+    ).toBeNull();
+    expect(planMerge(fixed('a', '09:30'), fixed('b', '09:30'), 0)).not.toBeNull();
+    expect(planMerge(fixed('a', '09:30'), fixed('b', '09:00'), 0)).toBeNull();
+    expect(planMerge(group('a', [rider('1')]), fixed('b', '09:00'), 0)).toBeNull();
+  });
+});
+
+it('SEAT-10: при равном выборе человек остаётся на своём месте', () => {
+  const plan = planSeats([rider('1', { currentSeats: [4] }), rider('2')], []);
+  expect(plan?.get('1')).toEqual([4]);
 });

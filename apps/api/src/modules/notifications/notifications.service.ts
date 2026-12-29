@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Clock } from '../../common/clock.js';
 import type { Prisma } from '../../generated/prisma/client.js';
+import type { Language } from '../../generated/prisma/enums.js';
 
 type NewNotification = Pick<
   Prisma.NotificationCreateManyInput,
@@ -12,10 +13,25 @@ export class NotificationsService {
   constructor(private readonly clock: Clock) {}
 
   /** Только запись в той же транзакции. Отправляет worker (T-401): docs/10, раздел 6. */
-  async add(tx: Prisma.TransactionClient, notification: NewNotification): Promise<void> {
+  private async add(tx: Prisma.TransactionClient, notification: NewNotification): Promise<void> {
     await tx.notification.createMany({
       data: [{ ...notification, createdAt: this.clock.now() }],
       skipDuplicates: true,
+    });
+  }
+
+  /** SEAT-11: у того, кого записали, приложения может не быть. */
+  riderBooked(
+    tx: Prisma.TransactionClient,
+    { requestId, phone, language }: { requestId: string; phone: string; language: Language },
+  ): Promise<void> {
+    return this.add(tx, {
+      type: 'rider_booked',
+      channel: 'sms',
+      phone,
+      language,
+      params: { requestId },
+      dedupeKey: `rider_booked:${requestId}:sms`,
     });
   }
 }

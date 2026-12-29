@@ -13,8 +13,8 @@ import { id, routes } from '../../../prisma/seed-data.js';
 import { seed } from '../../../prisma/seed-run.js';
 import { startApp } from '../../../test/app.js';
 import { createDatabase } from '../../../test/database.js';
+import { call as request, createPeople, type Person, type Reply } from '../../../test/people.js';
 import type { PrismaClient } from '../../generated/prisma/client.js';
-import { TokensService } from '../auth/tokens.service.js';
 import { lockDay } from './locks.js';
 import { TripsService } from './trips.service.js';
 
@@ -28,32 +28,9 @@ const span = (start: string, end = start) => ({
   end: at(end).toISOString(),
 });
 
-interface Person {
-  id: string;
-  name: string;
-  phone: string;
-  access: string;
-}
-
 let server: Awaited<ReturnType<typeof startApp>>;
 let prisma: PrismaClient;
-let crowd: Person[];
-let next = 0;
-
-const signIn = async (userId: string, name: string, phone: string): Promise<Person> => {
-  const session = await prisma.session.create({
-    data: {
-      userId,
-      app: 'passenger',
-      refreshHash: randomUUID(),
-      expiresAt: new Date('2031-01-01'),
-    },
-  });
-  const access = await server.app
-    .get(TokensService)
-    .signAccess({ userId, sessionId: session.id }, 60 * 24);
-  return { id: userId, name, phone, access };
-};
+let people: Awaited<ReturnType<typeof createPeople>>;
 
 beforeAll(async () => {
   const database = await createDatabase();
@@ -61,13 +38,7 @@ beforeAll(async () => {
   await seed(prisma, { adminPassword: 'тест', withDevData: true, now: new Date() });
   server = await startApp({ DATABASE_URL: database.url });
   server.clock.set(at('05:00'));
-  const people = Array.from({ length: 200 }, (_, i) => ({
-    id: randomUUID(),
-    name: `Человек${i}`,
-    phone: `+99200${String(5000 + i).padStart(7, '0')}`,
-  }));
-  await prisma.user.createMany({ data: people });
-  crowd = await Promise.all(people.map((one) => signIn(one.id, one.name, one.phone)));
+  people = await createPeople(server, prisma, 200);
 });
 afterAll(async () => {
   await server.app.close();
@@ -75,12 +46,7 @@ afterAll(async () => {
 });
 beforeEach(() => server.clock.set(at('05:00')));
 
-/** Каждый раз новый человек, чтобы лимиты прошлых тестов не мешали. */
-const person = (): Person => {
-  const one = crowd[next++];
-  if (!one) throw new Error('люди кончились');
-  return one;
-};
+const person = () => people.next();
 
 async function newTrip(extra: { start?: string; end?: string; departs?: string } = {}) {
   const { start = '08:00', end = '12:00', departs } = extra;
@@ -102,20 +68,8 @@ async function newTrip(extra: { start?: string; end?: string; departs?: string }
   return trip.id;
 }
 
-async function call(who: Person, method: string, path: string, body?: object, key?: string) {
-  const response = await server.fetch(`/v1/trips/${path}`, {
-    method,
-    headers: {
-      Authorization: `Bearer ${who.access}`,
-      'Content-Type': 'application/json',
-      ...(key && { 'Idempotency-Key': key }),
-    },
-    ...(body && { body: JSON.stringify(body) }),
-  });
-  const text = await response.text();
-  return { status: response.status, text, json: text ? (JSON.parse(text) as unknown) : null };
-}
-type Reply = Awaited<ReturnType<typeof call>>;
+const call = (who: Person, method: string, path: string, body?: object, key?: string) =>
+  request(server, who, method, `/trips/${path}`, body, key);
 
 const ok = <T>(reply: Reply, parse: (value: unknown) => T): T => {
   expect(reply.text).toBeTruthy();
@@ -463,7 +417,7 @@ describe('время', () => {
   });
 
   it('водитель не садится пассажиром в свою машину', async () => {
-    const owner = await signIn(id(6, 1), 'Фаррух', '+992000000001');
+    const owner = await people.signIn(id(6, 1), 'Фаррух', '+992000000001');
     expect(code(await hold(owner, await newTrip({ departs: '09:00' }), [1]))).toBe('FORBIDDEN');
   });
 
