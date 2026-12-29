@@ -25,7 +25,7 @@ claude
 | `apps/passenger` | Приложение пассажира, Android и iPhone | React Native, Expo |
 | `apps/driver` | Приложение водителя, Android и iPhone | React Native, Expo |
 | `apps/admin` | Админ-панель | Angular |
-| `apps/site` | Страница сайта | HTML |
+| `apps/site` | Страница сайта: `pnpm --filter @taxi/site build`, открыть `apps/site/dist/index.html` | HTML |
 | `packages/*` | Общие типы, правила, тексты, компоненты | TypeScript |
 
 ## Что нужно

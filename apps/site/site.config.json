@@ -1,0 +1,10 @@
+{
+  "url": null,
+  "dispatcherPhone": null,
+  "company": null,
+  "email": null,
+  "stores": {
+    "passenger": { "android": null, "ios": null },
+    "driver": { "android": null, "ios": null }
+  }
+}

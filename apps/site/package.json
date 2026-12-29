@@ -1,5 +1,24 @@
 {
   "name": "@taxi/site",
   "version": "0.0.0",
-  "private": true
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node src/build.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@expo-google-fonts/onest": "0.4.2",
+    "@taxi/i18n": "workspace:*",
+    "@taxi/tokens": "workspace:*"
+  },
+  "devDependencies": {
+    "@taxi/config": "workspace:*",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
 }
