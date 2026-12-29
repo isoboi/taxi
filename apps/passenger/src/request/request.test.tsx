@@ -1,5 +1,6 @@
 import type { ErrorCode, RequestView, SeatNo, SeatView, TripView } from '@taxi/shared';
-import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { server } from '../../../../packages/mobile/test/socket';
 import { catalog, choose, config, id, NOW, press, show, startApp, THERE } from '../../test/app';
 import { RequestScreen } from './request-screen';
 import { TripsScreen } from './trips-screen';
@@ -90,6 +91,7 @@ let answers: Record<string, unknown>;
 
 beforeEach(async () => {
   await startApp();
+  server.reset();
   jest.clearAllMocks();
   mockParams = { id: REQUEST };
   calls = [];
@@ -268,6 +270,20 @@ describe('5. Собираем машину', () => {
     await open();
     expect(screen.getByText('Выезд в 11:00')).toBeTruthy();
     expect(screen.queryByText('Точное время сообщим')).toBeNull();
+  });
+
+  it('SEAT-13: группа собралась, экран сам меняется на следующий', async () => {
+    server.answer = true;
+    await open();
+    await waitFor(() => expect(server.sockets).toHaveLength(1));
+    const before = sent(`GET /requests/${REQUEST}`).length;
+    const { trip } = request();
+    answers[`GET /requests/${REQUEST}`] = request({
+      trip: trip && { ...trip, status: 'full', departsAt: at('10:00') },
+    });
+    await act(async () => server.send('request.changed', { requestId: REQUEST }));
+    await waitFor(() => expect(sent(`GET /requests/${REQUEST}`).length).toBeGreaterThan(before));
+    expect(await screen.findByRole('button', { name: 'Не смогу поехать' })).toBeTruthy();
   });
 
   it('прошедшее время не показываем', async () => {

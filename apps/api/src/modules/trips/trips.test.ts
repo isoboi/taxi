@@ -3,6 +3,7 @@ import { id, routes } from '../../../prisma/seed-data.js';
 import { seed } from '../../../prisma/seed-run.js';
 import { TestClock } from '../../../test/app.js';
 import { createDatabase } from '../../../test/database.js';
+import { LiveService } from '../../common/live.service.js';
 import type { PrismaService } from '../../common/prisma.service.js';
 import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
 import { RequestStatus, TripStatus } from '../../generated/prisma/enums.js';
@@ -30,7 +31,11 @@ let trips: TripsService;
 beforeAll(async () => {
   ({ prisma } = await createDatabase());
   await seed(prisma, { adminPassword: 'тест', withDevData: true, now: new Date() });
-  trips = new TripsService(clock, new SettingsService(prisma as PrismaService));
+  trips = new TripsService(
+    clock,
+    new SettingsService(prisma as PrismaService),
+    new LiveService(prisma as PrismaService),
+  );
 });
 afterAll(() => prisma.$disconnect());
 beforeEach(() => clock.set(at('06:00')));

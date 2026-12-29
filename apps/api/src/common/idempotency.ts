@@ -5,7 +5,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import { AppError } from './app-error.js';
 import { Clock } from './clock.js';
 import type { HttpRequest } from './http.js';
-import { PrismaService } from './prisma.service.js';
+import { LiveService } from './live.service.js';
 
 const keySchema = z.uuid();
 
@@ -45,7 +45,7 @@ export interface IdempotentCall {
 @Injectable()
 export class IdempotencyService {
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly live: LiveService,
     private readonly clock: Clock,
   ) {}
 
@@ -60,13 +60,13 @@ export class IdempotencyService {
     action: (tx: Prisma.TransactionClient) => Promise<Result>,
   ): Promise<Result> {
     const { key, actorId } = call;
-    if (!key) return this.prisma.$transaction(action);
+    if (!key) return this.live.transaction(action);
 
     const requestHash = createHash('sha256')
       .update(canonical([call.operation, call.body ?? null]))
       .digest('hex');
 
-    return this.prisma.$transaction(async (tx) => {
+    return this.live.transaction(async (tx) => {
       // createMany со skipDuplicates это ON CONFLICT DO NOTHING
       const { count } = await tx.idempotencyKey.createMany({
         data: [

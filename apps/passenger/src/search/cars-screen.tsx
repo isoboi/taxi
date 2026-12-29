@@ -42,8 +42,9 @@ function useSearch(params: Params, outside: boolean, enabled = true) {
   const api = useApi();
   const { routeId, date, time, shift, seats } = params;
   const query = `routeId=${routeId}&date=${date}&time=${time}&shift=${shift}&seats=${seats}`;
+  const queryKey = ['search', query, outside];
   return useQuery({
-    queryKey: ['search', query, outside],
+    queryKey,
     queryFn: () =>
       api.call(
         searchResultSchema,
@@ -51,7 +52,7 @@ function useSearch(params: Params, outside: boolean, enabled = true) {
         `/trips/search?${query}${outside ? '&outside=true' : ''}`,
       ),
     enabled,
-    ...useLive(),
+    ...useLive({ kind: 'cars', routeId, date }, queryKey),
   });
 }
 

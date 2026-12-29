@@ -2,6 +2,7 @@
 export * from './auth.js';
 export * from './catalog.js';
 export * from './errors.js';
+export * from './live.js';
 export * from './matching.js';
 export * from './pricing.js';
 export * from './requests.js';

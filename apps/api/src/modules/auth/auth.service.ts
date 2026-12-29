@@ -11,6 +11,7 @@ import type {
 import { AppError } from '../../common/app-error.js';
 import { Clock } from '../../common/clock.js';
 import { IpLimitService } from '../../common/ip-limit.service.js';
+import { LiveService, sessionRoom, userRoom } from '../../common/live.service.js';
 import { PrismaService } from '../../common/prisma.service.js';
 import { redact } from '../../common/redact.js';
 import type { Session } from '../../generated/prisma/client.js';
@@ -35,6 +36,7 @@ export class AuthService {
     private readonly tokens: TokensService,
     private readonly sender: OtpSender,
     private readonly ipLimit: IpLimitService,
+    private readonly live: LiveService,
   ) {}
 
   /** REG-2. Ответ одинаковый для нового и знакомого номера: чужую регистрацию не выдаём. */
@@ -153,6 +155,7 @@ export class AuthService {
     const hash = this.tokens.hashRefresh(token);
     const next = this.tokens.nextRefresh(token);
 
+    let stolenFrom: string | undefined;
     const session = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "Session" WHERE id = ${id}::uuid FOR UPDATE`;
       const now = this.clock.now();
@@ -181,9 +184,11 @@ export class AuthService {
         where: { userId: found.userId, revokedAt: null },
         data: { revokedAt: now },
       });
+      stolenFrom = found.userId;
       this.logger.warn(`Повторный refresh, закрыты все входы пользователя ${found.userId}`);
       return null;
     });
+    if (stolenFrom) this.live.disconnect(userRoom(stolenFrom));
     if (!session) throw new AppError('UNAUTHORIZED');
     return { access: await this.access(session, settings), refresh: next };
   }
@@ -193,10 +198,11 @@ export class AuthService {
     const id = this.tokens.sessionIdOf(token);
     if (!id) return;
     const hash = this.tokens.hashRefresh(token);
-    await this.prisma.session.updateMany({
+    const { count } = await this.prisma.session.updateMany({
       where: { id, revokedAt: null, OR: [{ refreshHash: hash }, { prevRefreshHash: hash }] },
       data: { revokedAt: this.clock.now() },
     });
+    if (count > 0) this.live.disconnect(sessionRoom(id));
   }
 
   private access({ id, userId }: Session, settings: Settings): Promise<string> {

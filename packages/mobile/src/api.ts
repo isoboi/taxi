@@ -36,7 +36,7 @@ interface ApiOptions {
   version: string;
 }
 
-/** Запросы к серверу и вход. Токены наружу не отдаёт. */
+/** Запросы к серверу и вход. Токен отдаёт только связи для событий. */
 export class Api {
   private saved: Saved | null = null;
   private state: SessionState = { status: 'loading' };
@@ -101,6 +101,13 @@ export class Api {
       if (this.saved?.access === access) await this.refresh();
       return schema.parse(await this.send(method, path, body, this.saved?.access, key));
     }
+  }
+
+  /** Вход для WebSocket. stale: этот сервер уже не принял, нужен новый. */
+  async access(stale?: string): Promise<string> {
+    if (stale !== undefined && this.saved?.access === stale) await this.refresh();
+    if (!this.saved) throw new ApiFailure('UNAUTHORIZED');
+    return this.saved.access;
   }
 
   /** Токен одноразовый: два продления сразу сервер примет за кражу и закроет все входы. */

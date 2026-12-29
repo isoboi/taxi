@@ -7,10 +7,8 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { AppError } from '../../common/app-error.js';
-import { Clock } from '../../common/clock.js';
 import type { HttpRequest } from '../../common/http.js';
-import { PrismaService } from '../../common/prisma.service.js';
-import { TokensService } from './tokens.service.js';
+import { SessionsService } from './sessions.service.js';
 
 const PUBLIC = 'auth:public';
 
@@ -34,9 +32,7 @@ export const CurrentUser = createParamDecorator((_: unknown, context: ExecutionC
 export class AuthGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
-    private readonly tokens: TokensService,
-    private readonly prisma: PrismaService,
-    private readonly clock: Clock,
+    private readonly sessions: SessionsService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -45,21 +41,8 @@ export class AuthGuard implements CanActivate {
 
     const request = context.switchToHttp().getRequest<AuthRequest>();
     const token = /^Bearer (\S+)$/i.exec(request.headers.authorization ?? '')?.[1];
-    const claims = token ? await this.tokens.verifyAccess(token) : null;
+    const claims = token ? await this.sessions.check(token) : null;
     if (!claims) throw new AppError('UNAUTHORIZED');
-
-    // сверяемся с базой, чтобы выход и удаление аккаунта действовали сразу
-    const session = await this.prisma.session.findFirst({
-      where: {
-        id: claims.sessionId,
-        userId: claims.userId,
-        revokedAt: null,
-        expiresAt: { gt: this.clock.now() },
-        user: { deletedAt: null },
-      },
-      select: { id: true },
-    });
-    if (!session) throw new AppError('UNAUTHORIZED');
     request.user = { id: claims.userId, sessionId: claims.sessionId };
     return true;
   }

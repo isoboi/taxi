@@ -1,7 +1,8 @@
 import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import type { NowResult } from '@taxi/shared';
-import { act, fireEvent, screen } from '@testing-library/react-native';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import * as SecureStore from 'expo-secure-store';
+import { server } from '../../../../packages/mobile/test/socket';
 import {
   BACK,
   catalog,
@@ -14,6 +15,7 @@ import {
   startApp,
   THERE,
   user,
+  NOW,
 } from '../../test/app';
 import { HomeScreen } from './home-screen';
 import { NowScreen } from './now-screen';
@@ -31,6 +33,7 @@ let answers: Record<string, unknown>;
 
 beforeEach(async () => {
   await startApp();
+  server.reset();
   mockPush.mockClear();
   mockParams = {};
   answers = { '/config': config, '/catalog/routes': catalog };
@@ -193,6 +196,20 @@ describe('2б. Уехать сейчас', () => {
       pathname: '/trip/[id]/seat',
       params: { id: id(22), routeId: THERE, seats: 1 },
     });
+  });
+
+  it('SEAT-13: появилась машина, список обновляется по событию', async () => {
+    server.answer = true;
+    answers[path] = { now: NOW, items: [] } satisfies NowResult;
+    await show(<NowScreen />);
+    const cars = { kind: 'cars', routeId: THERE, date: '2026-12-29' };
+    await waitFor(() => expect(server.asked).toEqual([['watch', cars]]));
+    answers[path] = {
+      now: NOW,
+      items: [car(22, '2026-12-29T08:55:00+05:00', 4.9)],
+    } satisfies NowResult;
+    await act(async () => server.send('cars.changed', { routeId: THERE, date: '2026-12-29' }));
+    expect(await screen.findByText(/08:55/)).toBeTruthy();
   });
 
   it('машин нет: срочная заявка или вся машина', async () => {

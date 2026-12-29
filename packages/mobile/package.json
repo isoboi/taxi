@@ -47,6 +47,7 @@
     "@taxi/shared": "workspace:*",
     "@taxi/tokens": "workspace:*",
     "@taxi/ui": "workspace:*",
+    "socket.io-client": "4.8.4",
     "zod": "4.6.7"
   }
 }

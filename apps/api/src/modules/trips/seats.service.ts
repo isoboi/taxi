@@ -55,6 +55,17 @@ export class SeatsService {
     return toTripView(trip, userId, this.clock.now(), settings);
   }
 
+  /** Кому можно открыть поездку, тому можно и слушать её перемены. */
+  async canView(tripId: string, userId: string): Promise<boolean> {
+    const count = await this.prisma.trip.count({
+      where: {
+        id: tripId,
+        OR: [{ status: { in: [...JOINABLE] } }, { seats: { some: { request: { userId } } } }],
+      },
+    });
+    return count > 0;
+  }
+
   async hold(tx: Tx, tripId: string, userId: string, seats: SeatNo[]): Promise<HoldResult> {
     // SEAT-14: прежний выбор может быть в другой машине. Два запроса одного человека идут по очереди
     await lockUser(tx, userId);
@@ -86,6 +97,10 @@ export class SeatsService {
           price: isHeldBy(seat, userId, now) ? seat.price : (prices[seat.seatNo - 1] ?? seat.price),
         },
       });
+    await this.trips.announce(tx, trip);
+    const others = held.filter((seat) => seat.tripId !== tripId).map((seat) => seat.tripId);
+    for (const other of await tx.trip.findMany({ where: { id: { in: others } } }))
+      await this.trips.announce(tx, other);
     return {
       now: now.toISOString(),
       expiresAt: holdExpiresAt.toISOString(),
@@ -95,7 +110,12 @@ export class SeatsService {
 
   async release(tx: Tx, tripId: string, userId: string): Promise<void> {
     await lockSeats(tx, [tripId]);
-    await tx.tripSeat.updateMany({ where: { tripId, heldById: userId }, data: FREE });
+    const { count } = await tx.tripSeat.updateMany({
+      where: { tripId, heldById: userId },
+      data: FREE,
+    });
+    if (count > 0)
+      await this.trips.announce(tx, await tx.trip.findUniqueOrThrow({ where: { id: tripId } }));
   }
 
   async take(tx: Tx, tripId: string, userId: string, input: TakeSeats): Promise<TakeResult> {

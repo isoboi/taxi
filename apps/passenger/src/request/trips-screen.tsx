@@ -16,7 +16,7 @@ import {
   useMessages,
 } from '@taxi/ui';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
+import { useIsFocused, useRouter } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { tripMinutes, useTimeLeft, useTimeText } from '../search/trip-time';
 import { useCatalog, useTexts } from '../search/use-catalog';
@@ -25,10 +25,11 @@ import { useLive } from '../search/use-live';
 
 export function useActiveRequests() {
   const api = useApi();
+  const queryKey = ['requests', 'active'];
   return useQuery({
-    queryKey: ['requests', 'active'],
+    queryKey,
     queryFn: () => api.call(requestListSchema, 'GET', '/requests?scope=active'),
-    ...useLive(),
+    ...useLive('requests', queryKey),
   });
 }
 
@@ -41,7 +42,7 @@ export function TripsScreen() {
   const { choice, save } = useChoice();
   const routes = useCatalog().data?.routes ?? [];
   const active = useActiveRequests();
-  const { subscribed } = useLive();
+  const subscribed = useIsFocused();
   const past = useInfiniteQuery({
     queryKey: ['requests', 'past'],
     queryFn: ({ pageParam }) =>

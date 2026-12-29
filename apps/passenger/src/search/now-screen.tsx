@@ -7,6 +7,7 @@ import {
   nowResultSchema,
   priceRange,
   routeSeatPrices,
+  serviceDay,
   somoni,
 } from '@taxi/shared';
 import {
@@ -45,13 +46,15 @@ function NowCars({ routeId, seats }: { routeId: string; seats: number }) {
   const errorText = useErrorText();
   const catalog = useCatalog();
   const route = catalog.data?.routes.find(({ id }) => id === routeId);
+  const queryKey = ['now', routeId, seats];
+  const today = serviceDay(new Date());
   const cars = useQuery({
-    queryKey: ['now', routeId, seats],
+    queryKey,
     queryFn: async () =>
       withClock(
         await api.call(nowResultSchema, 'GET', `/trips/now?routeId=${routeId}&seats=${seats}`),
       ),
-    ...useLive(),
+    ...useLive({ kind: 'cars', routeId, date: today }, queryKey),
   });
 
   const wish = (count: number) =>

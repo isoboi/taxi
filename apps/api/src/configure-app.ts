@@ -1,5 +1,6 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { ENV, type Env } from './common/env.js';
+import { LiveAdapter } from './modules/realtime/live.adapter.js';
 
 /** Общее для main.ts и тестов: иначе тесты проверяли бы другой сервер. */
 export function configureApp(app: NestExpressApplication): void {
@@ -10,5 +11,6 @@ export function configureApp(app: NestExpressApplication): void {
   app.setGlobalPrefix('v1', { exclude: ['health'] });
   // телефонам CORS не нужен, из браузера ходит только админка
   app.enableCors({ origin: new URL(env.ADMIN_URL).origin, exposedHeaders: ['X-Request-Id'] });
+  app.useWebSocketAdapter(new LiveAdapter(app));
   app.enableShutdownHooks();
 }

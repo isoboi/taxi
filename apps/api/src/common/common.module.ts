@@ -3,6 +3,7 @@ import { Clock } from './clock.js';
 import { ENV, parseEnv } from './env.js';
 import { IdempotencyService } from './idempotency.js';
 import { IpLimitService } from './ip-limit.service.js';
+import { LiveService } from './live.service.js';
 import { PrismaService } from './prisma.service.js';
 import { RedisService } from './redis.service.js';
 
@@ -15,7 +16,16 @@ import { RedisService } from './redis.service.js';
     RedisService,
     IdempotencyService,
     IpLimitService,
+    LiveService,
   ],
-  exports: [ENV, Clock, PrismaService, RedisService, IdempotencyService, IpLimitService],
+  exports: [
+    ENV,
+    Clock,
+    PrismaService,
+    RedisService,
+    IdempotencyService,
+    IpLimitService,
+    LiveService,
+  ],
 })
 export class CommonModule {}

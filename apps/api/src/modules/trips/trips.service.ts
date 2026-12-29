@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { CAR_SEATS, intersect, pickDeparture, routeSeatPrices, type Window } from '@taxi/shared';
 import { AppError } from '../../common/app-error.js';
 import { Clock } from '../../common/clock.js';
+import { LiveService } from '../../common/live.service.js';
 import type { Prisma, Request, Trip } from '../../generated/prisma/client.js';
 import type { RequestStatus, TripStatus } from '../../generated/prisma/enums.js';
 import { currentPlace } from '../catalog/current-place.js';
@@ -50,6 +51,7 @@ export class TripsService {
   constructor(
     private readonly clock: Clock,
     private readonly settings: SettingsService,
+    private readonly live: LiveService,
   ) {}
 
   /** Всё, что нужно, чтобы менять состав поездки, в одном верном порядке. */
@@ -161,7 +163,33 @@ export class TripsService {
         data: { ...event.data, moved },
       },
     });
+    await this.announce(
+      tx,
+      updated,
+      requests.map(({ id }) => id),
+    );
     return updated;
+  }
+
+  /**
+   * SEAT-13: поездка или её места изменились, открытые экраны обновятся сами.
+   * also: заявки, которые только что закрылись, их людям тоже нужно узнать.
+   */
+  async announce(
+    tx: Tx,
+    trip: Pick<Trip, 'id' | 'routeId' | 'serviceDate'>,
+    also: string[] = [],
+  ): Promise<void> {
+    const { id: tripId, routeId } = trip;
+    const date = dayOf(trip);
+    const riders = await tx.request.findMany({
+      where: { tripId, OR: [{ status: { in: [...ACTIVE] } }, { id: { in: also } }] },
+      select: { id: true, userId: true },
+    });
+    this.live.toWatchers(tx, { kind: 'trip', tripId }, 'trip.changed', { tripId });
+    this.live.toWatchers(tx, { kind: 'cars', routeId, date }, 'cars.changed', { routeId, date });
+    for (const { id: requestId, userId } of riders)
+      if (userId) this.live.toUser(tx, userId, 'request.changed', { requestId });
   }
 
   /**

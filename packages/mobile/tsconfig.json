@@ -7,5 +7,5 @@
     "noEmit": true,
     "types": ["jest"]
   },
-  "include": ["src", "jest.setup.ts"]
+  "include": ["src", "test", "jest.setup.ts"]
 }

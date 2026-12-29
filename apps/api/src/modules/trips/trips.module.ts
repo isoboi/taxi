@@ -13,6 +13,6 @@ import { TripsService } from './trips.service.js';
   imports: [SettingsModule, NotificationsModule],
   controllers: [TripsController, RequestsController],
   providers: [TripsService, SeatsService, SearchService, MatchingService, RequestsService],
-  exports: [TripsService],
+  exports: [TripsService, SeatsService],
 })
 export class TripsModule {}

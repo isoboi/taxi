@@ -16,11 +16,13 @@ import {
 } from 'react';
 import { AppState } from 'react-native';
 import { Api, ApiFailure } from './api';
+import { Live } from './live';
 
 const LANGUAGE_KEY = 'language';
 
 interface AppContextValue {
   api: Api;
+  live: Live;
   language: Language;
   /** Язык выбрал сам человек, а не мы по умолчанию. */
   languageChosen: boolean;
@@ -36,6 +38,8 @@ function useApp(): AppContextValue {
 }
 
 export const useApi = (): Api => useApp().api;
+
+export const useLiveConnection = (): Live => useApp().live;
 
 export function useSession() {
   const { subscribe, getState } = useApi();
@@ -75,6 +79,7 @@ export function AppProvider({ app, theme, apiUrl, children }: AppProviderProps) 
   const [api] = useState(
     () => new Api({ url: apiUrl, app, version: Constants.expoConfig?.version ?? '0.0.0' }),
   );
+  const [live] = useState(() => new Live(api));
   const [client] = useState(
     () => new QueryClient({ defaultOptions: { queries: { retry: retryOnce } } }),
   );
@@ -104,10 +109,25 @@ export function AppProvider({ app, theme, apiUrl, children }: AppProviderProps) 
       client.removeQueries({ predicate: ({ queryKey }) => queryKey[0] !== 'config' });
   }, [client, session.status]);
 
+  // события нужны открытому приложению. В фоне связь только тратила бы заряд
+  const userId = session.status === 'user' ? session.user.id : null;
+  useEffect(() => {
+    if (!userId) return;
+    const follow = (state: string | null | undefined) =>
+      state === 'background' ? live.stop() : live.start();
+    follow(AppState.currentState);
+    const listener = AppState.addEventListener('change', follow);
+    return () => {
+      listener.remove();
+      live.stop();
+    };
+  }, [live, userId]);
+
   const language = chosen ?? (session.status === 'user' ? session.user.language : 'ru');
   const value = useMemo(
     () => ({
       api,
+      live,
       language,
       languageChosen: chosen !== null,
       chooseLanguage: (next: Language) => {
@@ -115,7 +135,7 @@ export function AppProvider({ app, theme, apiUrl, children }: AppProviderProps) 
         void SecureStore.setItemAsync(LANGUAGE_KEY, next).catch(() => undefined);
       },
     }),
-    [api, language, chosen],
+    [api, live, language, chosen],
   );
 
   if (!fonts || !ready) return null;

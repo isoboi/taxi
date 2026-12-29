@@ -9,6 +9,7 @@ import type {
 } from '@taxi/shared';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { Linking } from 'react-native';
+import { server } from '../../../../packages/mobile/test/socket';
 import { catalog, choose, config, id, NOW, press, show, startApp, THERE } from '../../test/app';
 import { CarsScreen } from '../search/cars-screen';
 import { RequestScreen } from '../request/request-screen';
@@ -106,6 +107,7 @@ function serve(call: Call): unknown {
 
 beforeEach(async () => {
   await startApp();
+  server.reset();
   jest.clearAllMocks();
   mockParams = { id: TRIP, routeId: THERE, seats: '1' };
   view = trip();
@@ -170,6 +172,35 @@ describe('4а и 4б. Выбор места', () => {
     expect(screen.getByRole('button', { name: 'Спереди, занято' })).toBeDisabled();
     expect(screen.getByRole('button', { name: /Сзади слева, выбирают/ })).toBeDisabled();
     expect(sent('POST', '/hold')).toHaveLength(0);
+  });
+
+  it('SEAT-13: место заняли другие, схема обновляется по событию', async () => {
+    server.answer = true;
+    await open();
+    await waitFor(() => expect(server.asked).toEqual([['watch', { kind: 'trip', tripId: TRIP }]]));
+    view = trip({ seats: [seat(1), seat(2, 'held'), seat(3), seat(4)] });
+    await act(async () => server.send('trip.changed', { tripId: TRIP }));
+    expect(await screen.findByRole('button', { name: /Сзади слева, выбирают/ })).toBeDisabled();
+  });
+
+  it('событие пришло, пока держим место: выбор не сбрасывается, обновляем после ответа', async () => {
+    server.answer = true;
+    await open();
+    await waitFor(() => expect(server.asked).toHaveLength(1));
+    const serverAnswer = globalThis.fetch;
+    let reply = () => undefined as void;
+    globalThis.fetch = (async (url: string, init: RequestInit) => {
+      if (url.endsWith('/hold')) await new Promise<void>((resolve) => (reply = resolve));
+      return serverAnswer(url, init);
+    }) as typeof fetch;
+    await press(LEFT);
+    const before = sent('GET', TRIP).length;
+    await act(async () => server.send('trip.changed', { tripId: TRIP }));
+    expect(sent('GET', TRIP)).toHaveLength(before);
+    await act(async () => reply());
+    expect(await screen.findByRole('button', { name: /Сзади слева, моё/ })).toBeTruthy();
+    await waitFor(() => expect(sent('GET', TRIP)).toHaveLength(before + 1));
+    expect(screen.getByRole('button', { name: /Сзади слева, моё/ })).toBeTruthy();
   });
 
   it('SEAT-6, SEAT-7: два места одним запросом, не рядом предупреждаем', async () => {

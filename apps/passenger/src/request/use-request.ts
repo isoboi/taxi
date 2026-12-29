@@ -15,7 +15,7 @@ export function useRequest(id: string) {
   const view = useQuery({
     queryKey,
     queryFn: () => api.call(requestViewSchema, 'GET', path),
-    ...useLive(),
+    ...useLive('requests', queryKey),
   });
 
   const act = async (method: string, action: string, body?: ChangeTime): Promise<RequestView> => {

@@ -22,16 +22,14 @@ export const isHeld = ({ status, wantedTime }: SeatView) =>
 export function useTripSeats(tripId: string) {
   const api = useApi();
   const client = useQueryClient();
-  const live = useLive();
   const [busy, setBusy] = useState(false);
   const path = `/trips/${tripId}`;
   const queryKey = ['trip', tripId];
   const view = useQuery({
     queryKey,
     queryFn: async () => withClock(await api.call(tripViewSchema, 'GET', path)),
-    ...live,
     // ответ, который собрали до нажатия, не должен прийти после него
-    ...(busy && { refetchInterval: false as const }),
+    ...useLive({ kind: 'trip', tripId }, queryKey, busy),
   });
 
   const change = async (part: Partial<TripView & { clockOffset: number }>) => {

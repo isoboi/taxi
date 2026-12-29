@@ -6,12 +6,21 @@ import { RequestLogMiddleware } from './common/request-log.middleware.js';
 import { HealthController } from './health.controller.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { CatalogModule } from './modules/catalog/catalog.module.js';
+import { RealtimeModule } from './modules/realtime/realtime.module.js';
 import { SettingsModule } from './modules/settings/settings.module.js';
 import { TripsModule } from './modules/trips/trips.module.js';
 import { UsersModule } from './modules/users/users.module.js';
 
 @Module({
-  imports: [CommonModule, AuthModule, CatalogModule, SettingsModule, TripsModule, UsersModule],
+  imports: [
+    CommonModule,
+    AuthModule,
+    CatalogModule,
+    SettingsModule,
+    TripsModule,
+    UsersModule,
+    RealtimeModule,
+  ],
   controllers: [HealthController],
   providers: [{ provide: APP_FILTER, useClass: ErrorFilter }],
 })
