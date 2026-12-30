@@ -3,10 +3,12 @@ import { NotificationsModule } from '../notifications/notifications.module.js';
 import { QuestionsModule } from '../questions/questions.module.js';
 import { SettingsModule } from '../settings/settings.module.js';
 import { DriversModule } from '../drivers/drivers.module.js';
+import { DriverCancelService } from './driver-cancel.service.js';
 import { DriverCarService } from './driver-car.service.js';
 import { DriverTripsController } from './driver-trips.controller.js';
 import { DriverTripsService } from './driver-trips.service.js';
 import { MatchingService } from './matching.service.js';
+import { NoShowsService } from './no-shows.service.js';
 import { RequestsController } from './requests.controller.js';
 import { RequestsService } from './requests.service.js';
 import { RideConfirmService } from './ride-confirm.service.js';
@@ -26,12 +28,21 @@ import { TripsService } from './trips.service.js';
     SearchService,
     MatchingService,
     RequestsService,
+    DriverCancelService,
     DriverCarService,
+    NoShowsService,
     DriverTripsService,
     RidersFoundService,
     RideConfirmService,
     TripTimersService,
   ],
-  exports: [TripsService, SeatsService, RidersFoundService, TripTimersService, RideConfirmService],
+  exports: [
+    TripsService,
+    SeatsService,
+    RidersFoundService,
+    TripTimersService,
+    RideConfirmService,
+    NoShowsService,
+  ],
 })
 export class TripsModule {}

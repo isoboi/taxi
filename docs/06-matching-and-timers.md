@@ -85,7 +85,7 @@ SELECT pg_advisory_xact_lock(hashtextextended($1 || ':' || $2, 0)); -- routeId, 
 - Вопросы: `QuestionsService` в `modules/questions`. Модуль, которому нужен вопрос, регистрирует обработчик: какие ответы, что блокировать, что делать после ответа и после срока.
 - Время на ответ считаем от момента, когда спросили, даже если `worker` опоздал. После срока ответ не принимаем: `QUESTION_CLOSED`.
 
-Уже работают `hold-expire`, `merge-days`, `cleanup` и все `ride-confirm-*` (`ride-confirm.service.ts`). Остальное добавят T-404, T-405 и этап 5.
+Уже работают `hold-expire`, `merge-days`, `cleanup` и все `ride-confirm-*` (`ride-confirm.service.ts`). Остальное добавят T-405 и этап 5.
 
 | Задача | Когда | Что делает |
 |---|---|---|

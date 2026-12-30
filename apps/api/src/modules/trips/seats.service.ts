@@ -132,7 +132,7 @@ export class SeatsService {
 
     const time = requestTime(trip, open, input, settings);
     const { rider } = input;
-    await checkLimits(tx, settings, { userId, window: time.window, isForOther: !!rider });
+    await checkLimits(tx, settings, { userId, window: time.window, isForOther: !!rider, now });
 
     const user = await tx.user.findUniqueOrThrow({ where: { id: userId } });
     const phone = rider?.phone ?? user.phone;

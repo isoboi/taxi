@@ -46,7 +46,7 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `TIME_PASSED` | 409 | `min_lead_min`, `TIME-13` | На это время машину уже не собрать, выбрать другое |
 | `TOO_MANY_REQUESTS_ACTIVE` | 409 | `TIME-9` | Открыть «Мои поездки» |
 | `QUESTION_CLOSED` | 409 | Вопрос уже закрыт | Показать текущее состояние |
-| `PASSENGER_RESTRICTED` | 403 | `CANC-6` | «Позвоните диспетчеру» |
+| `PASSENGER_RESTRICTED` | 403 | `CANC-6` | «Позвоните диспетчеру». `details.until`: когда неявок станет меньше |
 | `DRIVER_NOT_APPROVED` | 403 | `DRV-1` | Экран документов |
 | `DRIVER_BLOCKED` | 403 | `CANC-8` | Экран блокировки, `details.until` |
 | `DOCUMENT_EXPIRED` | 403 | `DOC-1`, `DOC-7` (тогда `details.date`) | Экран документов |
@@ -89,10 +89,10 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `GET /requests?scope=active\|past` | «Мои поездки»: впереди от старых заявок к новым, прошлые наоборот |
 | `GET /requests/{id}` | Всё для экранов 5 и 6. Номер машины и телефон водителя добавит T-301 |
 | `PATCH /requests/{id}/time` | «Изменить время», `TIME-10`. `{ time, shift }` → заявка. Водитель уже есть: `TRIP_CHANGED` |
-| `GET /requests/{id}/cancel-preview` | `{ isFree, reason, noShowCount }`, показать до отмены. Будет в T-404 |
-| `POST /requests/{id}/cancel` | → заявка. Пока водителя нет, всегда бесплатно (`CANC-5`). Водитель уже есть: `TRIP_CHANGED` до T-404. Повторная отмена отвечает так же |
+| `GET /requests/{id}/cancel-preview` | `{ isFree, reason, noShowCount }`, показать до отмены. `noShowCount`: сколько неявок уже есть, без этой. `reason`: `no_driver`, `early`, `question`, `urgent`, `driver_found`, `late` |
+| `POST /requests/{id}/cancel` | `{ acceptNoShow? }` → заявка. Отмена уже не бесплатна, а `acceptNoShow` не `true`: `TRIP_CHANGED`, нужно показать предупреждение заново. Повторная отмена отвечает так же |
 | `POST /requests/{id}/agree-short` | «Выехать втроём», `SHORT-5` |
-| `POST /questions/{id}/answer` | `{ answer }` → `{ id, answer }`, ответ на любой вопрос. Повторный ответ возвращает первый. Срок вышел, вопрос закрыт или поездка изменилась: `QUESTION_CLOSED`. «Вы едете?»: пассажир `yes` или `no`, водитель пока только `yes`, отказ с причиной добавит T-404 |
+| `POST /questions/{id}/answer` | `{ answer }` → `{ id, answer }`, ответ на любой вопрос. Повторный ответ возвращает первый. Срок вышел, вопрос закрыт или поездка изменилась: `QUESTION_CLOSED`. «Вы едете?»: пассажир `yes` или `no`, водитель только `yes`, отказывается он через `/driver/trips/{id}/cancel` (`CANC-20`) |
 | `POST /trips/{id}/share` | → `{ url }` |
 | `POST /trips/{id}/reviews` | `{ targetId, stars, tags, comment }` |
 | `POST /trips/{id}/complaints` | `{ text }` |
@@ -173,8 +173,9 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `PATCH /driver/trips/{id}/time` | `{ departsAt }` → поездка, `DRV-11`. Пределы и шаг в поле `timeRange`, `null`: менять нельзя. Вне пределов: `TRIP_CHANGED`. Другая поездка: `TIME_CONFLICT` |
 | `GET /driver/trips/{id}/offers` | «Нашли ещё»: кто из ждущих поместится в эту машину. Ответ как у «Заявок». Взять: `POST /driver/requests/{id}/accept` |
 | `POST /driver/trips/{id}/offers/{requestId}/skip` | Пропустить (`DRV-17`) → оставшиеся предложения |
-| `GET /driver/trips/{id}/cancel-preview` | Какая это отмена по счёту, что будет |
-| `POST /driver/trips/{id}/cancel` | `{ reason, comment? }` |
+| `GET /driver/trips/{id}/cancel-preview` | `{ number, blockedUntil }`: какая это будет отмена по счёту и до какого времени закроются новые поездки. `number: null`: пассажиров нет, не отмена |
+| `POST /driver/trips/{id}/cancel` | `{ reason, comment? }` → то же, что `cancel-preview`. Выезд прошёл: `TRIP_CLOSED` |
+| `GET /driver/cancellations` | Отмены, которые сейчас в счёте, с причинами. Для экрана блокировки |
 | `POST /driver/trips/{id}/arrived` | «Подъехал» |
 | `POST /driver/trips/{id}/board` | `{ requestId, seats, at }` |
 | `POST /driver/trips/{id}/no-show` | `{ requestId, at }` |
@@ -217,14 +218,14 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `POST /admin/trips/{id}/assign-driver`, `/cancel` | диспетчер, админ |
 | `POST /admin/questions/{id}/answer` | диспетчер, админ. `{ answer: yes \| no \| keep }`, `CONF-7`. `keep`: не дозвонились, место оставляем. Можно и после срока |
 | `POST /admin/requests/{id}/release` | диспетчер, админ |
-| `POST /admin/no-shows/{id}/remove` | диспетчер, админ |
+| `POST /admin/no-shows/{id}/remove` | диспетчер, админ. `{ reason }` → 204, `CANC-14`. `id` покажет карточка поездки |
 | `GET /admin/drivers?status=&search=`, `GET /admin/drivers/{id}` | все. `status=waiting`: есть что решать, давние сверху. Диспетчеру `documents: null` |
 | `POST /admin/drivers/{id}/decision` | модератор, админ. `driverDecisionSchema`: `approve`, `needs_photo` или `reject`, плюс что было на экране |
 | `POST /admin/drivers/{id}/reopen` | диспетчер, админ. Разрешить подать документы снова (`DOC-5`) |
 | `GET /admin/files/{key}` | модератор, админ. Каждый просмотр в журнал |
 | `DELETE /admin/users/{id}` | диспетчер, админ. Удаление аккаунта по звонку, `REG-5`. Запись в журнал |
-| `GET /admin/blocks` | все |
-| `POST /admin/blocks/{id}/lift` | админ, `{ reason }` |
+| `GET /admin/blocks` | все. `blocksSchema`: заблокированные и те, у кого осталась одна отмена, с историей |
+| `POST /admin/blocks/{id}/lift` | админ, `{ reason }` → 204. Счёт отмен начинается заново |
 | `GET,POST,PATCH /admin/cities`, `/routes`, `/meeting-places` | читают все, меняет админ |
 | `GET,POST /admin/commission-rules` | админ |
 | `GET /admin/ledger`, `POST /admin/ledger/correction` | админ |

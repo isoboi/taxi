@@ -4,6 +4,9 @@ import {
   acceptGroupSchema,
   type AcceptRequest,
   acceptRequestSchema,
+  type Cancellations,
+  type CancelTrip,
+  cancelTripSchema,
   type ChangeDeparture,
   changeDepartureSchema,
   type CreateCar,
@@ -16,12 +19,15 @@ import {
   groupsQuerySchema,
   type GroupsResult,
   type GroupView,
+  type TripCancel,
   type WaitingRiders,
 } from '@taxi/shared';
 import { z } from 'zod';
 import { IdempotencyService, OptionalIdempotencyKey } from '../../common/idempotency.js';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe.js';
 import { type AuthUser, CurrentUser } from '../auth/auth.guard.js';
+import { DriverBlocksService } from '../drivers/driver-blocks.service.js';
+import { DriverCancelService } from './driver-cancel.service.js';
 import { DriverCarService } from './driver-car.service.js';
 import { DriverTripsService } from './driver-trips.service.js';
 
@@ -32,6 +38,8 @@ export class DriverTripsController {
   constructor(
     private readonly driverTrips: DriverTripsService,
     private readonly driverCar: DriverCarService,
+    private readonly driverCancel: DriverCancelService,
+    private readonly blocks: DriverBlocksService,
     private readonly idempotency: IdempotencyService,
   ) {}
 
@@ -101,6 +109,28 @@ export class DriverTripsController {
     const operation = `POST /driver/trips/${id}/withdraw`;
     const call = { key, actorId: user.id, operation, body: null };
     return this.idempotency.run(call, (tx) => this.driverCar.withdraw(tx, user.id, id));
+  }
+
+  @Get('trips/:id/cancel-preview')
+  cancelPreview(@CurrentUser() user: AuthUser, @Param('id', uuid) id: string): Promise<TripCancel> {
+    return this.driverCancel.preview(user.id, id);
+  }
+
+  @Post('trips/:id/cancel')
+  @HttpCode(200)
+  cancel(
+    @CurrentUser() user: AuthUser,
+    @Param('id', uuid) id: string,
+    @OptionalIdempotencyKey() key: string | undefined,
+    @Body(new ZodValidationPipe(cancelTripSchema)) body: CancelTrip,
+  ): Promise<TripCancel> {
+    const call = { key, actorId: user.id, operation: `POST /driver/trips/${id}/cancel`, body };
+    return this.idempotency.run(call, (tx) => this.driverCancel.cancel(tx, user.id, id, body));
+  }
+
+  @Get('cancellations')
+  cancellations(@CurrentUser() user: AuthUser): Promise<Cancellations> {
+    return this.blocks.history(user.id);
   }
 
   @Get('trips/:id/offers')

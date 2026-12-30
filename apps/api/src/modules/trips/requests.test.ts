@@ -456,10 +456,10 @@ describe('CANC-5: отмена, пока водителя нет', () => {
     expect((await look(waiting)).trip).toMatchObject({ id: group[0]?.trip?.id, status: 'full' });
   });
 
-  it('водитель уже есть или заявка чужая: отказ, ничего не меняется', async () => {
+  it('заявка чужая или уже в пути: отказ, ничего не меняется', async () => {
     const one = await ask();
     expect(code(await cancel({ ...one, who: people.next() }))).toBe('NOT_FOUND');
-    await prisma.request.update({ where: { id: one.id }, data: { status: 'driver_found' } });
+    await prisma.request.update({ where: { id: one.id }, data: { status: 'onboard' } });
     expect(code(await cancel(one))).toBe('TRIP_CHANGED');
     await prisma.request.update({ where: { id: one.id }, data: { status: 'searching' } });
     expect((await look(one)).seats).toEqual(one.seats);

@@ -53,7 +53,7 @@ beforeAll(async () => {
     { controllers: [ForgottenController] },
   );
   server.clock.set(NOW);
-  people = await createPeople(server, prisma, 20);
+  people = await createPeople(server, prisma, 40);
   for (const role of ['dispatcher', 'moderator', 'admin'] as const)
     workers[role] = await signInStaff(server, prisma, role);
 });
@@ -131,6 +131,9 @@ describe('роли', () => {
     ['POST', '/staff/:id/reset', ['admin'], { reason: 'Проверка' }],
     ['GET', '/audit', ['admin']],
     ['GET', '/attention', ALL],
+    ['GET', '/blocks', ALL],
+    ['POST', '/blocks/:id/lift', ['admin'], { reason: 'ошибка' }],
+    ['POST', '/no-shows/:id/remove', ['dispatcher', 'admin'], { reason: 'ошибка' }],
     ['POST', '/questions/:id/answer', ['dispatcher', 'admin'], { answer: 'yes' }],
   ];
 

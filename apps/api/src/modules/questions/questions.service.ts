@@ -124,7 +124,10 @@ export class QuestionsService {
   /** Вопрос больше не нужен: поездка изменилась. Перед этим нужна блокировка поездки. */
   async close(
     tx: Tx,
-    where: ({ tripId: string } | { requestId: string }) & { type?: QuestionType },
+    where: ({ tripId: string } | { requestId: string }) & {
+      type?: QuestionType;
+      userId?: string;
+    },
   ): Promise<void> {
     // порядок по id: два закрытия сразу не ждут друг друга вечно
     const open = await tx.question.findMany({

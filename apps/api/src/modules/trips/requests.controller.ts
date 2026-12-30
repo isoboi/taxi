@@ -1,5 +1,8 @@
 import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
 import {
+  type CancelPreview,
+  type CancelRequest,
+  cancelRequestSchema,
   type ChangeTime,
   changeTimeSchema,
   type CreateRequest,
@@ -63,14 +66,23 @@ export class RequestsController {
     return this.idempotency.run(call, (tx) => this.requests.changeTime(tx, id, user.id, body));
   }
 
+  @Get(':id/cancel-preview')
+  cancelPreview(
+    @CurrentUser() user: AuthUser,
+    @Param('id', requestId) id: string,
+  ): Promise<CancelPreview> {
+    return this.requests.cancelPreview(id, user.id);
+  }
+
   @Post(':id/cancel')
   @HttpCode(200)
   cancel(
     @CurrentUser() user: AuthUser,
     @Param('id', requestId) id: string,
     @OptionalIdempotencyKey() key: string | undefined,
+    @Body(new ZodValidationPipe(cancelRequestSchema)) body: CancelRequest,
   ): Promise<RequestView> {
-    const call = { key, actorId: user.id, operation: `POST /requests/${id}/cancel`, body: null };
-    return this.idempotency.run(call, (tx) => this.requests.cancel(tx, id, user.id));
+    const call = { key, actorId: user.id, operation: `POST /requests/${id}/cancel`, body };
+    return this.idempotency.run(call, (tx) => this.requests.cancel(tx, id, user.id, body));
   }
 }

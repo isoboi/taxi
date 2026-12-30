@@ -24,6 +24,7 @@ export const settings: Record<string, Prisma.InputJsonValue | null> = {
   urgent_before_min: 120,
   urgent_choice_before_min: 30,
   urgent_free_cancel_min: 10,
+  found_free_cancel_min: 10,
   min_lead_min: 30,
   board_wait_min: 10,
   in_car_answer_min: 15,

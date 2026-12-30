@@ -105,24 +105,39 @@ export class NotificationsService {
     ]);
   }
 
-  /** Водителю о его поездке. withSms: SMS в любом случае. */
+  /** О поездке или о самом водителе. withSms: SMS в любом случае. */
   async toDriver(
     tx: Tx,
-    type: 'trip_lost' | 'passenger_left',
-    { tripId, driverId, mark }: { tripId: string; driverId: string; mark: string | number },
+    type: 'trip_lost' | 'passenger_left' | 'driver_blocked' | 'driver_unblocked',
+    { tripId, driverId, mark }: { tripId?: string; driverId: string; mark: string | number },
     withSms: boolean,
   ): Promise<void> {
     const { user } = await tx.driver.findUniqueOrThrow({
       where: { id: driverId },
       select: { user: true },
     });
-    const base = { type, language: user.language, params: { tripId, driverId } };
-    const key = `${type}:${tripId}:${driverId}:${mark}`;
+    const base = { type, language: user.language, params: { ...(tripId && { tripId }), driverId } };
+    const key = `${type}:${tripId ?? driverId}:${driverId}:${mark}`;
     await this.add(tx, [
       { ...base, channel: 'push', userId: user.id, dedupeKey: `${key}:push` },
       ...(withSms && user.phone
         ? [{ ...base, channel: 'sms' as const, phone: user.phone, dedupeKey: `${key}:sms` }]
         : []),
+    ]);
+  }
+
+  /** CANC-6 */
+  async passengerRestricted(tx: Tx, userId: string): Promise<void> {
+    const { language } = await tx.user.findUniqueOrThrow({ where: { id: userId } });
+    await this.add(tx, [
+      {
+        type: 'passenger_restricted',
+        channel: 'push',
+        userId,
+        language,
+        params: { userId },
+        dedupeKey: `passenger_restricted:${userId}:${this.clock.now().getTime()}:push`,
+      },
     ]);
   }
 

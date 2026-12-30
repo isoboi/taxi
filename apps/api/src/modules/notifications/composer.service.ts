@@ -4,6 +4,7 @@ import { addDays, CAR_SEATS, serviceDay, serviceMinutes, somoni, toTime } from '
 import { z } from 'zod';
 import { Clock } from '../../common/clock.js';
 import { isNight } from '../../common/night.js';
+import { countedCancellations, countedNoShows } from '../../common/penalties.js';
 import { PrismaService } from '../../common/prisma.service.js';
 import type { Notification, Prisma } from '../../generated/prisma/client.js';
 import type { Language } from '../../generated/prisma/enums.js';
@@ -16,6 +17,7 @@ const paramsSchema = z.object({
   tripId: z.string().optional(),
   requestId: z.string().optional(),
   driverId: z.string().optional(),
+  userId: z.string().optional(),
   decision: z.enum(['approve', 'needs_photo', 'reject']).optional(),
   count: z.number().optional(),
   questionId: z.string().optional(),
@@ -98,8 +100,10 @@ export class NoticeComposer {
     now: Date,
   ): Promise<Text | string> {
     if (type === 'document_result') return this.documentText(params, language, now);
-    if (type === 'trip_lost') return this.lostText(params, language, now);
-    const { push, search, ui, months } = messages[language];
+    if (type === 'trip_lost' || type === 'driver_blocked' || type === 'driver_unblocked')
+      return this.penaltyText(type, params, language, now);
+    if (type === 'passenger_restricted') return this.restrictedText(params, language, now);
+    const { push, search, ui } = messages[language];
     const isRu = language === 'ru';
 
     const request = params.requestId
@@ -122,10 +126,7 @@ export class NoticeComposer {
 
     const { departsAt, driver, vehicle, fromPlace } = trip;
     const place = isRu ? fromPlace.nameRu : fromPlace.nameTg;
-    const date = (at: Date) => {
-      const [, month = 1, day = 1] = serviceDay(at).split('-').map(Number);
-      return format(search.dayMonth, { day, month: months[month - 1] ?? '' });
-    };
+    const date = (at: Date) => dayMonth(at, language);
     const when = (at: Date) => {
       const day = serviceDay(at);
       const today = serviceDay(now);
@@ -256,23 +257,50 @@ export class NoticeComposer {
     }
   }
 
-  private async lostText(
+  private async restrictedText(
+    { userId = '' }: Params,
+    language: Language,
+    now: Date,
+  ): Promise<Text | string> {
+    const settings = await this.settings.load();
+    const count = await this.prisma.noShow.count({
+      where: countedNoShows(userId, settings, now),
+    });
+    if (count < settings.noshow_limit) return 'ограничения уже нет';
+    const { title, body } = messages[language].push.passenger_restricted;
+    const values = { count, days: settings.noshow_days };
+    return { title: format(title, values), body, until: new Date(now.getTime() + DAY_MS) };
+  }
+
+  /** О счёте отмен и блокировке. */
+  private async penaltyText(
+    type: 'trip_lost' | 'driver_blocked' | 'driver_unblocked',
     { driverId }: Params,
     language: Language,
     now: Date,
   ): Promise<Text | string> {
-    const { cancel_days: days } = await this.settings.load();
+    const settings = await this.settings.load();
+    const { cancel_days: days } = settings;
     const driver = await this.prisma.driver.findUnique({ where: { id: driverId ?? '' } });
     if (!driver) return 'водителя нет';
-    const from = new Date(now.getTime() - days * DAY_MS);
-    const { cancelsCountFrom } = driver;
     const count = await this.prisma.driverCancellation.count({
-      where: {
-        driverId: driver.id,
-        isCounted: true,
-        createdAt: { gt: cancelsCountFrom && cancelsCountFrom > from ? cancelsCountFrom : from },
-      },
+      where: countedCancellations(driver, settings, now),
     });
+    if (type !== 'trip_lost') {
+      const block = await this.prisma.driverBlock.findFirst({
+        where: { driverId: driver.id, liftedAt: null, endsAt: { gt: now } },
+        orderBy: { endsAt: 'desc' },
+      });
+      if (type === 'driver_unblocked') {
+        if (block) return 'снова заблокирован';
+        const until = new Date(now.getTime() + DAY_MS);
+        return { ...messages[language].push.driver_unblocked, until };
+      }
+      if (!block) return 'блокировки уже нет';
+      const { title, body } = messages[language].push.driver_blocked;
+      const values = { date: dayMonth(block.endsAt, language), count, days };
+      return { title: format(title, values), body: format(body, values), until: block.endsAt };
+    }
     const { title, body } = messages[language].push.trip_lost;
     return { title, body: format(body, { count, days }), until: new Date(now.getTime() + DAY_MS) };
   }
@@ -306,6 +334,11 @@ export class NoticeComposer {
 }
 
 const time = (at: Date) => toTime(serviceMinutes(at));
+const dayMonth = (at: Date, language: Language) => {
+  const { search, months } = messages[language];
+  const [, month = 1, day = 1] = serviceDay(at).split('-').map(Number);
+  return format(search.dayMonth, { day, month: months[month - 1] ?? '' });
+};
 const isActive = (status: string) =>
   ['searching', 'grouped', 'driver_found', 'confirmed'].includes(status);
 const hasDriver = (status: string) => ['assigned', 'confirmed'].includes(status);

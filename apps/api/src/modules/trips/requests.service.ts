@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
+  type CancelPreview,
+  type CancelRequest,
   type ChangeTime,
   type CreateRequest,
   intersect,
@@ -17,6 +19,8 @@ import { PrismaService } from '../../common/prisma.service.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { SettingsService } from '../settings/settings.service.js';
+import { QuestionsService } from '../questions/questions.service.js';
+import { cancelInclude, cancelReason } from './cancel-terms.js';
 import { checkLimits } from './limits.js';
 import { MatchingService } from './matching.service.js';
 import {
@@ -29,9 +33,10 @@ import {
   toMinute,
   wantedTime,
 } from './minutes.js';
+import { NoShowsService } from './no-shows.service.js';
 import { requestInclude, toRequestView } from './request-view.js';
 import { VACATED } from './seat-state.js';
-import { ACTIVE } from './statuses.js';
+import { ACTIVE, WAITING } from './statuses.js';
 import { type TripEventInput, TripsService } from './trips.service.js';
 
 type Tx = Prisma.TransactionClient;
@@ -45,6 +50,8 @@ export class RequestsService {
     private readonly trips: TripsService,
     private readonly matching: MatchingService,
     private readonly notifications: NotificationsService,
+    private readonly noShows: NoShowsService,
+    private readonly questions: QuestionsService,
   ) {}
 
   /** SEAT-8: своя заявка. Сервер сразу сажает её в подходящую группу или создаёт новую. */
@@ -57,7 +64,7 @@ export class RequestsService {
     if (!route) throw new AppError('NOT_FOUND');
 
     await this.matching.lock(tx, { routeId, day }, { userId });
-    await checkLimits(tx, settings, { userId, window, isForOther: !!rider });
+    await checkLimits(tx, settings, { userId, window, isForOther: !!rider, now });
     const user = await tx.user.findUniqueOrThrow({ where: { id: userId } });
     const phone = rider?.phone ?? user.phone;
     if (!phone) throw new AppError('UNAUTHORIZED');
@@ -103,9 +110,10 @@ export class RequestsService {
 
     const settings = await this.settings.load(tx);
     const { wantedAt, window } = wantedTime(serviceDay.day, input, 'time', settings);
-    requireTimeLeft(window, this.clock.now(), settings);
+    const now = this.clock.now();
+    requireTimeLeft(window, now, settings);
     const { isForOther } = request;
-    await checkLimits(tx, settings, { userId, window, isForOther, exceptId: id });
+    await checkLimits(tx, settings, { userId, window, isForOther, now, exceptId: id });
 
     const chosen = request.seats.filter(({ isLocked }) => isLocked).map(({ seatNo }) => seatNo);
     await tx.tripSeat.updateMany({ where: { requestId: id }, data: VACATED });
@@ -134,20 +142,45 @@ export class RequestsService {
     return this.view(tx, id, userId);
   }
 
-  /** CANC-5: пока водителя нет, отмена бесплатна в любое время. С водителем её добавит T-404. */
-  async cancel(tx: Tx, id: string, userId: string): Promise<RequestView> {
+  /** Что будет, если отменить сейчас. */
+  async cancelPreview(id: string, userId: string): Promise<CancelPreview> {
+    const request = await this.prisma.request.findFirst({
+      where: { id, userId },
+      include: cancelInclude,
+    });
+    if (!request) throw new AppError('NOT_FOUND');
+    if (!isCancellable(request)) throw new AppError('TRIP_CHANGED');
+    const reason = cancelReason(request, this.clock.now(), await this.settings.load());
+    const noShowCount = await this.noShows.count(this.prisma, userId);
+    return { isFree: reason !== 'late', reason, noShowCount };
+  }
+
+  /** CANC-1…CANC-5. Бесплатно или неявка, решаем после блокировки: водитель мог появиться сейчас. */
+  async cancel(
+    tx: Tx,
+    id: string,
+    userId: string,
+    { acceptNoShow }: CancelRequest,
+  ): Promise<RequestView> {
     const found = await tx.request.findFirst({ where: { id, userId } });
     if (!found) throw new AppError('NOT_FOUND');
     const serviceDay = { routeId: found.routeId, day: dayOf(found) };
     await this.matching.lock(tx, serviceDay, { userId }, { requests: { some: { id } } });
-    const { status, tripId } = await tx.request.findUniqueOrThrow({ where: { id } });
+    const request = await tx.request.findUniqueOrThrow({ where: { id }, include: cancelInclude });
+    const { tripId } = request;
     // ответ на первое нажатие мог потеряться
-    if (status === 'cancelled_by_passenger') return this.view(tx, id, userId);
-    if (!tripId || !['searching', 'grouped'].includes(status)) throw new AppError('TRIP_CHANGED');
+    if (request.status === 'cancelled_by_passenger') return this.view(tx, id, userId);
+    if (!tripId || !isCancellable(request)) throw new AppError('TRIP_CHANGED');
+    const now = this.clock.now();
+    if (cancelReason(request, now, await this.settings.load(tx)) === 'late') {
+      if (!acceptNoShow) throw new AppError('TRIP_CHANGED');
+      await this.noShows.add(tx, { userId, requestId: id, tripId, isLateCancel: true });
+    }
 
     await this.leave(tx, { id, tripId }, 'cancelled_by_passenger', `user:${userId}`);
     // CANC-12
     await this.matching.merge(tx, serviceDay);
+    await this.questions.close(tx, { requestId: id });
     return this.view(tx, id, userId);
   }
 
@@ -209,6 +242,8 @@ export class RequestsService {
     return toRequestView(row, userId, this.clock.now(), await this.settings.load(tx));
   }
 }
+
+const isCancellable = ({ status }: { status: string }) => WAITING.some((one) => one === status);
 
 /** Было место на схеме, стало пожелание (TIME-10). */
 function wishFrom(seats: number[]): { seatWish: SeatWish; frontFallback: 'wait_front' | 'back' } {

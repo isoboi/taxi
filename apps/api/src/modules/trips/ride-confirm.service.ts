@@ -7,13 +7,14 @@ import { isNight } from '../../common/night.js';
 import { PrismaService } from '../../common/prisma.service.js';
 import type { Prisma, Question } from '../../generated/prisma/client.js';
 import { toRouteEnd } from '../catalog/route-end.js';
-import { NotificationsService, riderSelect } from '../notifications/notifications.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { QuestionsService } from '../questions/questions.service.js';
 import { SettingsService } from '../settings/settings.service.js';
+import { DriverCancelService } from './driver-cancel.service.js';
 import { MatchingService } from './matching.service.js';
 import { askAt, dayOf, MINUTE_MS } from './minutes.js';
 import { RequestsService } from './requests.service.js';
-import { ACTIVE, isWithoutDriver, WAITING } from './statuses.js';
+import { isWithoutDriver, WAITING } from './statuses.js';
 import { TripsService } from './trips.service.js';
 
 type Tx = Prisma.TransactionClient;
@@ -44,6 +45,7 @@ export class RideConfirmService implements OnModuleInit {
     private readonly trips: TripsService,
     private readonly matching: MatchingService,
     private readonly requests: RequestsService,
+    private readonly driverCancel: DriverCancelService,
     private readonly questions: QuestionsService,
     private readonly notifications: NotificationsService,
   ) {}
@@ -64,7 +66,7 @@ export class RideConfirmService implements OnModuleInit {
     });
   }
 
-  /** Водитель отказывается на экране отмены с причиной (CANC-9, T-404). */
+  /** Водитель отказывается на экране отмены с причиной (CANC-9). Пока не отказался, срок идёт. */
   private readonly answers = ({ requestId }: Question) => (requestId ? ['yes', 'no'] : ['yes']);
   private readonly staffAnswers = ({ requestId }: Question) =>
     requestId ? ['yes', 'no', 'keep'] : ['yes'];
@@ -226,25 +228,9 @@ export class RideConfirmService implements OnModuleInit {
   }
 
   /** CONF-3, CANC-7. Пассажир молчит (CONF-4): место за ним, он попадает в attention(). */
-  private async onExpire(tx: Tx, { tripId: id, requestId }: Question): Promise<void> {
+  private async onExpire(tx: Tx, { tripId, requestId }: Question): Promise<void> {
     if (requestId) return;
-    const trip = await tx.trip.findUniqueOrThrow({ where: { id: id ?? '' } });
-    const { id: tripId, driverId } = trip;
-    if (!driverId) throw new Error(`Поездка ${tripId} без водителя`);
-    await tx.driverCancellation.create({
-      data: { driverId, tripId, reason: 'no_answer', createdAt: this.clock.now() },
-    });
-    const { version } = await this.trips.settle(
-      tx,
-      tripId,
-      { type: 'driver_cancelled', actor: 'system', data: { driverId, reason: 'no_answer' } },
-      { releaseDriver: true },
-    );
-    const where = { tripId, status: { in: [...ACTIVE] } };
-    const riders = await tx.request.findMany({ where, select: riderSelect });
-    await this.notifications.toRiders(tx, 'driver_cancelled', { tripId, mark: version }, riders);
-    await this.notifications.toDriver(tx, 'trip_lost', { tripId, driverId, mark: version }, true);
-    await this.matching.merge(tx, { routeId: trip.routeId, day: dayOf(trip) });
+    await this.driverCancel.release(tx, tripId ?? '', { reason: 'no_answer', actor: 'system' });
   }
 
   private async remind(tx: Tx, question: Question, channel: 'push' | 'sms'): Promise<void> {
