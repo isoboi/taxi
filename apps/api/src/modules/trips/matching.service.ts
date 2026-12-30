@@ -186,6 +186,8 @@ export class MatchingService {
   private joinable(): Prisma.TripWhereInput {
     return {
       status: { in: ['gathering', 'assigned', 'confirmed'] },
+      // SHORT-5: договорились ехать втроём, четвёртого не ищем
+      surcharge: 0,
       OR: [{ departsAt: null }, { departsAt: { gt: this.clock.now() } }],
       // DRV-5: в машину, которую водитель собирает сам, людей берёт он
       NOT: { isDriverCar: true, driverId: { not: null } },

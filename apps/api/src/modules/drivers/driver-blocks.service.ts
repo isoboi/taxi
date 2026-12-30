@@ -56,15 +56,21 @@ export class DriverBlocksService {
   async record(
     tx: Tx,
     driverId: string,
-    cancellation: { tripId: string; reason: CancelReason; comment?: string | undefined },
+    cancellation: {
+      tripId: string;
+      reason: CancelReason;
+      comment?: string | undefined;
+      isCounted: boolean;
+    },
   ): Promise<TripCancel> {
     const now = this.clock.now();
     const driver = await tx.driver.findUniqueOrThrow({ where: { id: driverId } });
     const result = await this.preview(tx, driver);
-    const { tripId, reason, comment = null } = cancellation;
+    const { comment = null, isCounted, ...rest } = cancellation;
     await tx.driverCancellation.create({
-      data: { driverId, tripId, reason, comment, createdAt: now },
+      data: { ...rest, driverId, comment, isCounted, createdAt: now },
     });
+    if (!isCounted) return this.current(tx, driver);
     if (!result.blockedUntil) return result;
     const endsAt = new Date(result.blockedUntil);
     const { count } = await tx.driverBlock.updateMany({

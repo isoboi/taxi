@@ -6,7 +6,7 @@ import { isWithoutDriver } from './statuses.js';
 
 export const cancelInclude = {
   trip: { include: { events: { orderBy: { id: 'desc' } } } },
-  questions: { where: { type: 'ride_confirm' } },
+  questions: true,
 } satisfies Prisma.RequestInclude;
 type Row = Prisma.RequestGetPayload<{ include: typeof cancelInclude }>;
 
@@ -32,11 +32,19 @@ export function cancelReason(row: Row, now: Date, settings: Settings): CancelPre
   if (!departsAt || departsAt.getTime() - now.getTime() > settings.confirm_before_min * MINUTE_MS)
     return 'early';
 
+  // SHORT-3: пока спрашиваем о доплате или ожидании, уйти можно бесплатно
+  const isOpen = ({ status, expiresAt }: Row['questions'][number]) =>
+    status === 'open' && expiresAt > now;
+  if (questions.some((one) => one.type !== 'ride_confirm' && isOpen(one))) return 'question';
+
   // CANC-2. Спросить ещё не успели: отвечать «нет» было не на что, значит тоже бесплатно
   const from = askAt(departsAt, settings);
   const isAnswerable = questions
-    .filter(({ status, askedAt }) => status !== 'closed' && askedAt >= from)
-    .every(({ status, expiresAt }) => status === 'open' && expiresAt > now);
+    .filter(
+      ({ type, status, askedAt }) =>
+        type === 'ride_confirm' && status !== 'closed' && askedAt >= from,
+    )
+    .every(isOpen);
   if (!confirmedAt && departsAt > now && isAnswerable) return 'question';
   if (isUrgent && isWithin(joinedAt, settings.urgent_free_cancel_min)) return 'urgent';
   if (isWithin(driverFoundAt(row), settings.found_free_cancel_min)) return 'driver_found';

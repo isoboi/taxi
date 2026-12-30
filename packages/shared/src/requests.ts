@@ -55,9 +55,23 @@ export const requestViewSchema = z.object({
   rider: z.object({ name: z.string(), phone: z.string() }).nullable(),
   /** DRV-2: группа собрана и водители её видят. */
   isShownToDrivers: z.boolean(),
+  /** «Выехать втроём» (SHORT-5). null: сейчас так нельзя. */
+  short: z
+    .object({
+      /** Моя сумма, если поедем втроём. */
+      price: z.int(),
+      hasAgreed: z.boolean(),
+      /** Сколько из трёх мест уже согласны. */
+      agreedSeats: z.int(),
+    })
+    .nullable(),
   trip: tripViewSchema.nullable(),
 });
 export type RequestView = z.infer<typeof requestViewSchema>;
+
+/** POST /requests/{id}/agree-short. false: передумал, пока водителя нет. */
+export const agreeShortSchema = z.object({ agree: z.boolean() });
+export type AgreeShort = z.infer<typeof agreeShortSchema>;
 
 /** GET /requests */
 export const requestsQuerySchema = z.object({

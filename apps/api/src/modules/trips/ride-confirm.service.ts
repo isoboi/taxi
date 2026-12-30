@@ -13,7 +13,9 @@ import { SettingsService } from '../settings/settings.service.js';
 import { DriverCancelService } from './driver-cancel.service.js';
 import { MatchingService } from './matching.service.js';
 import { askAt, dayOf, MINUTE_MS } from './minutes.js';
+import { missingSeats, QuestionDetailsService } from './question-details.service.js';
 import { RequestsService } from './requests.service.js';
+import { hasDecided, ShortTripService } from './short-trip.service.js';
 import { isWithoutDriver, WAITING } from './statuses.js';
 import { TripsService } from './trips.service.js';
 
@@ -24,7 +26,8 @@ const HORIZON_MS = 48 * 60 * MINUTE_MS;
 
 const include = {
   driver: { select: { id: true, userId: true } },
-  questions: { where: { type: TYPE, requestId: null } },
+  seats: true,
+  questions: { where: { type: { in: [TYPE, 'short_trip', 'surcharge'] } } },
   requests: {
     where: { status: { in: [...WAITING] } },
     include: { questions: { where: { type: TYPE } } },
@@ -46,7 +49,9 @@ export class RideConfirmService implements OnModuleInit {
     private readonly matching: MatchingService,
     private readonly requests: RequestsService,
     private readonly driverCancel: DriverCancelService,
+    private readonly shortTrips: ShortTripService,
     private readonly questions: QuestionsService,
+    private readonly details: QuestionDetailsService,
     private readonly notifications: NotificationsService,
   ) {}
 
@@ -58,6 +63,7 @@ export class RideConfirmService implements OnModuleInit {
         pushMin: confirm_push2_min,
         smsMin: confirm_sms_min,
       }),
+      view: (tx, question) => this.details.load(tx, question),
       isActual: (tx, question) => this.isActual(tx, question),
       lock: (tx, question) => this.lock(tx, question),
       onAnswer: (tx, question, answer, actor) => this.onAnswer(tx, question, answer, actor),
@@ -93,6 +99,11 @@ export class RideConfirmService implements OnModuleInit {
         const leftMin = (departsAt.getTime() - now.getTime()) / MINUTE_MS;
         const answerMin = Math.min(settings.confirm_deadline_min, leftMin);
         for (const { userId, requestId } of this.silent(trip, now, settings)) {
+          // SHORT-1: машина неполная, сначала решает водитель
+          if (!requestId && isShort(trip)) {
+            await this.shortTrips.askDriver(tx, id, answerMin);
+            continue;
+          }
           const question = await this.questions.ask(tx, {
             type: TYPE,
             tripId: id,
@@ -101,7 +112,7 @@ export class RideConfirmService implements OnModuleInit {
             ...(userId && { userId }),
           });
           if (question && userId)
-            await this.notifications.confirmAsked(tx, question, userId, {
+            await this.notifications.asked(tx, question, userId, {
               channel: 'push',
               mark: 'first',
             });
@@ -133,7 +144,7 @@ export class RideConfirmService implements OnModuleInit {
       driver &&
       !isWithoutDriver(trip.status) &&
       (!driverConfirmedAt || driverConfirmedAt < from) &&
-      !isAsked(questions.filter(({ userId }) => userId === driver.userId));
+      !isDriverAsked(questions, driver.userId, from);
     return [...(needsDriver ? [{ userId: driver.userId }] : []), ...riders];
   }
 
@@ -236,7 +247,7 @@ export class RideConfirmService implements OnModuleInit {
   private async remind(tx: Tx, question: Question, channel: 'push' | 'sms'): Promise<void> {
     const { userId } = question;
     if (userId && (await this.isActual(tx, question)))
-      await this.notifications.confirmAsked(tx, question, userId, { channel, mark: 'again' });
+      await this.notifications.asked(tx, question, userId, { channel, mark: 'again' });
   }
 
   /** CONF-4: кому звонит диспетчер. Без аккаунта спросить некому, такой здесь сразу. */
@@ -286,4 +297,18 @@ export class RideConfirmService implements OnModuleInit {
       }),
     };
   }
+}
+
+/** Есть свободное место, и водитель ещё не решил, едет ли так. */
+const isShort = ({ seats, surcharge, questions, assignedAt }: Row) =>
+  missingSeats(seats) > 0 && surcharge === 0 && !hasDecided(questions, assignedAt);
+
+function isDriverAsked(questions: Question[], userId: string, from: Date): boolean {
+  const mine = questions.filter(
+    (one) =>
+      !one.requestId && one.userId === userId && one.status !== 'closed' && one.askedAt >= from,
+  );
+  // просил доплату: ждём пассажиров, а если они против, спрашиваем его ещё раз
+  const isPending = questions.some(({ type, status }) => type === 'surcharge' && status === 'open');
+  return isPending || mine.some(({ answer }) => answer !== 'surcharge');
 }

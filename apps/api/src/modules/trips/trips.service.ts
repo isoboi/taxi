@@ -18,6 +18,7 @@ import {
   NotificationsService,
   riderSelect,
 } from '../notifications/notifications.service.js';
+import { QuestionsService } from '../questions/questions.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import {
   isLocked,
@@ -69,6 +70,7 @@ export class TripsService {
     private readonly settings: SettingsService,
     private readonly live: LiveService,
     private readonly notifications: NotificationsService,
+    private readonly questions: QuestionsService,
   ) {}
 
   /** Всё, что нужно, чтобы менять состав поездки, в одном верном порядке. */
@@ -250,7 +252,13 @@ export class TripsService {
     {
       releaseDriver = false,
       closed = [],
-    }: { releaseDriver?: boolean; closed?: TripChange['requests'] } = {},
+      fixSurcharge = false,
+    }: {
+      releaseDriver?: boolean;
+      closed?: TripChange['requests'];
+      /** Водитель сам попросил доплату: можно закрепить и с ним (SHORT-1). */
+      fixSurcharge?: boolean;
+    } = {},
   ): Promise<Trip> {
     for (const kind of ['trip', 'seats'] as const)
       if (!isLocked(tx, kind, tripId)) throw new Error('Сначала lock');
@@ -275,6 +283,7 @@ export class TripsService {
       return this.change(tx, {
         tripId,
         ...(!isWaiting && { to: 'cancelled' }),
+        set: { surcharge: 0 },
         requests: closed,
         event,
       });
@@ -285,6 +294,23 @@ export class TripsService {
     const taken = await tx.tripSeat.count({
       where: { tripId, status: { in: ['taken', 'own'] } },
     });
+    // SHORT-2, SHORT-5: доплату платят трое, и только если согласны все. С водителем, который
+    // взял их по обычной цене, она сама не появится
+    const own = await tx.tripSeat.count({ where: { tripId, status: 'own' } });
+    const isThree = own === 0 && taken === CAR_SEATS - 1;
+    const agreed = requests.flatMap(({ agreedSurcharge }) => agreedSurcharge ?? []);
+    const isAgreed = isThree && agreed.length === requests.length;
+    const canFix = !hasDriver || fixSurcharge;
+    set.surcharge = isAgreed ? trip.surcharge || (canFix ? Math.min(...agreed) : 0) : 0;
+    // SHORT-4: нашёлся четвёртый, цена обычная. Уйдёт он: о доплате спросим заново
+    if (taken === CAR_SEATS && agreed.length > 0)
+      await tx.request.updateMany({ where: { tripId }, data: { agreedSurcharge: null } });
+    const isIncomplete = hasDriver && taken < CAR_SEATS;
+    if (!isIncomplete || !isThree)
+      await this.questions.close(tx, {
+        tripId,
+        type: { in: isIncomplete ? ['surcharge'] : ['short_trip', 'surcharge'] },
+      });
     if (!departsAt) {
       const window = commonWindow(requests);
       set.windowStart = toDate(window.start);

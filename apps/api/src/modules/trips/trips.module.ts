@@ -9,12 +9,14 @@ import { DriverTripsController } from './driver-trips.controller.js';
 import { DriverTripsService } from './driver-trips.service.js';
 import { MatchingService } from './matching.service.js';
 import { NoShowsService } from './no-shows.service.js';
+import { QuestionDetailsService } from './question-details.service.js';
 import { RequestsController } from './requests.controller.js';
 import { RequestsService } from './requests.service.js';
 import { RideConfirmService } from './ride-confirm.service.js';
 import { RidersFoundService } from './riders-found.service.js';
 import { SearchService } from './search.service.js';
 import { SeatsService } from './seats.service.js';
+import { ShortTripService } from './short-trip.service.js';
 import { TripTimersService } from './trip-timers.service.js';
 import { TripsController } from './trips.controller.js';
 import { TripsService } from './trips.service.js';
@@ -34,6 +36,8 @@ import { TripsService } from './trips.service.js';
     DriverTripsService,
     RidersFoundService,
     RideConfirmService,
+    ShortTripService,
+    QuestionDetailsService,
     TripTimersService,
   ],
   exports: [

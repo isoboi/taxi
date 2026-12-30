@@ -144,27 +144,33 @@ export class NoticeComposer {
     const withDispatcher = (text: string) =>
       phone ? `${text} ${format(push.rider_booked.dispatcher, { phone })}` : text;
 
-    if (type === 'ride_confirm' || type === 'driver_confirm') {
+    if (isQuestionNotice(type)) {
       const question = await this.prisma.question.findUnique({
         where: { id: params.questionId ?? '' },
       });
       if (!question || question.status !== 'open') return 'вопрос закрыт';
-      if (!departsAt) return 'времени ещё нет';
       const { expiresAt: until } = question;
-      const values = { when: when(departsAt), route, until: time(until) };
-      const text = push[type];
-      const title = format(text.title, values);
-      if (type === 'ride_confirm') {
-        const body = format(push.ride_confirm.body, { ...values, arrive: arrive(departsAt) });
-        return { title, body, sms: withDispatcher(format(text.sms, values)), until };
-      }
-      const taken = trip.requests.flatMap((one) => one.seats);
-      const body = format(push.driver_confirm.body, {
-        ...values,
+      const asked = questionSchema.parse(question.payload);
+      const at = asked.departsAt ? new Date(asked.departsAt) : departsAt;
+      if (!at) return 'времени ещё нет';
+      const taken = request ? request.seats : trip.requests.flatMap((one) => one.seats);
+      const total = taken.reduce((sum, { price }) => sum + price + trip.surcharge, 0);
+      const values = {
+        when: when(at),
+        route,
+        arrive: arrive(at),
+        until: time(until),
         count: taken.length,
-        price: somoni(taken.reduce((sum, { price }) => sum + price, 0)),
-      });
-      return { title, body, sms: withDispatcher(format(text.sms, values)), until };
+        price: somoni(total),
+        surchargePrice: somoni(total + (asked.surcharge ?? 0) * taken.length),
+      };
+      const { title, body, sms } = push[type];
+      return {
+        title: format(title, values),
+        body: format(body, values),
+        sms: withDispatcher(format(sms, values)),
+        until,
+      };
     }
     if (type === 'rider_booked') {
       if (!request) return 'заявки нет';
@@ -185,7 +191,7 @@ export class NoticeComposer {
     }
     if (type === 'seat_changed') {
       if (!request) return 'заявки нет';
-      const price = request.seats.reduce((sum, seat) => sum + seat.price, 0);
+      const price = request.seats.reduce((sum, seat) => sum + seat.price + trip.surcharge, 0);
       return {
         title: push.seat_changed.title,
         body: format(push.seat_changed.body, {
@@ -234,6 +240,12 @@ export class NoticeComposer {
         };
         const { title, body, sms } = push.driver_found;
         return { title, body: format(body, values), sms: format(sms, values), until };
+      }
+      case 'short_agreed': {
+        const taken = trip.requests.flatMap((one) => one.seats);
+        const price = somoni(taken.reduce((sum, one) => sum + one.price + trip.surcharge, 0));
+        const { title, body } = push.short_agreed;
+        return { title, body: format(body, { price, when: when(departsAt) }), until };
       }
       case 'time_changed':
         return {
@@ -332,6 +344,20 @@ export class NoticeComposer {
     };
   }
 }
+
+const questionSchema = z.object({
+  departsAt: z.string().nullable().optional(),
+  surcharge: z.number().optional(),
+});
+const QUESTION_NOTICES = [
+  'ride_confirm',
+  'driver_confirm',
+  'short_trip',
+  'short_surcharge',
+  'short_wait',
+] as const satisfies NoticeName[];
+const isQuestionNotice = (type: NoticeName): type is (typeof QUESTION_NOTICES)[number] =>
+  QUESTION_NOTICES.some((one) => one === type);
 
 const time = (at: Date) => toTime(serviceMinutes(at));
 const dayMonth = (at: Date, language: Language) => {

@@ -68,6 +68,7 @@ const request = (part: Partial<RequestView> = {}): RequestView => ({
   price: 15000,
   rider: null,
   isShownToDrivers: false,
+  short: null,
   trip: trip(),
   ...part,
 });
@@ -321,6 +322,25 @@ describe('5. Собираем машину', () => {
       shift: 'min60',
     });
     expect(screen.queryByText('Сохранить')).toBeNull();
+  });
+
+  it('SHORT-5: выехать втроём: сумма до согласия, сколько согласны, можно передумать', async () => {
+    const short = { price: 20000, hasAgreed: false, agreedSeats: 1 };
+    const path = `POST /requests/${REQUEST}/agree-short`;
+    answers[`GET /requests/${REQUEST}`] = request({ short });
+    answers[path] = [
+      request({ short: { ...short, hasAgreed: true, agreedSeats: 2 } }),
+      new Refusal('TRIP_CHANGED'),
+    ];
+    await open();
+    expect(screen.getByText(/ваша сумма станет 200 сомони/)).toBeTruthy();
+    await press('Выехать втроём');
+    expect(await screen.findByText(/Согласны мест: 2 из 3/)).toBeTruthy();
+    // четвёртый сел в ту же секунду: предложения больше нет
+    answers[`GET /requests/${REQUEST}`] = request();
+    await press('Передумал, ждём четвёртого');
+    await waitFor(() => expect(screen.queryByText('Можно выехать втроём')).toBeNull());
+    expect(sent(path).map(({ body }) => body)).toEqual([{ agree: true }, { agree: false }]);
   });
 
   it('CANC-5: отменяем только после согласия', async () => {

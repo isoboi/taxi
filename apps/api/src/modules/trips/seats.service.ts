@@ -80,6 +80,8 @@ export class SeatsService {
     const settings = await this.settings.load(tx);
     const trip = await this.load(tx, tripId);
     this.openTime(trip, userId, now, settings);
+    // SHORT-5. Кто выбрал место раньше, чем все согласились, тот его займёт (SHORT-4)
+    if (trip.surcharge > 0) throw new AppError('TRIP_CLOSED');
     await this.requireSeats(tx, trip, userId, seats, now);
 
     await tx.tripSeat.updateMany({ where: { heldById: userId }, data: FREE });

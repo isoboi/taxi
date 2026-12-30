@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Clock } from '../../common/clock.js';
-import type { Prisma } from '../../generated/prisma/client.js';
+import type { Prisma, Question } from '../../generated/prisma/client.js';
 import type { Language } from '../../generated/prisma/enums.js';
 import type { NoticeName } from './types.js';
 
@@ -81,17 +81,17 @@ export class NotificationsService {
     );
   }
 
-  /** CONF-1, CONF-2. mark: первый вопрос или повтор. */
-  async confirmAsked(
+  /** Вопрос человеку. mark: первый раз или повтор. */
+  async asked(
     tx: Tx,
-    question: { id: string; tripId: string | null; requestId: string | null },
+    question: Pick<Question, 'id' | 'type' | 'tripId' | 'requestId'>,
     userId: string,
     { channel, mark }: { channel: 'push' | 'sms'; mark: string },
   ): Promise<void> {
     const { language, phone } = await tx.user.findUniqueOrThrow({ where: { id: userId } });
     if (channel === 'sms' && !phone) return;
     const { id: questionId, tripId, requestId } = question;
-    const type = requestId ? 'ride_confirm' : 'driver_confirm';
+    const type = questionNotice(question);
     await this.add(tx, [
       {
         type,
@@ -108,7 +108,7 @@ export class NotificationsService {
   /** О поездке или о самом водителе. withSms: SMS в любом случае. */
   async toDriver(
     tx: Tx,
-    type: 'trip_lost' | 'passenger_left' | 'driver_blocked' | 'driver_unblocked',
+    type: 'trip_lost' | 'passenger_left' | 'short_agreed' | 'driver_blocked' | 'driver_unblocked',
     { tripId, driverId, mark }: { tripId?: string; driverId: string; mark: string | number },
     withSms: boolean,
   ): Promise<void> {
@@ -217,6 +217,21 @@ export class NotificationsService {
         dedupeKey: `riders_found:${tripId}:${this.clock.now().getTime()}:push`,
       },
     ]);
+  }
+}
+
+function questionNotice({ type, requestId }: Pick<Question, 'type' | 'requestId'>): NoticeName {
+  switch (type) {
+    case 'ride_confirm':
+      return requestId ? 'ride_confirm' : 'driver_confirm';
+    case 'short_trip':
+      return 'short_trip';
+    case 'surcharge':
+      return 'short_surcharge';
+    case 'wait_longer':
+      return 'short_wait';
+    default:
+      throw new Error(`Для вопроса ${type} нет уведомления`);
   }
 }
 

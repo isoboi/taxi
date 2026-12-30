@@ -470,6 +470,7 @@ model Request {
   frontFallback    FrontFallback @default(back)
   priceBack        Int
   priceFront       Int
+  agreedSurcharge  Int?          // согласен ехать втроём с такой доплатой за место
   isUrgent         Boolean       @default(false)
   riderName        String
   riderPhone       String

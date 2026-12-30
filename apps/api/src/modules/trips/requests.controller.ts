@@ -1,5 +1,7 @@
 import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
 import {
+  type AgreeShort,
+  agreeShortSchema,
   type CancelPreview,
   type CancelRequest,
   cancelRequestSchema,
@@ -64,6 +66,20 @@ export class RequestsController {
   ): Promise<RequestView> {
     const call = { key, actorId: user.id, operation: `PATCH /requests/${id}/time`, body };
     return this.idempotency.run(call, (tx) => this.requests.changeTime(tx, id, user.id, body));
+  }
+
+  @Post(':id/agree-short')
+  @HttpCode(200)
+  agreeShort(
+    @CurrentUser() user: AuthUser,
+    @Param('id', requestId) id: string,
+    @OptionalIdempotencyKey() key: string | undefined,
+    @Body(new ZodValidationPipe(agreeShortSchema)) body: AgreeShort,
+  ): Promise<RequestView> {
+    const call = { key, actorId: user.id, operation: `POST /requests/${id}/agree-short`, body };
+    return this.idempotency.run(call, (tx) =>
+      this.requests.agreeShort(tx, id, user.id, body.agree),
+    );
   }
 
   @Get(':id/cancel-preview')

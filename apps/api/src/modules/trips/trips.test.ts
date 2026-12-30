@@ -8,6 +8,7 @@ import type { PrismaService } from '../../common/prisma.service.js';
 import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
 import { RequestStatus, TripStatus } from '../../generated/prisma/enums.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { QuestionsService } from '../questions/questions.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { lockDay, lockDriver, lockSeats, lockTrip } from '../../common/locks.js';
 import { canMoveRequest, canMoveTrip } from './statuses.js';
@@ -32,12 +33,11 @@ let trips: TripsService;
 beforeAll(async () => {
   ({ prisma } = await createDatabase());
   await seed(prisma, { adminPassword: 'тест', withDevData: true, now: new Date() });
-  trips = new TripsService(
-    clock,
-    new SettingsService(prisma as PrismaService),
-    new LiveService(prisma as PrismaService),
-    new NotificationsService(clock),
-  );
+  const db = prisma as PrismaService;
+  const settings = new SettingsService(db);
+  const live = new LiveService(db);
+  const questions = new QuestionsService(db, clock, settings, live);
+  trips = new TripsService(clock, settings, live, new NotificationsService(clock), questions);
 });
 afterAll(() => prisma.$disconnect());
 beforeEach(() => clock.set(at('06:00')));

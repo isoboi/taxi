@@ -16,7 +16,7 @@ import {
 import { AppError } from '../../common/app-error.js';
 import { Clock } from '../../common/clock.js';
 import { PrismaService } from '../../common/prisma.service.js';
-import type { Prisma } from '../../generated/prisma/client.js';
+import type { Prisma, Trip } from '../../generated/prisma/client.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { QuestionsService } from '../questions/questions.service.js';
@@ -34,7 +34,7 @@ import {
   wantedTime,
 } from './minutes.js';
 import { NoShowsService } from './no-shows.service.js';
-import { requestInclude, toRequestView } from './request-view.js';
+import { canGoShort, requestInclude, toRequestView } from './request-view.js';
 import { VACATED } from './seat-state.js';
 import { ACTIVE, WAITING } from './statuses.js';
 import { type TripEventInput, TripsService } from './trips.service.js';
@@ -115,30 +115,76 @@ export class RequestsService {
     const { isForOther } = request;
     await checkLimits(tx, settings, { userId, window, isForOther, now, exceptId: id });
 
+    await this.search(tx, request, `user:${userId}`, 'time_changed', {
+      wantedAt: toDate(wantedAt),
+      shift: input.shift,
+      windowStart: toDate(window.start),
+      windowEnd: toDate(window.end),
+      isUrgent: false,
+    });
+    return this.view(tx, id, userId);
+  }
+
+  /** Заявка выходит из поездки и ищет другую. Перед этим нужен matching.lock. */
+  async search(
+    tx: Tx,
+    request: Prisma.RequestGetPayload<{ include: { seats: true } }>,
+    actor: TripEventInput['actor'],
+    reason: string,
+    change: Prisma.RequestUncheckedUpdateInput = {},
+  ): Promise<void> {
+    const { id, tripId } = request;
+    if (!tripId) throw new Error(`Заявка ${id} без поездки`);
     const chosen = request.seats.filter(({ isLocked }) => isLocked).map(({ seatNo }) => seatNo);
     await tx.tripSeat.updateMany({ where: { requestId: id }, data: VACATED });
     await tx.request.update({
       where: { id },
       data: {
-        wantedAt: toDate(wantedAt),
-        shift: input.shift,
-        windowStart: toDate(window.start),
-        windowEnd: toDate(window.end),
-        isUrgent: false,
+        ...change,
         tripId: null,
         confirmedAt: null,
+        agreedSurcharge: null,
         ...(chosen.length > 0 && wishFrom(chosen)),
       },
     });
-    const actor = `user:${userId}` as const;
-    await this.trips.settle(tx, request.tripId, {
-      type: 'left',
-      actor,
-      data: { requestId: id, reason: 'time_changed' },
-    });
+    const left = { type: 'left', actor, data: { requestId: id, reason } };
+    await this.toldDriver(tx, await this.trips.settle(tx, tripId, left));
     await this.matching.place(tx, id, actor);
     // CANC-12: освободившееся место может подойти другой группе
-    await this.matching.merge(tx, serviceDay, id);
+    await this.matching.merge(tx, { routeId: request.routeId, day: dayOf(request) }, id);
+  }
+
+  /** SHORT-5: «Выехать втроём». Согласились все: четвёртого не ищем, водители видят доплату. */
+  async agreeShort(tx: Tx, id: string, userId: string, agree: boolean): Promise<RequestView> {
+    const found = await tx.request.findFirst({ where: { id, userId } });
+    if (!found) throw new AppError('NOT_FOUND');
+    const serviceDay = { routeId: found.routeId, day: dayOf(found) };
+    await this.matching.lock(tx, serviceDay, { userId }, { requests: { some: { id } } });
+    const { trip, route, agreedSurcharge } = await tx.request.findUniqueOrThrow({
+      where: { id },
+      include: { route: true, trip: { include: { seats: true } } },
+    });
+    if (!trip || !canGoShort(trip)) throw new AppError('TRIP_CHANGED');
+    if (agree === (agreedSurcharge !== null)) return this.view(tx, id, userId);
+    await tx.request.update({
+      where: { id },
+      data: { agreedSurcharge: agree ? route.surcharge : null },
+    });
+    const others = await tx.request.count({
+      where: {
+        tripId: trip.id,
+        id: { not: id },
+        status: { in: [...ACTIVE] },
+        agreedSurcharge: null,
+      },
+    });
+    // цена группы не изменилась: version не трогаем, иначе водителю помешал бы каждый ответ
+    if (others > 0) await this.trips.announce(tx, trip);
+    else {
+      const type = agree ? 'surcharge_agreed' : 'surcharge_declined';
+      await this.trips.settle(tx, trip.id, { type, actor: `user:${userId}` });
+      if (!agree) await this.matching.merge(tx, serviceDay, id);
+    }
     return this.view(tx, id, userId);
   }
 
@@ -192,12 +238,18 @@ export class RequestsService {
     actor: TripEventInput['actor'],
   ): Promise<void> {
     await tx.tripSeat.updateMany({ where: { requestId: id }, data: VACATED });
-    const { driverId, departsAt, version } = await this.trips.settle(
+    const trip = await this.trips.settle(
       tx,
       tripId,
       { type: 'left', actor, data: { requestId: id, reason: 'cancelled' } },
       { closed: [{ id, to }] },
     );
+    await this.toldDriver(tx, trip);
+  }
+
+  /** «Пассажир отказался». */
+  private async toldDriver(tx: Tx, trip: Trip): Promise<void> {
+    const { id: tripId, driverId, departsAt, version } = trip;
     if (!driverId || !departsAt) return;
     const { confirm_before_min } = await this.settings.load(tx);
     const isSoon =

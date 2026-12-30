@@ -212,7 +212,8 @@ describe('когда спрашиваем', () => {
     server.clock.set(at('12:00'));
     await confirms.askDue();
     expect((await asked()).map(({ userId }) => userId)).toEqual([who.id]);
-    expect((await answer(who, (await questionOf(null)).id, 'yes')).status).toBe(200);
+    // SHORT-6: в машине один пассажир, поэтому вопрос другой
+    expect((await answer(who, (await questionOf(null)).id, 'go')).status).toBe(200);
     await confirms.askDue();
     expect(await asked()).toHaveLength(1);
   });

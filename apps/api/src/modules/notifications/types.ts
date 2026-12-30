@@ -28,6 +28,15 @@ export const NOTICES = {
   // SMS о вопросе идёт по часам, а не вместо push (CONF-2)
   ride_confirm: { app: 'passenger', channelId: 'important', isQuietAtNight: false, hasSms: false },
   driver_confirm: { app: 'driver', channelId: 'important', isQuietAtNight: false, hasSms: false },
+  short_trip: { app: 'driver', channelId: 'important', isQuietAtNight: false, hasSms: false },
+  short_agreed: { app: 'driver', channelId: 'important', isQuietAtNight: false, hasSms: true },
+  short_surcharge: {
+    app: 'passenger',
+    channelId: 'important',
+    isQuietAtNight: false,
+    hasSms: true,
+  },
+  short_wait: { app: 'passenger', channelId: 'important', isQuietAtNight: false, hasSms: true },
   driver_cancelled: {
     app: 'passenger',
     channelId: 'important',

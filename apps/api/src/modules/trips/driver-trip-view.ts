@@ -52,6 +52,10 @@ export const hasOwnPeople = (trip: DriverTripRow) => ownSeatsOf(trip).length > 0
 export const priceOf = (seats: { price: number }[]) =>
   seats.reduce((sum, { price }) => sum + price, 0);
 
+/** Сколько заплатят все пассажиры, вместе с доплатой за пустое место (COM-4). */
+export const totalOf = (trip: DriverTripRow) =>
+  priceOf(seatsOf(trip)) + trip.surcharge * peopleOf(trip);
+
 /** Когда группа поедет, если взять её сейчас. null: эту группу взять уже нельзя. */
 export function groupDeparture(trip: DriverTripRow, now: Date, settings: Settings): Date | null {
   if (!isWithoutDriver(trip.status) || trip.requests.length === 0) return null;
@@ -78,17 +82,21 @@ export function toGroupCard(
     people,
     isFull: people === CAR_SEATS,
     isUrgent: departsAt.getTime() - now.getTime() < settings.urgent_before_min * MINUTE_MS,
-    money: splitPayment(priceOf(seatsOf(trip)), rate),
+    money: splitPayment(totalOf(trip), rate),
     freeFrom: freeFrom?.toISOString() ?? null,
   };
 }
 
 /** DRV-10: поля перечислены по одному, чтобы имя и телефон сюда не попали. */
-export function toGroupRider({ seats, wantedAt, user }: RiderRow, settings: Settings) {
+export function toGroupRider(
+  { seats, wantedAt, user }: RiderRow,
+  settings: Settings,
+  surcharge = 0,
+) {
   const isRated = user && user.passengerReviews >= settings.rating_min_reviews;
   return {
     seats: seats.map(({ seatNo }) => seatNo as SeatNo),
-    price: priceOf(seats),
+    price: priceOf(seats) + surcharge * seats.length,
     wantedTime: toTime(serviceMinutes(wantedAt)),
     rating: isRated ? (user.passengerRating?.toNumber() ?? null) : null,
   };
@@ -112,7 +120,7 @@ export const toGroupView = (
 ): GroupView => ({
   ...toGroupCard(trip, shown, freeFrom),
   ...places(trip, shown.departsAt, shown.now),
-  riders: trip.requests.map((rider) => toGroupRider(rider, shown.settings)),
+  riders: trip.requests.map((rider) => toGroupRider(rider, shown.settings, trip.surcharge)),
 });
 
 /** У взятой поездки время и ставка уже закреплены (COM-3). */
@@ -132,7 +140,7 @@ export function toDriverTripCard(trip: DriverTripRow): DriverTripList['items'][n
     departsAt: departsAt.toISOString(),
     people: peopleOf(trip),
     ownSeats: ownSeatsOf(trip),
-    money: splitPayment(priceOf(seatsOf(trip)), commissionRate),
+    money: splitPayment(totalOf(trip), commissionRate),
   };
 }
 
@@ -180,7 +188,7 @@ export function toDriverTrip(trip: DriverTripRow, now: Date, settings: Settings)
     isDriverCar: trip.isDriverCar,
     timeRange: timeRange(trip, now, settings),
     riders: trip.requests.map((rider) => ({
-      ...toGroupRider(rider, settings),
+      ...toGroupRider(rider, settings, trip.surcharge),
       requestId: rider.id,
       status: rider.status,
       window: toRiderWindow(rider),

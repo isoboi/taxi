@@ -91,8 +91,9 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `PATCH /requests/{id}/time` | «Изменить время», `TIME-10`. `{ time, shift }` → заявка. Водитель уже есть: `TRIP_CHANGED` |
 | `GET /requests/{id}/cancel-preview` | `{ isFree, reason, noShowCount }`, показать до отмены. `noShowCount`: сколько неявок уже есть, без этой. `reason`: `no_driver`, `early`, `question`, `urgent`, `driver_found`, `late` |
 | `POST /requests/{id}/cancel` | `{ acceptNoShow? }` → заявка. Отмена уже не бесплатна, а `acceptNoShow` не `true`: `TRIP_CHANGED`, нужно показать предупреждение заново. Повторная отмена отвечает так же |
-| `POST /requests/{id}/agree-short` | «Выехать втроём», `SHORT-5` |
-| `POST /questions/{id}/answer` | `{ answer }` → `{ id, answer }`, ответ на любой вопрос. Повторный ответ возвращает первый. Срок вышел, вопрос закрыт или поездка изменилась: `QUESTION_CLOSED`. «Вы едете?»: пассажир `yes` или `no`, водитель только `yes`, отказывается он через `/driver/trips/{id}/cancel` (`CANC-20`) |
+| `POST /requests/{id}/agree-short` | «Выехать втроём», `SHORT-5`. `{ agree }` → заявка, `false`: передумал. Водитель уже есть или занято не три места: `TRIP_CHANGED`. Показывать ли кнопку и сумму, говорит `short` в заявке |
+| `GET /questions`, `GET /questions/{id}` | На что ответить сейчас и один вопрос для экрана: `options` это ответы, которые примет сервер, `price` и `surchargePrice` суммы, `others` ответы попутчиков без имён |
+| `POST /questions/{id}/answer` | `{ answer }` → `{ id, answer }`, ответ на любой вопрос. Повторный ответ возвращает первый. Срок вышел, вопрос закрыт или поездка изменилась: `QUESTION_CLOSED`. «Вы едете?»: пассажир `yes` или `no`, водитель только `yes`, отказывается он через `/driver/trips/{id}/cancel` (`CANC-20`). «Ехать ли с тремя?»: `go`, `surcharge`, `wait_30`, `wait_60` (минуты из `short_wait_min`), `refuse`. Доплата и ожидание: `yes` или `no` |
 | `POST /trips/{id}/share` | → `{ url }` |
 | `POST /trips/{id}/reviews` | `{ targetId, stars, tags, comment }` |
 | `POST /trips/{id}/complaints` | `{ text }` |

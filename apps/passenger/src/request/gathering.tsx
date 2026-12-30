@@ -8,6 +8,7 @@ import { StyleSheet, View } from 'react-native';
 import { isTimeOpen, useTimeLeft, useTimeText } from '../search/trip-time';
 import { ChangeTimeSheet } from './change-time';
 import { CancelButton, SeatRows, type StageProps, TripPlace } from './parts';
+import { ShortCard } from './short-card';
 
 /** Занятое место: у него есть желаемое время. Место, которое сейчас выбирают, не считаем. */
 const isTaken = (seat: SeatView): seat is SeatView & { wantedTime: string } =>
@@ -87,6 +88,7 @@ export function Gathering({ request, actions, isOffline, banner, onBack }: Stage
           {request.isShownToDrivers ? `${t.yours} ${t.shown}` : t.yours}
         </Txt>
       </Card>
+      <ShortCard request={request} actions={actions} isOffline={isOffline} />
       {trip && <TripPlace trip={trip} />}
       {changing && (
         <ChangeTimeSheet request={request} actions={actions} onClose={() => setChanging(false)} />

@@ -133,6 +133,8 @@ export class SearchService {
       where: {
         ...where,
         status: { in: ['gathering', 'assigned', 'confirmed'] },
+        // SHORT-5: договорились ехать втроём
+        surcharge: 0,
         OR: [{ departsAt: null }, { departsAt: { gt: now } }],
       },
       include: tripInclude,

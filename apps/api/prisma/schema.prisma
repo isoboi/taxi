@@ -445,6 +445,8 @@ model Request {
   frontFallback    FrontFallback @default(back)
   priceBack        Int
   priceFront       Int
+  /// Согласен ехать втроём с такой доплатой за место (SHORT-2, SHORT-5)
+  agreedSurcharge  Int?
   isUrgent         Boolean       @default(false)
   riderName        String
   riderPhone       String

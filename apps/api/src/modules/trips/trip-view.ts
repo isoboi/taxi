@@ -31,7 +31,7 @@ export const tripInclude = {
   driver: { include: { user: { select: { name: true } } } },
   seats: {
     orderBy: { seatNo: 'asc' },
-    include: { request: { select: { userId: true, wantedAt: true } } },
+    include: { request: { select: { userId: true, wantedAt: true, agreedSurcharge: true } } },
   },
 } satisfies Prisma.TripInclude;
 export type TripRow = Prisma.TripGetPayload<{ include: typeof tripInclude }>;

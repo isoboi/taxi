@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type { Answered, Settings } from '@taxi/shared';
+import type { Answered, QuestionList, QuestionView, Settings } from '@taxi/shared';
 import { AppError } from '../../common/app-error.js';
 import { Clock } from '../../common/clock.js';
 import { eachSafely } from '../../common/each.js';
@@ -16,6 +16,11 @@ const MINUTE_MS = 60_000;
 /** «Не дозвонились, место оставляем»: потом диспетчер может ответить ещё раз. */
 const KEEP = 'keep';
 
+export type QuestionDetails = Pick<
+  QuestionView,
+  'from' | 'to' | 'departsAt' | 'price' | 'surchargePrice' | 'others' | 'alternatives'
+>;
+
 /** Что значит вопрос для поездки. Модуль вопроса регистрирует это при запуске. */
 export interface QuestionHandler {
   answers: (question: Question) => readonly string[];
@@ -27,6 +32,8 @@ export interface QuestionHandler {
   reminders?: (settings: Settings) => { pushMin: number; smsMin: number };
   /** Поездку и людей блокируем до самого вопроса: порядок в docs/04, раздел 6. */
   lock: (tx: Tx, question: Question) => Promise<void>;
+  /** Что показать на экране вопроса. */
+  view: (tx: Tx, question: Question) => Promise<QuestionDetails>;
   onAnswer: (tx: Tx, question: Question, answer: string, actor: Actor) => Promise<void>;
   onExpire: (tx: Tx, question: Question) => Promise<void>;
   /** Записать напоминание. Отправит worker. */
@@ -76,7 +83,7 @@ export class QuestionsService {
   /** Главный первый ответ: повторный получает его же, даже если нажали другую кнопку. */
   async answer(tx: Tx, id: string, userId: string, answer: string): Promise<Answered> {
     const seen = await tx.question.findFirst({
-      where: { id, OR: [{ userId }, { request: { userId } }] },
+      where: { id, ...ownedBy(userId) },
     });
     if (!seen) throw new AppError('NOT_FOUND');
     const handler = this.handler(seen.type);
@@ -121,25 +128,54 @@ export class QuestionsService {
     return { id, answer };
   }
 
-  /** Вопрос больше не нужен: поездка изменилась. Перед этим нужна блокировка поездки. */
-  async close(
-    tx: Tx,
-    where: ({ tripId: string } | { requestId: string }) & {
-      type?: QuestionType;
-      userId?: string;
-    },
-  ): Promise<void> {
-    // порядок по id: два закрытия сразу не ждут друг друга вечно
-    const open = await tx.question.findMany({
-      where: { ...where, status: 'open' },
-      orderBy: { id: 'asc' },
-      select: { id: true },
-    });
-    for (const { id } of open) await lockQuestion(tx, id);
+  /**
+   * Вопрос больше не нужен: поездка изменилась. Перед этим нужна блокировка поездки: она же
+   * не даёт в это время ответить, поэтому сами вопросы заранее не блокируем.
+   */
+  async close(tx: Tx, where: Prisma.QuestionWhereInput): Promise<void> {
     await tx.question.updateMany({
-      where: { id: { in: open.map(({ id }) => id) }, status: 'open' },
+      where: { ...where, status: 'open' },
       data: { status: 'closed' },
     });
+  }
+
+  /** На что человеку нужно ответить сейчас, самое срочное сверху. */
+  async list(userId: string): Promise<QuestionList> {
+    const now = this.clock.now();
+    const rows = await this.prisma.question.findMany({
+      where: { ...ownedBy(userId), status: 'open', expiresAt: { gt: now } },
+      orderBy: { expiresAt: 'asc' },
+    });
+    const items = await Promise.all(rows.map((row) => this.toView(row)));
+    return { items: items.filter(({ status }) => status === 'open') };
+  }
+
+  async one(id: string, userId: string): Promise<QuestionView> {
+    const question = await this.prisma.question.findFirst({ where: { id, ...ownedBy(userId) } });
+    if (!question) throw new AppError('NOT_FOUND');
+    return this.toView(question);
+  }
+
+  private async toView(question: Question): Promise<QuestionView> {
+    const { id, type, answer, expiresAt, tripId, requestId } = question;
+    const handler = this.handler(type);
+    const now = this.clock.now();
+    let { status } = question;
+    // worker до него ещё не дошёл, а отвечать уже поздно или не на что
+    if (status === 'open' && !(await handler.isActual(this.prisma, question))) status = 'closed';
+    else if (status === 'open' && expiresAt <= now) status = 'expired';
+    return {
+      id,
+      type,
+      status,
+      answer,
+      options: [...handler.answers(question)],
+      expiresAt: expiresAt.toISOString(),
+      now: now.toISOString(),
+      tripId,
+      requestId,
+      ...(await handler.view(this.prisma, question)),
+    };
   }
 
   /** Срок вышел. Зовёт worker. */
@@ -214,3 +250,5 @@ function requireKnown(answers: readonly string[], answer: string): void {
   if (!answers.includes(answer))
     throw new AppError('VALIDATION', { fields: [{ path: 'answer', code: 'custom' }] });
 }
+
+const ownedBy = (userId: string) => ({ OR: [{ userId }, { request: { userId } }] });

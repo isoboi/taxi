@@ -87,16 +87,20 @@ export class DriverCancelService {
       reason,
       comment,
       actor,
+      isCounted = true,
     }: {
       reason: CancelReason;
       comment?: string | undefined;
       actor: TripEventInput['actor'];
+      /** CANC-13: отказ на вопрос «Ехать ли с тремя» в счёт не идёт. */
+      isCounted?: boolean;
     },
   ): Promise<TripCancel> {
     const trip = await tx.trip.findUniqueOrThrow({ where: { id: tripId } });
     const { driverId } = trip;
     if (!driverId) throw new Error(`Поездка ${tripId} без водителя`);
-    const result = await this.blocks.record(tx, driverId, { tripId, reason, comment });
+    const cancellation = { tripId, reason, comment, isCounted };
+    const result = await this.blocks.record(tx, driverId, cancellation);
     const { version } = await this.trips.settle(
       tx,
       tripId,

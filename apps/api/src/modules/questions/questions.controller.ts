@@ -1,5 +1,11 @@
-import { Body, Controller, HttpCode, Param, Post } from '@nestjs/common';
-import { type Answer, type Answered, answerSchema } from '@taxi/shared';
+import { Body, Controller, Get, HttpCode, Param, Post } from '@nestjs/common';
+import {
+  type Answer,
+  type Answered,
+  answerSchema,
+  type QuestionList,
+  type QuestionView,
+} from '@taxi/shared';
 import { z } from 'zod';
 import { IdempotencyService, OptionalIdempotencyKey } from '../../common/idempotency.js';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe.js';
@@ -12,6 +18,19 @@ export class QuestionsController {
     private readonly questions: QuestionsService,
     private readonly idempotency: IdempotencyService,
   ) {}
+
+  @Get()
+  list(@CurrentUser() user: AuthUser): Promise<QuestionList> {
+    return this.questions.list(user.id);
+  }
+
+  @Get(':id')
+  one(
+    @CurrentUser() user: AuthUser,
+    @Param('id', new ZodValidationPipe(z.uuid().toLowerCase())) id: string,
+  ): Promise<QuestionView> {
+    return this.questions.one(id, user.id);
+  }
 
   @Post(':id/answer')
   @HttpCode(200)

@@ -35,8 +35,9 @@ beforeAll(async () => {
     done.push(text);
     return Promise.resolve();
   };
-  questions.register('time_offer', {
+  questions.register('in_car', {
     answers: () => ['yes', 'no'],
+    view: () => Promise.reject(new Error('экрана нет')),
     isActual: (_, { id }) => Promise.resolve(id !== stale),
     reminders: ({ confirm_push2_min, confirm_sms_min }) => ({
       pushMin: confirm_push2_min,
@@ -77,7 +78,7 @@ async function asked() {
   const tripId = trip?.id ?? '';
   const ask = () =>
     prisma.$transaction((tx) =>
-      questions.ask(tx, { type: 'time_offer', tripId, requestId, answerMin: 15 }),
+      questions.ask(tx, { type: 'in_car', tripId, requestId, answerMin: 15 }),
     );
   const id = (await ask())?.id ?? '';
   return { who, id, tripId, ask };
