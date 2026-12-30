@@ -1,0 +1,121 @@
+import { type HttpInterceptorFn, HttpResponse, HttpErrorResponse } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { TestBed } from '@angular/core/testing';
+import { MATERIAL_ANIMATIONS } from '@angular/material/core';
+import { Router } from '@angular/router';
+import { ERROR_STATUS, type ErrorCode, type StaffRole, type StaffStep } from '@taxi/shared';
+import { defer, of, throwError } from 'rxjs';
+import { App } from '../app/app';
+import { appConfig } from '../app/app.config';
+
+export interface Sent {
+  method: string;
+  path: string;
+  body: unknown;
+}
+type Answer = object | null | ErrorCode | 'DOWN' | { code: ErrorCode; details: object };
+
+/** Сервер понарошку: ответ на «GET /staff» можно поменять посреди теста. */
+export function fakeServer(answers: Record<string, Answer | ((sent: Sent) => Answer)>) {
+  const sent: Sent[] = [];
+  const refuse = (code: ErrorCode, details = {}) =>
+    throwError(
+      () =>
+        new HttpErrorResponse({
+          status: ERROR_STATUS[code],
+          error: { code, message: 'для журнала', details },
+        }),
+    );
+  const interceptor: HttpInterceptorFn = ({ method, url, body }) =>
+    defer(() => {
+      const request = { method, path: url.replace('/v1/admin', ''), body };
+      sent.push(request);
+      const found = answers[`${method} ${request.path}`];
+      const answer = typeof found === 'function' ? found(request) : found;
+      if (answer === undefined) throw new Error(`Нет ответа на ${method} ${request.path}`);
+      if (answer === 'DOWN') return throwError(() => new HttpErrorResponse({ status: 0 }));
+      if (typeof answer === 'string') return refuse(answer as ErrorCode);
+      if (answer && 'code' in answer && 'details' in answer)
+        return refuse(answer.code as ErrorCode, answer.details as object);
+      return of(new HttpResponse({ status: 200, body: answer }));
+    });
+  return { answers, sent, interceptor };
+}
+export type FakeServer = ReturnType<typeof fakeServer>;
+
+let ids = 0;
+export const worker = (role: StaffRole, extra: object = {}) => ({
+  id: `00000000-0000-4000-8000-${String(++ids).padStart(12, '0')}`,
+  login: `login${ids}`,
+  name: `Сотрудник ${ids}`,
+  role,
+  isActive: true,
+  hasTotp: true,
+  createdAt: '2030-01-10T07:00:00.000Z',
+  ...extra,
+});
+export const session = (staff: object, next: StaffStep = null) => ({
+  staff,
+  next,
+  expiresAt: '2030-01-10T19:00:00.000Z',
+});
+
+/** Вся админка целиком, как в main.ts, только сервер понарошку. */
+export async function openAdmin(server: FakeServer, url: string) {
+  TestBed.configureTestingModule({
+    providers: [
+      ...appConfig.providers,
+      { provide: MATERIAL_ANIMATIONS, useValue: { animationsDisabled: true } },
+      provideHttpClient(withInterceptors([server.interceptor])),
+    ],
+  });
+  const fixture = TestBed.createComponent(App);
+  const root = document.body;
+  const router = TestBed.inject(Router);
+  const settle = async () => {
+    // ответ сервера, переход и перерисовка идут друг за другом
+    for (let i = 0; i < 5; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      await fixture.whenStable();
+    }
+  };
+  const go = async (to: string) => {
+    await router.navigateByUrl(to);
+    await settle();
+  };
+  await go(url);
+
+  const button = (name: string, within: Element = root) => {
+    const found = [...within.querySelectorAll('button, a')].filter(
+      (one) => one.textContent.trim() === name,
+    );
+    const last = found.at(-1);
+    if (!last) throw new Error(`Нет кнопки «${name}»`);
+    return last as HTMLButtonElement;
+  };
+  return {
+    router,
+    settle,
+    go,
+    button,
+    text: () => root.textContent.replace(/\s+/g, ' '),
+    has: (name: string) =>
+      [...root.querySelectorAll('button, a')].some((one) => one.textContent.trim() === name),
+    row: (name: string) => {
+      const found = [...root.querySelectorAll('tr')].find((one) => one.textContent.includes(name));
+      if (!found) throw new Error(`Нет строки «${name}»`);
+      return found;
+    },
+    click: async (name: string, within?: Element) => {
+      button(name, within).click();
+      await settle();
+    },
+    type: async (name: string, value: string) => {
+      const field = root.querySelector<HTMLInputElement>(`[name="${name}"]`);
+      if (!field) throw new Error(`Нет поля ${name}`);
+      field.value = value;
+      field.dispatchEvent(new Event('input'));
+      await settle();
+    },
+  };
+}

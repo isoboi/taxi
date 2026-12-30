@@ -128,7 +128,7 @@ describe('роли', () => {
     ['GET', '/staff', ['admin']],
     ['POST', '/staff', ['admin'], { login: '!', name: '', role: 'admin' }],
     ['PATCH', '/staff/:id', ['admin'], { name: 'Кто-то' }],
-    ['POST', '/staff/:id/reset', ['admin']],
+    ['POST', '/staff/:id/reset', ['admin'], { reason: 'Проверка' }],
     ['GET', '/audit', ['admin']],
   ];
 
@@ -174,7 +174,10 @@ describe('роли', () => {
     expect((await files()).status).toBe(404);
     await as('admin', 'PATCH', `/staff/${worker.id}`, { role: 'dispatcher' });
     expect((await files()).status).toBe(403);
-    await as('admin', 'PATCH', `/staff/${worker.id}`, { isActive: false });
+    await as('admin', 'PATCH', `/staff/${worker.id}`, {
+      isActive: false,
+      reason: 'Уволился',
+    });
     expect((await files()).status).toBe(401);
     await as('admin', 'PATCH', `/staff/${worker.id}`, { isActive: true });
     expect((await files()).status).toBe(401);
@@ -334,14 +337,23 @@ describe('сотрудники', () => {
 
   it('STAFF-3: сброс закрывает входы и отключает код', async () => {
     const worker = await signInStaff(server, prisma, 'dispatcher');
-    const reply = await as('admin', 'POST', `/staff/${worker.id}/reset`);
+    expect(code(await as('admin', 'POST', `/staff/${worker.id}/reset`, {}))).toBe('VALIDATION');
+    const reply = await as('admin', 'POST', `/staff/${worker.id}/reset`, {
+      reason: 'Новый телефон',
+    });
+    expect((await audit(`?entityId=${worker.id}`)).items[0]).toMatchObject({
+      action: 'staff.reset',
+      reason: 'Новый телефон',
+    });
     expect(staffAccessSchema.parse(reply.json).staff.hasTotp).toBe(false);
     expect((await askAdmin(server, worker.cookie, 'GET', '/drivers')).status).toBe(401);
   });
 
   it('STAFF-4: себя не выключить и роль с себя не снять, имя сменить можно', async () => {
     const path = `/staff/${workers.admin.id}`;
-    expect(code(await as('admin', 'PATCH', path, { isActive: false }))).toBe('FORBIDDEN');
+    expect(code(await as('admin', 'PATCH', path, { isActive: false }))).toBe('VALIDATION');
+    const off = { isActive: false, reason: 'Ухожу' };
+    expect(code(await as('admin', 'PATCH', path, off))).toBe('FORBIDDEN');
     expect(code(await as('admin', 'PATCH', path, { role: 'moderator' }))).toBe('FORBIDDEN');
     expect(code(await as('admin', 'PATCH', path, {}))).toBe('VALIDATION');
     const reply = await as('admin', 'PATCH', path, { name: 'Главный', role: 'admin' });
@@ -359,7 +371,10 @@ describe('сотрудники', () => {
       await signInStaff(server, prisma, 'admin'),
     ];
     const off = (who: Worker, whom: Worker) =>
-      askAdmin(server, who.cookie, 'PATCH', `/staff/${whom.id}`, { isActive: false });
+      askAdmin(server, who.cookie, 'PATCH', `/staff/${whom.id}`, {
+        isActive: false,
+        reason: 'Проверка',
+      });
     const statuses = (await Promise.all([off(a, b), off(b, a)])).map(({ status }) => status);
     expect(statuses.filter((status) => status === 200)).toHaveLength(1);
     expect(await prisma.staff.count({ where: { id: { in: [a.id, b.id] }, isActive: true } })).toBe(

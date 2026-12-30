@@ -2,6 +2,7 @@ import { Body, Controller, Get, HttpCode, Param, Patch, Post } from '@nestjs/com
 import {
   type CreateStaff,
   createStaffSchema,
+  resetStaffSchema,
   type StaffAccess,
   type StaffView,
   type UpdateStaff,
@@ -48,7 +49,8 @@ export class AdminStaffController {
   reset(
     @CurrentStaff() { staff }: AuthStaff,
     @Param('id', idParam) id: string,
+    @Body(new ZodValidationPipe(resetStaffSchema)) { reason }: { reason: string },
   ): Promise<StaffAccess> {
-    return this.staff.reset(staff.id, id);
+    return this.staff.reset(staff.id, id, reason);
   }
 }

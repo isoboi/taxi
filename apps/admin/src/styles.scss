@@ -1,3 +1,108 @@
+@use '@angular/material' as mat;
+
+// те же файлы, что в телефонах: чужих серверов со шрифтами в админке нет
+@font-face {
+  font-family: Onest;
+  font-weight: 400;
+  src: url('@expo-google-fonts/onest/400Regular/Onest_400Regular.ttf') format('truetype');
+}
+@font-face {
+  font-family: Onest;
+  font-weight: 600;
+  src: url('@expo-google-fonts/onest/600SemiBold/Onest_600SemiBold.ttf') format('truetype');
+}
+@font-face {
+  font-family: Onest;
+  font-weight: 700;
+  src: url('@expo-google-fonts/onest/700Bold/Onest_700Bold.ttf') format('truetype');
+}
+
+// переменные --bg, --text и другие ставит core/theme.ts из packages/tokens
+html {
+  color-scheme: light;
+  @include mat.theme(
+    (
+      color: mat.$azure-palette,
+      typography: (
+        plain-family: Onest,
+        brand-family: Onest,
+        medium-weight: 600,
+      ),
+      density: -1,
+    )
+  );
+  @include mat.theme-overrides(
+    (
+      primary: var(--selected),
+      on-primary: var(--onSelected),
+      surface: var(--card),
+      surface-container: var(--card),
+      surface-container-high: var(--card),
+      surface-container-highest: var(--soft),
+      on-surface: var(--text),
+      on-surface-variant: var(--muted),
+      outline: var(--seatLine),
+      outline-variant: var(--line),
+      error: var(--dangerText),
+      secondary-container: var(--soft),
+      on-secondary-container: var(--text),
+    )
+  );
+}
+
 body {
   margin: 0;
+  min-width: 1280px;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+  font: 400 16px/1.35 Onest;
+}
+
+h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.error {
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: var(--errorBg);
+  color: var(--errorText);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+
+  p {
+    margin: 0;
+  }
+}
+
+// Material сам ставит окну display: block
+mat-dialog-content.form {
+  display: flex;
+  padding-top: 8px;
+}
+
+button.danger {
+  @include mat.button-overrides(
+    (
+      filled-container-color: var(--danger),
+      filled-label-text-color: var(--onDanger),
+    )
+  );
 }

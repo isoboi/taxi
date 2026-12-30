@@ -273,7 +273,7 @@ COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/apps/admin/dist/admin/browser /usr/share/nginx/html
 ```
 
-В `docker/nginx.conf`: `/api/` и `/socket.io/` проксируются на `api:3000` (для второго нужны заголовки `Upgrade`), остальное отдаёт `index.html`. Адрес `/api/v1/...` приходит на сервер как `/v1/...`. В `.dockerignore`: `node_modules`, `dist`, `.expo`, `.env`, `.git`, папки `android` и `ios`.
+В `docker/nginx.conf`: `/v1/` и `/socket.io/` проксируются на `api:3000` (для второго нужны заголовки `Upgrade`), остальное отдаёт `index.html`. Адрес запроса не меняем: cookie входа сотрудника выдана для `/v1/admin`. При разработке то же делает `apps/admin/proxy.conf.json`. В `.dockerignore`: `node_modules`, `dist`, `.expo`, `.env`, `.git`, папки `android` и `ios`.
 
 - pnpm не запускает установочные скрипты пакетов сам. Нужным (`prisma`, `@prisma/engines`, `esbuild`) разрешить в `pnpm-workspace.yaml`.
 - Скрипты `@taxi/api`: `db:migrate` (`prisma migrate dev`), `db:deploy` (`prisma migrate deploy`), `db:seed` (`prisma db seed`). В корне есть команды с теми же именами.

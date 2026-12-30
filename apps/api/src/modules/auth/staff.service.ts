@@ -71,15 +71,16 @@ export class StaffService {
         entityId: id,
         before: shown(old),
         after: shown(staff),
+        reason: input.reason,
       });
       return toStaffView(staff);
     });
   }
 
   /** STAFF-3: потерял телефон или забыл пароль. */
-  async reset(actorId: string, id: string): Promise<StaffAccess> {
+  async reset(actorId: string, id: string, reason: string): Promise<StaffAccess> {
     const fresh = await this.temporary();
-    return this.change(actorId, (tx) => this.resetIn(tx, actorId, id, fresh));
+    return this.change(actorId, (tx) => this.resetIn(tx, actorId, id, fresh, reason));
   }
 
   /** Команда на сервере: единственный администратор сам себе в админке не поможет. */
@@ -97,7 +98,7 @@ export class StaffService {
     actorId: string,
     id: string,
     { temporaryPassword, passwordHash }: Awaited<ReturnType<StaffService['temporary']>>,
-    reason?: string,
+    reason: string,
   ): Promise<StaffAccess> {
     await lockStaff(tx, id);
     const staff = await tx.staff.update({

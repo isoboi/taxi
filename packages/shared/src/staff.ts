@@ -74,15 +74,21 @@ export const createStaffSchema = z.object({
 });
 export type CreateStaff = z.infer<typeof createStaffSchema>;
 
+const staffReasonSchema = z.string().trim().min(1).max(300);
 /** PATCH /admin/staff/{id} */
 export const updateStaffSchema = z
   .object({
     name: staffNameSchema.optional(),
     role: staffRoleSchema.optional(),
     isActive: z.boolean().optional(),
+    reason: staffReasonSchema.optional(),
   })
-  .refine((body) => Object.values(body).some((value) => value !== undefined));
+  .refine(({ name, role, isActive }) => [name, role, isActive].some((one) => one !== undefined))
+  .refine(({ isActive, reason }) => isActive !== false || reason, { path: ['reason'] });
 export type UpdateStaff = z.infer<typeof updateStaffSchema>;
+
+/** POST /admin/staff/{id}/reset */
+export const resetStaffSchema = z.object({ reason: staffReasonSchema });
 
 /** Временный пароль сервер показывает один раз и открытым не хранит. */
 export const staffAccessSchema = z.object({ staff: staffSchema, temporaryPassword: z.string() });

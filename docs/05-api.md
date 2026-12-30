@@ -190,7 +190,7 @@ REST для действий, WebSocket для обновлений. Схемы 
 
 ## 5. Админка
 
-Вход в cookie (`HttpOnly`, `SameSite=Strict`), живёт `staff_session_hours`. Админка отправляет запросы с `credentials: 'include'`. Изменения принимаем только с адреса `ADMIN_URL` (заголовок `Origin`), иначе `FORBIDDEN`.
+Вход в cookie (`HttpOnly`, `SameSite=Strict`), живёт `staff_session_hours`. Админка и сервер стоят на одном адресе (`/v1`), поэтому браузер прикладывает cookie сам. Изменения принимаем только с адреса `ADMIN_URL` (заголовок `Origin`), иначе `FORBIDDEN`.
 
 | Метод входа | |
 |---|---|
@@ -225,7 +225,7 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `GET /admin/ledger`, `POST /admin/ledger/correction` | админ |
 | `GET,PATCH /admin/complaints`, `/sos` | диспетчер, админ |
 | `GET,PATCH /admin/settings` | админ |
-| `GET,POST,PATCH /admin/staff`, `POST /admin/staff/{id}/reset` | админ. Временный пароль приходит один раз, `Idempotency-Key` не принимаем: он сохранил бы пароль |
+| `GET,POST,PATCH /admin/staff`, `POST /admin/staff/{id}/reset` | админ. Для выключения и сброса обязательна `reason`, она в журнале. Временный пароль приходит один раз, `Idempotency-Key` не принимаем: он сохранил бы пароль |
 | `GET /admin/audit?staffId=&action=&entity=&entityId=&from=&to=` | админ |
 
 ## 6. WebSocket
