@@ -7,12 +7,14 @@ import { ZodValidationPipe } from '../../common/zod-validation.pipe.js';
 import { CurrentStaff, Roles } from '../auth/auth.guard.js';
 import type { AuthStaff } from '../auth/staff-sessions.service.js';
 import { QuestionsService } from '../questions/questions.service.js';
+import { NoDriverService } from '../trips/no-driver.service.js';
 import { RideConfirmService } from '../trips/ride-confirm.service.js';
 
 @Controller('admin')
 export class AdminAttentionController {
   constructor(
     private readonly confirms: RideConfirmService,
+    private readonly noDriver: NoDriverService,
     private readonly questions: QuestionsService,
     private readonly idempotency: IdempotencyService,
     private readonly audit: AuditService,
@@ -20,8 +22,12 @@ export class AdminAttentionController {
 
   @Get('attention')
   @Roles('dispatcher', 'moderator', 'admin')
-  attention(): Promise<Attention> {
-    return this.confirms.attention();
+  async attention(): Promise<Attention> {
+    const found = await Promise.all([this.noDriver.attention(), this.confirms.attention()]);
+    const until = (one: Attention['items'][number]) =>
+      one.type === 'no_driver' ? one.until : one.departsAt;
+    // время в ISO одной длины: порядок строк это порядок времени
+    return { items: found.flat().sort((a, b) => (until(a) < until(b) ? -1 : 1)) };
   }
 
   @Post('questions/:id/answer')

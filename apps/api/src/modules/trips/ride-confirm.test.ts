@@ -132,8 +132,9 @@ const answer = (who: Person, id: string, text: string): Promise<Reply> =>
 const staffAnswer = (id: string, text: string) =>
   askAdmin(server, dispatcher.cookie, 'POST', `/questions/${id}/answer`, { answer: text });
 const attention = async () =>
-  attentionSchema.parse((await askAdmin(server, dispatcher.cookie, 'GET', '/attention')).json)
-    .items;
+  attentionSchema
+    .parse((await askAdmin(server, dispatcher.cookie, 'GET', '/attention')).json)
+    .items.flatMap((one) => (one.type === 'passenger_silent' ? [one] : []));
 const drain = async () => {
   while ((await server.app.get(NotificationSender).sendBatch()) > 0);
 };

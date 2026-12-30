@@ -3,7 +3,6 @@ import type { Attention } from '@taxi/shared';
 import { Clock } from '../../common/clock.js';
 import { eachSafely } from '../../common/each.js';
 import { LiveService } from '../../common/live.service.js';
-import { isNight } from '../../common/night.js';
 import { PrismaService } from '../../common/prisma.service.js';
 import type { Prisma, Question } from '../../generated/prisma/client.js';
 import { toRouteEnd } from '../catalog/route-end.js';
@@ -12,7 +11,7 @@ import { QuestionsService } from '../questions/questions.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { DriverCancelService } from './driver-cancel.service.js';
 import { MatchingService } from './matching.service.js';
-import { askAt, dayOf, MINUTE_MS } from './minutes.js';
+import { askAt, dayOf, isTimeToAsk, MINUTE_MS } from './minutes.js';
 import { missingSeats, QuestionDetailsService } from './question-details.service.js';
 import { RequestsService } from './requests.service.js';
 import { hasDecided, ShortTripService } from './short-trip.service.js';
@@ -130,10 +129,7 @@ export class RideConfirmService implements OnModuleInit {
     const { departsAt, driver, driverConfirmedAt, requests, questions } = trip;
     if (!departsAt || departsAt <= now || requests.length === 0) return [];
     const from = askAt(departsAt, settings);
-    if (now < from) return [];
-    // время назначили уже ночью: до обычных двух часов не будим
-    const usual = departsAt.getTime() - settings.confirm_before_min * MINUTE_MS;
-    if (isNight(now, settings) && now.getTime() < usual) return [];
+    if (!isTimeToAsk(departsAt, now, settings)) return [];
     const isAsked = (asked: Question[]) =>
       asked.some(({ status, askedAt }) => status !== 'closed' && askedAt >= from);
     const riders = requests
@@ -251,7 +247,7 @@ export class RideConfirmService implements OnModuleInit {
   }
 
   /** CONF-4: кому звонит диспетчер. Без аккаунта спросить некому, такой здесь сразу. */
-  async attention(): Promise<Attention> {
+  async attention(): Promise<Attention['items']> {
     const city = { include: { fromCity: true, toCity: true } };
     const rows = await this.prisma.question.findMany({
       where: {
@@ -275,27 +271,25 @@ export class RideConfirmService implements OnModuleInit {
       orderBy: { request: { trip: { departsAt: 'asc' } } },
     });
     const settings = await this.settings.load();
-    return {
-      items: rows.flatMap(({ id, askedAt, request }) => {
-        const trip = request?.trip;
-        if (!request || !trip?.departsAt || askedAt < askAt(trip.departsAt, settings)) return [];
-        const { user, isForOther } = request;
-        return {
-          type: 'passenger_silent' as const,
-          questionId: id,
-          requestId: request.id,
-          tripId: trip.id,
-          departsAt: trip.departsAt.toISOString(),
-          from: toRouteEnd(trip.route.fromCity, trip.fromPlace),
-          to: toRouteEnd(trip.route.toCity, trip.toPlace),
-          seats: request.seats.map(({ seatNo }) => seatNo),
-          riderName: request.riderName,
-          riderPhone: request.riderPhone,
-          bookedBy: isForOther && user ? { name: user.name, phone: user.phone } : null,
-          hasDriver: !isWithoutDriver(trip.status),
-        };
-      }),
-    };
+    return rows.flatMap(({ id, askedAt, request }) => {
+      const trip = request?.trip;
+      if (!request || !trip?.departsAt || askedAt < askAt(trip.departsAt, settings)) return [];
+      const { user, isForOther } = request;
+      return {
+        type: 'passenger_silent' as const,
+        questionId: id,
+        requestId: request.id,
+        tripId: trip.id,
+        departsAt: trip.departsAt.toISOString(),
+        from: toRouteEnd(trip.route.fromCity, trip.fromPlace),
+        to: toRouteEnd(trip.route.toCity, trip.toPlace),
+        seats: request.seats.map(({ seatNo }) => seatNo),
+        riderName: request.riderName,
+        riderPhone: request.riderPhone,
+        bookedBy: isForOther && user ? { name: user.name, phone: user.phone } : null,
+        hasDriver: !isWithoutDriver(trip.status),
+      };
+    });
   }
 }
 

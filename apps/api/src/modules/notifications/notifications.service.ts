@@ -26,6 +26,7 @@ const FOR_OTHER = new Set<NoticeName>([
   'seat_changed',
   'driver_cancelled',
   'request_released',
+  'request_closed',
 ]);
 /** docs/10, раздел 2: SMS всегда, даже если push дошёл. */
 const ALWAYS_SMS = new Set<NoticeName>(['driver_found', 'driver_cancelled']);
@@ -59,7 +60,9 @@ export class NotificationsService {
       | 'trip_full'
       | 'seat_changed'
       | 'driver_cancelled'
-      | 'request_released',
+      | 'request_released'
+      | 'no_driver_alert'
+      | 'request_closed',
     { tripId, mark }: { tripId: string; mark: string | number },
     riders: NoticeRider[],
   ): Promise<void> {
@@ -230,6 +233,9 @@ function questionNotice({ type, requestId }: Pick<Question, 'type' | 'requestId'
       return 'short_surcharge';
     case 'wait_longer':
       return 'short_wait';
+    case 'no_driver_choice':
+    case 'time_offer':
+      return type;
     default:
       throw new Error(`Для вопроса ${type} нет уведомления`);
   }

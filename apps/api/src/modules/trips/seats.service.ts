@@ -15,12 +15,16 @@ import { Clock } from '../../common/clock.js';
 import { PrismaService } from '../../common/prisma.service.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { QuestionsService } from '../questions/questions.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { checkLimits } from './limits.js';
 import { lockSeats, lockUser } from '../../common/locks.js';
 import { dayOf, MINUTE_MS, toDate, toMinute, wantedTime } from './minutes.js';
+import { MatchingService } from './matching.service.js';
+import { RequestsService } from './requests.service.js';
 import { SearchService } from './search.service.js';
 import { FREE } from './seat-state.js';
+import { isWithoutDriver, WAITING } from './statuses.js';
 import {
   isFree,
   isHeldBy,
@@ -44,6 +48,9 @@ export class SeatsService {
     private readonly trips: TripsService,
     private readonly notifications: NotificationsService,
     private readonly search: SearchService,
+    private readonly matching: MatchingService,
+    private readonly requests: RequestsService,
+    private readonly questions: QuestionsService,
   ) {}
 
   /** SEAT-3: просмотр ничего не держит. */
@@ -121,10 +128,13 @@ export class SeatsService {
   }
 
   async take(tx: Tx, tripId: string, userId: string, input: TakeSeats): Promise<TakeResult> {
-    await this.trips.lock(tx, tripId, { userId });
+    const { replaces } = input;
+    if (replaces) await this.lockBoth(tx, tripId, userId, replaces);
+    else await this.trips.lock(tx, tripId, { userId });
     const now = this.clock.now();
     const settings = await this.settings.load(tx);
     const trip = await this.load(tx, tripId);
+    const old = replaces ? await this.replaced(tx, trip, userId, replaces) : null;
     const open = this.openTime(trip, userId, now, settings);
     await this.requireSeats(tx, trip, userId, input.seats, now);
     const seats = trip.seats.filter(
@@ -134,7 +144,13 @@ export class SeatsService {
 
     const time = requestTime(trip, open, input, settings);
     const { rider } = input;
-    await checkLimits(tx, settings, { userId, window: time.window, isForOther: !!rider, now });
+    await checkLimits(tx, settings, {
+      userId,
+      window: time.window,
+      isForOther: !!rider,
+      now,
+      ...(old && { exceptId: old.id }),
+    });
 
     const user = await tx.user.findUniqueOrThrow({ where: { id: userId } });
     const phone = rider?.phone ?? user.phone;
@@ -181,6 +197,12 @@ export class SeatsService {
     if (rider)
       await this.notifications.riderBooked(tx, { requestId, phone, language: user.language });
 
+    // CANC-5: водителя у неё не было, поэтому бесплатно. Место уже есть в новой машине
+    if (old) {
+      await this.requests.leave(tx, old, 'cancelled_by_passenger', `user:${userId}`);
+      await this.questions.close(tx, { requestId: old.id });
+    }
+
     const { status } = await tx.request.findUniqueOrThrow({ where: { id: requestId } });
     return {
       requestId,
@@ -188,6 +210,31 @@ export class SeatsService {
       price: seats.reduce((sum, { price }) => sum + price, 0),
       trip: toTripView(await this.load(tx, tripId), userId, now, settings),
     };
+  }
+
+  /** NODRV-2: в новую машину и из старой одним шагом, иначе человек мог бы остаться без места. */
+  private async lockBoth(tx: Tx, tripId: string, userId: string, id: string): Promise<void> {
+    // маршрут и день не меняются: прочитать их можно до блокировки
+    const request = await tx.request.findFirst({ where: { id, userId } });
+    if (!request) throw new AppError('NOT_FOUND');
+    const day = { routeId: request.routeId, day: dayOf(request) };
+    const also = { OR: [{ id: tripId }, { requests: { some: { id } } }] };
+    await this.matching.lock(tx, day, { userId }, also);
+  }
+
+  private async replaced(tx: Tx, trip: TripRow, userId: string, id: string) {
+    const old = await tx.request.findFirstOrThrow({
+      where: { id, userId },
+      include: { trip: true },
+    });
+    const { tripId, status, routeId, serviceDate } = old;
+    const isSameDay =
+      routeId === trip.routeId && serviceDate.getTime() === trip.serviceDate.getTime();
+    const canLeave =
+      WAITING.some((one) => one === status) && old.trip && isWithoutDriver(old.trip.status);
+    if (!tripId || tripId === trip.id || !isSameDay || !canLeave)
+      throw new AppError('TRIP_CHANGED');
+    return { id, tripId };
   }
 
   private async load(tx: Tx, tripId: string): Promise<TripRow> {

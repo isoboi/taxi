@@ -53,13 +53,28 @@ export function wantedTime(
 }
 
 /**
- * CONF-1, CONF-9: когда спрашиваем «Вы едете?». Ночью люди спят, поэтому о раннем выезде
- * спрашиваем накануне вечером. Кто сел или взял поездку позже, уже подтвердил (CONF-5).
+ * CONF-1, CONF-9: когда спрашиваем о выезде. Ночью люди спят, поэтому о раннем спрашиваем
+ * накануне вечером. Кто сел или взял поездку позже, уже подтвердил (CONF-5).
  */
-export function askAt(departsAt: Date, settings: Settings): Date {
-  const at = new Date(departsAt.getTime() - settings.confirm_before_min * MINUTE_MS);
+export function askAt(
+  departsAt: Date,
+  settings: Settings,
+  beforeMin = settings.confirm_before_min,
+): Date {
+  const at = new Date(departsAt.getTime() - beforeMin * MINUTE_MS);
   if (!isNight(at, settings)) return at;
   const evening = toMinutes(settings.confirm_evening_at);
   const today = atDushanbe(serviceDay(at), evening);
   return today <= at ? today : atDushanbe(addDays(serviceDay(at), -1), evening);
+}
+
+/** Пора ли спрашивать. Повод появился уже ночью: до обычного срока не будим. */
+export function isTimeToAsk(
+  departsAt: Date,
+  now: Date,
+  settings: Settings,
+  beforeMin = settings.confirm_before_min,
+): boolean {
+  if (now < askAt(departsAt, settings, beforeMin)) return false;
+  return !isNight(now, settings) || now.getTime() >= departsAt.getTime() - beforeMin * MINUTE_MS;
 }

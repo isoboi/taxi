@@ -140,16 +140,17 @@ export class MatchingService {
     targetId: string,
     seats: SeatPlan,
     actor: TripEventInput['actor'],
+    { reason = 'driver_took', seen }: { reason?: string; seen?: string } = {},
   ): Promise<void> {
     const { id: requestId, tripId: sourceId } = request;
     if (!sourceId) throw new Error(`Заявка ${requestId} без поездки`);
     await tx.tripSeat.updateMany({ where: { requestId }, data: VACATED });
     await tx.request.update({ where: { id: requestId }, data: { tripId: targetId } });
-    await this.seat(tx, targetId, seats, [request]);
+    await this.seat(tx, targetId, seats, [request], seen);
     await this.trips.settle(tx, sourceId, {
       type: 'left',
       actor,
-      data: { requestId, reason: 'driver_took', into: targetId },
+      data: { requestId, reason, into: targetId },
     });
   }
 
@@ -194,7 +195,8 @@ export class MatchingService {
     };
   }
 
-  private load(tx: Tx, day: ServiceDay): Promise<Row[]> {
+  /** Поездки дня, куда ещё можно сесть. */
+  load(tx: Tx, day: ServiceDay): Promise<Row[]> {
     return tx.trip.findMany({ where: this.open(day), include, orderBy: { id: 'asc' } });
   }
 
@@ -271,6 +273,16 @@ export function seatsIn(
 ): SeatPlan | null {
   const at = toMinute(departsAt);
   if (!intersect(toWindow(request), { start: at, end: at })) return null;
+  return seatsBeside(car, request, source, now);
+}
+
+/** То же, но время не смотрим: другое время человеку только предложат (TIME-5). */
+export function seatsBeside(
+  car: Row,
+  request: RequestRow,
+  source: Pick<Row, 'fromPlaceId' | 'toPlaceId'>,
+  now: Date,
+): SeatPlan | null {
   // MEET-2: место встречи у человека не меняется
   if (source.fromPlaceId !== car.fromPlaceId || source.toPlaceId !== car.toPlaceId) return null;
   const { riders, blockedSeats } = toCandidate(car, now);

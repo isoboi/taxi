@@ -16,6 +16,10 @@ export const payloadSchema = z.object({
   departsAt: z.string().nullable().optional(),
   /** Доплата за одно место. */
   surcharge: z.number().optional(),
+  /** До какого времени ищем водителя. Срок сдвинулся: вопрос уже о другом. */
+  until: z.string().optional(),
+  /** Сколько заплатит в предложенной машине: место там ещё не его. */
+  price: z.number().optional(),
 });
 export const payloadOf = ({ payload }: Question) => payloadSchema.parse(payload);
 
@@ -34,13 +38,13 @@ const include = {
 export class QuestionDetailsService {
   async load(tx: Tx, question: Question): Promise<QuestionDetails> {
     const { requestId, tripId, askedAt } = question;
-    const { surcharge, departsAt } = payloadOf(question);
+    const { surcharge, departsAt, price: offered } = payloadOf(question);
     const trip = await tx.trip.findUniqueOrThrow({ where: { id: tripId ?? '' }, include });
     const mine = requestId
       ? await tx.request.findUniqueOrThrow({ where: { id: requestId }, include: { seats: true } })
       : null;
     const seats = mine ? mine.seats : trip.requests.flatMap((one) => one.seats);
-    const price = priceOf(seats) + trip.surcharge * seats.length;
+    const price = offered ?? priceOf(seats) + trip.surcharge * seats.length;
     return {
       from: toRouteEnd(trip.route.fromCity, trip.fromPlace),
       to: toRouteEnd(trip.route.toCity, trip.toPlace),

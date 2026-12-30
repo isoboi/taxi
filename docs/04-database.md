@@ -399,6 +399,7 @@ model Trip {
   driverConfirmedAt DateTime?  @db.Timestamptz(3)
   commissionRate    Int?
   surcharge         Int        @default(0)
+  alertedFor        DateTime?  // о каком выезде без водителя уже написали
   fromPlaceId       String     @db.Uuid
   toPlaceId         String     @db.Uuid
   waybillNumber     String?

@@ -84,7 +84,7 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `GET /trips/{id}` | Для показа перед выбором места. В поездку сесть уже нельзя и человек не в ней: `NOT_FOUND` |
 | `POST /trips/{id}/hold` | `{ seats: [4] }` → `{ now, expiresAt, seats }`, `seats` это все 4 места. Новый вызов заменяет прошлый выбор, и в другой машине тоже (`SEAT-14`) |
 | `DELETE /trips/{id}/hold` | Отпустить → `204` |
-| `POST /trips/{id}/take` | `{ seats, seenTime: { start, end }, search?: { time, shift }, rider?: { name, phone } }` → `{ requestId, status, price, trip }` |
+| `POST /trips/{id}/take` | `{ seats, seenTime: { start, end }, search?: { time, shift }, rider?: { name, phone }, replaces? }` → `{ requestId, status, price, trip }`. `replaces`: своя заявка без водителя на тот же день, она закроется («Другая машина», `NODRV-2`). У неё уже есть водитель: `TRIP_CHANGED` |
 | `POST /requests` | Своя или срочная заявка → заявка |
 | `GET /requests?scope=active\|past` | «Мои поездки»: впереди от старых заявок к новым, прошлые наоборот |
 | `GET /requests/{id}` | Всё для экранов 5 и 6. Номер машины и телефон водителя добавит T-301 |
@@ -93,7 +93,7 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `POST /requests/{id}/cancel` | `{ acceptNoShow? }` → заявка. Отмена уже не бесплатна, а `acceptNoShow` не `true`: `TRIP_CHANGED`, нужно показать предупреждение заново. Повторная отмена отвечает так же |
 | `POST /requests/{id}/agree-short` | «Выехать втроём», `SHORT-5`. `{ agree }` → заявка, `false`: передумал. Водитель уже есть или занято не три места: `TRIP_CHANGED`. Показывать ли кнопку и сумму, говорит `short` в заявке |
 | `GET /questions`, `GET /questions/{id}` | На что ответить сейчас и один вопрос для экрана: `options` это ответы, которые примет сервер, `price` и `surchargePrice` суммы, `others` ответы попутчиков без имён |
-| `POST /questions/{id}/answer` | `{ answer }` → `{ id, answer }`, ответ на любой вопрос. Повторный ответ возвращает первый. Срок вышел, вопрос закрыт или поездка изменилась: `QUESTION_CLOSED`. «Вы едете?»: пассажир `yes` или `no`, водитель только `yes`, отказывается он через `/driver/trips/{id}/cancel` (`CANC-20`). «Ехать ли с тремя?»: `go`, `surcharge`, `wait_30`, `wait_60` (минуты из `short_wait_min`), `refuse`. Доплата и ожидание: `yes` или `no` |
+| `POST /questions/{id}/answer` | `{ answer }` → `{ id, answer }`, ответ на любой вопрос. Повторный ответ возвращает первый. Срок вышел, вопрос закрыт или поездка изменилась: `QUESTION_CLOSED`. «Вы едете?»: пассажир `yes` или `no`, водитель только `yes`, отказывается он через `/driver/trips/{id}/cancel` (`CANC-20`). «Ехать ли с тремя?»: `go`, `surcharge`, `wait_30`, `wait_60` (минуты из `short_wait_min`), `refuse`. Доплата, ожидание и другое время: `yes` или `no`. «Водителя пока нет»: `later` или `cancel`, а для «Другой машины» `alternatives` в вопросе и `take` с `replaces` |
 | `POST /trips/{id}/share` | → `{ url }` |
 | `POST /trips/{id}/reviews` | `{ targetId, stars, tags, comment }` |
 | `POST /trips/{id}/complaints` | `{ text }` |
@@ -212,7 +212,7 @@ REST для действий, WebSocket для обновлений. Схемы 
 | Метод | Права |
 |---|---|
 | `GET /admin/summary` | все. Будет в T-408 |
-| `GET /admin/attention` | все. Пока только пассажиры, которые промолчали на «Вы едете?», остальное добавит T-408 |
+| `GET /admin/attention` | все. `passenger_silent`: промолчал на «Вы едете?». `no_driver`: нужен водитель, срочные сразу (`NODRV-1`, `NODRV-3`). Остальное добавит T-408 |
 | `POST /admin/requests/search`, `POST /admin/requests` | диспетчер, админ |
 | `POST /admin/trips/{id}/hold`, `DELETE /admin/trips/{id}/hold` | диспетчер, админ. Место держит сотрудник |
 | `GET /admin/trips`, `GET /admin/trips/{id}` | диспетчер, админ |

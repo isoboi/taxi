@@ -37,6 +37,20 @@ export const NOTICES = {
     hasSms: true,
   },
   short_wait: { app: 'passenger', channelId: 'important', isQuietAtNight: false, hasSms: true },
+  no_driver_alert: {
+    app: 'passenger',
+    channelId: 'important',
+    isQuietAtNight: false,
+    hasSms: true,
+  },
+  no_driver_choice: {
+    app: 'passenger',
+    channelId: 'important',
+    isQuietAtNight: false,
+    hasSms: true,
+  },
+  time_offer: { app: 'passenger', channelId: 'important', isQuietAtNight: false, hasSms: true },
+  request_closed: { app: 'passenger', channelId: 'important', isQuietAtNight: false, hasSms: true },
   driver_cancelled: {
     app: 'passenger',
     channelId: 'important',

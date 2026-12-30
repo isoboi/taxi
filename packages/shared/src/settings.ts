@@ -22,6 +22,7 @@ export const settingsSchema = z.object({
   urgent_choice_before_min: positive,
   urgent_free_cancel_min: whole,
   found_free_cancel_min: whole,
+  later_search_min: whole,
   min_lead_min: whole,
   board_wait_min: whole,
   in_car_answer_min: positive,

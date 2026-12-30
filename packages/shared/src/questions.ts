@@ -16,24 +16,45 @@ export type Answered = z.infer<typeof answeredSchema>;
 export const staffAnswerSchema = z.object({ answer: z.enum(['yes', 'no', 'keep']) });
 export type StaffAnswer = z.infer<typeof staffAnswerSchema>;
 
-/** GET /admin/attention. Ближайший выезд сверху. */
+const needsHelp = z.object({
+  tripId: z.uuid(),
+  from: routeEndSchema,
+  to: routeEndSchema,
+});
+/** GET /admin/attention. Самое срочное сверху. */
 export const attentionSchema = z.object({
   items: z.array(
-    z.object({
-      type: z.literal('passenger_silent'),
-      questionId: z.uuid(),
-      requestId: z.uuid(),
-      tripId: z.uuid(),
-      departsAt: z.iso.datetime(),
-      from: routeEndSchema,
-      to: routeEndSchema,
-      seats: z.array(z.number().int()),
-      riderName: z.string(),
-      riderPhone: z.string(),
-      /** Записал другой человек: в приложении молчал он. */
-      bookedBy: z.object({ name: z.string(), phone: z.string().nullable() }).nullable(),
-      hasDriver: z.boolean(),
-    }),
+    z.discriminatedUnion('type', [
+      /** CONF-4: не ответил на «Вы едете?». */
+      needsHelp.extend({
+        type: z.literal('passenger_silent'),
+        questionId: z.uuid(),
+        requestId: z.uuid(),
+        departsAt: instant,
+        seats: z.array(z.int()),
+        riderName: z.string(),
+        riderPhone: z.string(),
+        /** Записал другой человек: в приложении молчал он. */
+        bookedBy: z.object({ name: z.string(), phone: z.string().nullable() }).nullable(),
+        hasDriver: z.boolean(),
+      }),
+      /** NODRV-1, NODRV-3: нужен водитель. */
+      needsHelp.extend({
+        type: z.literal('no_driver'),
+        /** null: точного времени ещё нет, есть только крайний срок. */
+        departsAt: instant.nullable(),
+        until: instant,
+        isUrgent: z.boolean(),
+        riders: z.array(
+          z.object({
+            requestId: z.uuid(),
+            name: z.string(),
+            phone: z.string(),
+            seats: z.array(z.int()),
+          }),
+        ),
+      }),
+    ]),
   ),
 });
 export type Attention = z.infer<typeof attentionSchema>;

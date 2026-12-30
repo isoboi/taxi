@@ -136,6 +136,8 @@ export class RequestsService {
     const { id, tripId } = request;
     if (!tripId) throw new Error(`Заявка ${id} без поездки`);
     const chosen = request.seats.filter(({ isLocked }) => isLocked).map(({ seatNo }) => seatNo);
+    // эти вопросы были о прежнем времени и прежней поездке
+    await this.questions.close(tx, { requestId: id, type: { not: 'ride_confirm' } });
     await tx.tripSeat.updateMany({ where: { requestId: id }, data: VACATED });
     await tx.request.update({
       where: { id },

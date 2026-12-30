@@ -121,6 +121,8 @@ export const takeSeatsSchema = z.object({
   seenTime: tripWindowSchema,
   /** SEAT-11: заказ другому. */
   rider: z.object({ name: personNameSchema, phone: phoneSchema }).optional(),
+  /** «Другая машина» (NODRV-2): эта заявка без водителя закроется, место сменится сразу. */
+  replaces: z.uuid().toLowerCase().optional(),
 });
 export type TakeSeats = z.infer<typeof takeSeatsSchema>;
 export const takeResultSchema = z.object({

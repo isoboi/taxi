@@ -85,7 +85,7 @@ SELECT pg_advisory_xact_lock(hashtextextended($1 || ':' || $2, 0)); -- routeId, 
 - Вопросы: `QuestionsService` в `modules/questions`. Модуль, которому нужен вопрос, регистрирует обработчик: какие ответы, что блокировать, что делать после ответа и после срока.
 - Время на ответ считаем от момента, когда спросили, даже если `worker` опоздал. После срока ответ не принимаем: `QUESTION_CLOSED`.
 
-Уже работают `hold-expire`, `merge-days`, `cleanup` и все `ride-confirm-*` (`ride-confirm.service.ts`). Остальное добавят T-405 и этап 5.
+Уже работают все строки таблицы до `time-offer-expire`, `merge-days` и `cleanup`. Код: `ride-confirm.service.ts`, `short-trip.service.ts`, `no-driver.service.ts`, `time-offers.service.ts`. Остальное добавит этап 5.
 
 | Задача | Когда | Что делает |
 |---|---|---|
@@ -97,7 +97,8 @@ SELECT pg_advisory_xact_lock(hashtextextended($1 || ':' || $2, 0)); -- routeId, 
 | `no-driver-alert` | выезд − `no_driver_alert_before_min` | В очередь диспетчера |
 | `no-driver-choice` | выезд − `no_driver_choice_before_min` | Вопрос пассажирам: позже, другая машина, отмена |
 | `no-match-choice` | конец промежутка − `no_driver_choice_before_min` (срочная: − `urgent_choice_before_min`) | Точного времени нет: вопрос `no_driver_choice` (`NODRV-4`) |
-| `no-match-close` | конец промежутка | Точного времени и ответа нет: `cancelled_by_service` |
+| `no-match-close` | выезд или конец промежутка | Водителя нет: `cancelled_by_service`, сообщение `request_closed` |
+| `time-offer-ask` | раз в минуту | Есть машина не дальше `offer_gap_min`: вопрос пассажиру (`TIME-5`) |
 | `short-trip-ask` | выезд − `confirm_before_min` | 3 из 4: сначала вопрос водителю |
 | `time-offer-expire` | + `time_offer_min` | Заявка остаётся в поиске |
 | `in-car-expire` | + `in_car_answer_min` | Неявка остаётся |

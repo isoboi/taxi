@@ -113,7 +113,7 @@ export class NoticeComposer {
         })
       : null;
     // об ушедшем сообщаем как раз потому, что заявки больше нет
-    const isGone = type === 'request_released';
+    const isGone = type === 'request_released' || type === 'request_closed';
     if (params.requestId && (!request || (!isGone && !isActive(request.status))))
       return 'заявки нет';
     const tripId = params.tripId ?? request?.tripId;
@@ -172,6 +172,26 @@ export class NoticeComposer {
         until,
       };
     }
+    if (type === 'no_driver_choice') {
+      // спрашиваем и тогда, когда точного времени ещё нет
+      const question = await this.prisma.question.findUnique({
+        where: { id: params.questionId ?? '' },
+      });
+      if (!question || question.status !== 'open') return 'вопрос закрыт';
+      if (hasDriver(trip.status)) return 'водитель есть';
+      const { expiresAt: until } = question;
+      const { title, body } = push.no_driver_choice;
+      const values = { route, until: time(until) };
+      const text = format(body, values);
+      return { title, body: text, sms: withDispatcher(`${title}. ${text}`), until };
+    }
+    if (type === 'request_closed') {
+      const { title, body } = push.request_closed;
+      const text = format(body, { route });
+      // срок заявки уже вышел, а сообщить всё равно нужно
+      const until = new Date(now.getTime() + DAY_MS);
+      return { title, body: text, sms: withDispatcher(`${title}. ${text}`), until };
+    }
     if (type === 'rider_booked') {
       if (!request) return 'заявки нет';
       const booked = departsAt
@@ -214,6 +234,11 @@ export class NoticeComposer {
       // уже нашли другого: об этом своё сообщение
       if (hasDriver(trip.status)) return 'водитель есть';
       const { title, body } = push.driver_cancelled;
+      return { title, body: format(body, { when: when(departsAt) }), until };
+    }
+    if (type === 'no_driver_alert') {
+      if (hasDriver(trip.status)) return 'водитель есть';
+      const { title, body } = push.no_driver_alert;
       return { title, body: format(body, { when: when(departsAt) }), until };
     }
     if (type === 'request_released') {
@@ -355,6 +380,7 @@ const QUESTION_NOTICES = [
   'short_trip',
   'short_surcharge',
   'short_wait',
+  'time_offer',
 ] as const satisfies NoticeName[];
 const isQuestionNotice = (type: NoticeName): type is (typeof QUESTION_NOTICES)[number] =>
   QUESTION_NOTICES.some((one) => one === type);
