@@ -20,6 +20,7 @@ let questions: QuestionsService;
 /** Что вопрос сделал с поездкой. */
 let done: string[] = [];
 let failing = '';
+let stale = '';
 
 beforeAll(async () => {
   const database = await createDatabase();
@@ -34,8 +35,9 @@ beforeAll(async () => {
     done.push(text);
     return Promise.resolve();
   };
-  questions.register('ride_confirm', {
-    answers: ['yes', 'no'],
+  questions.register('time_offer', {
+    answers: () => ['yes', 'no'],
+    isActual: (_, { id }) => Promise.resolve(id !== stale),
     reminders: ({ confirm_push2_min, confirm_sms_min }) => ({
       pushMin: confirm_push2_min,
       smsMin: confirm_sms_min,
@@ -54,7 +56,7 @@ afterAll(async () => {
 beforeEach(async () => {
   await prisma.question.deleteMany();
   server.clock.set(NOON);
-  [done, failing] = [[], ''];
+  [done, failing, stale] = [[], '', ''];
 });
 
 const tick = (ms: number) => server.clock.set(new Date(server.clock.now().getTime() + ms));
@@ -75,7 +77,7 @@ async function asked() {
   const tripId = trip?.id ?? '';
   const ask = () =>
     prisma.$transaction((tx) =>
-      questions.ask(tx, { type: 'ride_confirm', tripId, requestId, answerMin: 15 }),
+      questions.ask(tx, { type: 'time_offer', tripId, requestId, answerMin: 15 }),
     );
   const id = (await ask())?.id ?? '';
   return { who, id, tripId, ask };
@@ -158,4 +160,14 @@ it('закрытый вопрос: ответ уже не нужен', async () 
   tick(20 * MINUTE);
   await questions.expireDue();
   expect(done).toEqual([]);
+});
+
+it('поездка изменилась: не отвечаем и не наказываем, вопрос закрыт', async () => {
+  const { who, id } = await asked();
+  stale = id;
+  const reply = await answer(who, id, 'yes');
+  expect(apiErrorSchema.parse(reply.json).code).toBe('QUESTION_CLOSED');
+  tick(15 * MINUTE);
+  await questions.expireDue();
+  expect([await statusOf(id), done]).toEqual(['closed', []]);
 });

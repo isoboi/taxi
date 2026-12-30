@@ -20,7 +20,15 @@ export const riderSelect = {
 export type NoticeRider = Prisma.RequestGetPayload<{ select: typeof riderSelect }>;
 
 /** Уходит и тому, кого записали: приложения у него может не быть (SEAT-11). */
-const FOR_OTHER = new Set<NoticeName>(['driver_found', 'time_changed', 'seat_changed']);
+const FOR_OTHER = new Set<NoticeName>([
+  'driver_found',
+  'time_changed',
+  'seat_changed',
+  'driver_cancelled',
+  'request_released',
+]);
+/** docs/10, раздел 2: SMS всегда, даже если push дошёл. */
+const ALWAYS_SMS = new Set<NoticeName>(['driver_found', 'driver_cancelled']);
 
 /**
  * Только запись в той же транзакции. Отправляет worker (docs/10, раздел 6): имя, машину и время
@@ -45,7 +53,13 @@ export class NotificationsService {
    */
   async toRiders(
     tx: Tx,
-    type: 'driver_found' | 'time_changed' | 'trip_full' | 'seat_changed',
+    type:
+      | 'driver_found'
+      | 'time_changed'
+      | 'trip_full'
+      | 'seat_changed'
+      | 'driver_cancelled'
+      | 'request_released',
     { tripId, mark }: { tripId: string; mark: string | number },
     riders: NoticeRider[],
   ): Promise<void> {
@@ -54,7 +68,7 @@ export class NotificationsService {
       riders.flatMap(({ id: requestId, userId, riderPhone, isForOther, user }) => {
         const base = { type, language: user?.language ?? 'ru', params: { tripId, requestId } };
         const key = `${type}:${requestId}:${tripId}:${mark}`;
-        const hasSms = type === 'driver_found' || !userId || (isForOther && FOR_OTHER.has(type));
+        const hasSms = ALWAYS_SMS.has(type) || !userId || (isForOther && FOR_OTHER.has(type));
         return [
           ...(userId
             ? [{ ...base, channel: 'push' as const, userId, dedupeKey: `${key}:push` }]
@@ -65,6 +79,51 @@ export class NotificationsService {
         ];
       }),
     );
+  }
+
+  /** CONF-1, CONF-2. mark: первый вопрос или повтор. */
+  async confirmAsked(
+    tx: Tx,
+    question: { id: string; tripId: string | null; requestId: string | null },
+    userId: string,
+    { channel, mark }: { channel: 'push' | 'sms'; mark: string },
+  ): Promise<void> {
+    const { language, phone } = await tx.user.findUniqueOrThrow({ where: { id: userId } });
+    if (channel === 'sms' && !phone) return;
+    const { id: questionId, tripId, requestId } = question;
+    const type = requestId ? 'ride_confirm' : 'driver_confirm';
+    await this.add(tx, [
+      {
+        type,
+        channel,
+        language,
+        ...(channel === 'push' ? { userId } : { phone }),
+        // пассажир мог перейти в другую машину: его поездку worker возьмёт из заявки
+        params: requestId ? { questionId, requestId } : { questionId, tripId },
+        dedupeKey: `${type}:${questionId}:${mark}:${channel}`,
+      },
+    ]);
+  }
+
+  /** Водителю о его поездке. withSms: SMS в любом случае. */
+  async toDriver(
+    tx: Tx,
+    type: 'trip_lost' | 'passenger_left',
+    { tripId, driverId, mark }: { tripId: string; driverId: string; mark: string | number },
+    withSms: boolean,
+  ): Promise<void> {
+    const { user } = await tx.driver.findUniqueOrThrow({
+      where: { id: driverId },
+      select: { user: true },
+    });
+    const base = { type, language: user.language, params: { tripId, driverId } };
+    const key = `${type}:${tripId}:${driverId}:${mark}`;
+    await this.add(tx, [
+      { ...base, channel: 'push', userId: user.id, dedupeKey: `${key}:push` },
+      ...(withSms && user.phone
+        ? [{ ...base, channel: 'sms' as const, phone: user.phone, dedupeKey: `${key}:sms` }]
+        : []),
+    ]);
   }
 
   /** Ответ модератора. Причину worker возьмёт из анкеты. */

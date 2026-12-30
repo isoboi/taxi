@@ -12,6 +12,7 @@ export const settings: Record<string, Prisma.InputJsonValue | null> = {
   seat_hold_sec: 180,
   group_min_people: 3,
   confirm_before_min: 120,
+  confirm_evening_at: '21:00',
   confirm_push2_min: 5,
   confirm_sms_min: 10,
   confirm_deadline_min: 15,

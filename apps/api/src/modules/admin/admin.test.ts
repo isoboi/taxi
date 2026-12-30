@@ -130,6 +130,8 @@ describe('роли', () => {
     ['PATCH', '/staff/:id', ['admin'], { name: 'Кто-то' }],
     ['POST', '/staff/:id/reset', ['admin'], { reason: 'Проверка' }],
     ['GET', '/audit', ['admin']],
+    ['GET', '/attention', ALL],
+    ['POST', '/questions/:id/answer', ['dispatcher', 'admin'], { answer: 'yes' }],
   ];
 
   it.each(TABLE)('%s /admin%s: только %j', async (method, path, allowed, body) => {

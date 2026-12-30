@@ -11,6 +11,7 @@ import { CleanupService } from './modules/cleanup/cleanup.service.js';
 import { NotificationSender } from './modules/notifications/sender.service.js';
 import { QuestionsService } from './modules/questions/questions.service.js';
 import { createLiveSender } from './modules/realtime/live.adapter.js';
+import { RideConfirmService } from './modules/trips/ride-confirm.service.js';
 import { RidersFoundService } from './modules/trips/riders-found.service.js';
 import { TripTimersService } from './modules/trips/trip-timers.service.js';
 
@@ -25,6 +26,7 @@ const logger = new Logger('Worker');
 const sender = app.get(NotificationSender);
 const riders = app.get(RidersFoundService);
 const timers = app.get(TripTimersService);
+const confirms = app.get(RideConfirmService);
 const questions = app.get(QuestionsService);
 const cleanup = app.get(CleanupService);
 const live = createLiveSender(app.get<Env>(ENV).REDIS_URL);
@@ -51,6 +53,7 @@ const jobs = [
   every(MINUTE, 'нашли пассажиров', () => riders.check()),
   every(2 * SECOND, 'удержания', () => timers.releaseHolds()),
   every(MINUTE, 'объединение групп', () => timers.mergeAll()),
+  every(15 * SECOND, '«Вы едете?»', () => confirms.askDue()),
   every(2 * SECOND, 'срок вопросов', () => questions.expireDue()),
   every(2 * SECOND, 'напоминания', () => questions.remindDue()),
   every(HOUR, 'уборка', () => cleanup.run()),

@@ -92,7 +92,7 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `GET /requests/{id}/cancel-preview` | `{ isFree, reason, noShowCount }`, показать до отмены. Будет в T-404 |
 | `POST /requests/{id}/cancel` | → заявка. Пока водителя нет, всегда бесплатно (`CANC-5`). Водитель уже есть: `TRIP_CHANGED` до T-404. Повторная отмена отвечает так же |
 | `POST /requests/{id}/agree-short` | «Выехать втроём», `SHORT-5` |
-| `POST /questions/{id}/answer` | `{ answer }` → `{ id, answer }`, ответ на любой вопрос. Повторный ответ возвращает первый. Срок вышел или вопрос закрыт: `QUESTION_CLOSED` |
+| `POST /questions/{id}/answer` | `{ answer }` → `{ id, answer }`, ответ на любой вопрос. Повторный ответ возвращает первый. Срок вышел, вопрос закрыт или поездка изменилась: `QUESTION_CLOSED`. «Вы едете?»: пассажир `yes` или `no`, водитель пока только `yes`, отказ с причиной добавит T-404 |
 | `POST /trips/{id}/share` | → `{ url }` |
 | `POST /trips/{id}/reviews` | `{ targetId, stars, tags, comment }` |
 | `POST /trips/{id}/complaints` | `{ text }` |
@@ -209,12 +209,13 @@ REST для действий, WebSocket для обновлений. Схемы 
 
 | Метод | Права |
 |---|---|
-| `GET /admin/summary`, `GET /admin/attention` | все |
+| `GET /admin/summary` | все. Будет в T-408 |
+| `GET /admin/attention` | все. Пока только пассажиры, которые промолчали на «Вы едете?», остальное добавит T-408 |
 | `POST /admin/requests/search`, `POST /admin/requests` | диспетчер, админ |
 | `POST /admin/trips/{id}/hold`, `DELETE /admin/trips/{id}/hold` | диспетчер, админ. Место держит сотрудник |
 | `GET /admin/trips`, `GET /admin/trips/{id}` | диспетчер, админ |
 | `POST /admin/trips/{id}/assign-driver`, `/cancel` | диспетчер, админ |
-| `POST /admin/questions/{id}/answer` | диспетчер, админ |
+| `POST /admin/questions/{id}/answer` | диспетчер, админ. `{ answer: yes \| no \| keep }`, `CONF-7`. `keep`: не дозвонились, место оставляем. Можно и после срока |
 | `POST /admin/requests/{id}/release` | диспетчер, админ |
 | `POST /admin/no-shows/{id}/remove` | диспетчер, админ |
 | `GET /admin/drivers?status=&search=`, `GET /admin/drivers/{id}` | все. `status=waiting`: есть что решать, давние сверху. Диспетчеру `documents: null` |

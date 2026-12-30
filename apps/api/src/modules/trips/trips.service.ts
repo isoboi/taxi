@@ -28,7 +28,7 @@ import {
   lockUser,
   ownNewTrip,
 } from '../../common/locks.js';
-import { dayOf, earliestDeparture, MINUTE_MS, toDate, toMinute, toWindow } from './minutes.js';
+import { askAt, dayOf, earliestDeparture, toDate, toMinute, toWindow } from './minutes.js';
 import { ACTIVE, canMoveRequest, canMoveTrip, isWithoutDriver } from './statuses.js';
 
 type Tx = Prisma.TransactionClient;
@@ -187,7 +187,8 @@ export class TripsService {
       return !WITH_DRIVER.has(status) && next !== undefined && WITH_DRIVER.has(next);
     });
     if (found.length > 0) await this.notifyFound(tx, updated, found, event);
-    if (moved.trip?.[1] === 'full') {
+    // ушёл водитель: машина и до этого была полной, у этого своё сообщение
+    if (moved.trip?.[0] === 'gathering' && moved.trip[1] === 'full') {
       const where = { tripId, status: { in: [...ACTIVE] } };
       const riders = await tx.request.findMany({ where, select: riderSelect });
       await this.notifications.toRiders(tx, 'trip_full', { tripId, mark: updated.version }, riders);
@@ -296,13 +297,10 @@ export class TripsService {
     const isFull = taken === CAR_SEATS && departsAt !== null;
 
     // CONF-5: сел, когда до выезда оставалось мало, значит уже подтвердил
-    const { confirm_before_min } = await this.settings.load(tx);
+    const settings = await this.settings.load(tx);
     const confirmed = requests.filter(
       ({ confirmedAt, joinedAt }) =>
-        !confirmedAt &&
-        joinedAt &&
-        departsAt &&
-        departsAt.getTime() - joinedAt.getTime() < confirm_before_min * MINUTE_MS,
+        !confirmedAt && joinedAt && departsAt && joinedAt > askAt(departsAt, settings),
     );
     for (const request of confirmed) request.confirmedAt = this.clock.now();
     if (confirmed.length > 0)

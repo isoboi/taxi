@@ -23,6 +23,7 @@ import {
   dayOf,
   dayWindow,
   earliestDeparture,
+  MINUTE_MS,
   requireBookable,
   toDate,
   toMinute,
@@ -31,7 +32,7 @@ import {
 import { requestInclude, toRequestView } from './request-view.js';
 import { VACATED } from './seat-state.js';
 import { ACTIVE } from './statuses.js';
-import { TripsService } from './trips.service.js';
+import { type TripEventInput, TripsService } from './trips.service.js';
 
 type Tx = Prisma.TransactionClient;
 
@@ -144,16 +145,36 @@ export class RequestsService {
     if (status === 'cancelled_by_passenger') return this.view(tx, id, userId);
     if (!tripId || !['searching', 'grouped'].includes(status)) throw new AppError('TRIP_CHANGED');
 
-    await tx.tripSeat.updateMany({ where: { requestId: id }, data: VACATED });
-    await this.trips.settle(
-      tx,
-      tripId,
-      { type: 'left', actor: `user:${userId}`, data: { requestId: id, reason: 'cancelled' } },
-      { closed: [{ id, to: 'cancelled_by_passenger' }] },
-    );
+    await this.leave(tx, { id, tripId }, 'cancelled_by_passenger', `user:${userId}`);
     // CANC-12
     await this.matching.merge(tx, serviceDay);
     return this.view(tx, id, userId);
+  }
+
+  /** Место свободно, водителю сообщаем. Перед этим нужен lock, после него merge (CANC-12). */
+  async leave(
+    tx: Tx,
+    { id, tripId }: { id: string; tripId: string },
+    to: 'cancelled_by_passenger' | 'cancelled_by_service',
+    actor: TripEventInput['actor'],
+  ): Promise<void> {
+    await tx.tripSeat.updateMany({ where: { requestId: id }, data: VACATED });
+    const { driverId, departsAt, version } = await this.trips.settle(
+      tx,
+      tripId,
+      { type: 'left', actor, data: { requestId: id, reason: 'cancelled' } },
+      { closed: [{ id, to }] },
+    );
+    if (!driverId || !departsAt) return;
+    const { confirm_before_min } = await this.settings.load(tx);
+    const isSoon =
+      departsAt.getTime() - this.clock.now().getTime() <= confirm_before_min * MINUTE_MS;
+    await this.notifications.toDriver(
+      tx,
+      'passenger_left',
+      { tripId, driverId, mark: version },
+      isSoon,
+    );
   }
 
   get(id: string, userId: string): Promise<RequestView> {

@@ -9,6 +9,7 @@ import {
   windowFor,
 } from '@taxi/shared';
 import { AppError } from '../../common/app-error.js';
+import { isNight } from '../../common/night.js';
 
 // Подбор считает в целых минутах: docs/06-matching-and-timers.md, раздел 2
 
@@ -49,4 +50,16 @@ export function wantedTime(
   if (wantedAt < start || wantedAt > end)
     throw new AppError('VALIDATION', { fields: [{ path, code: 'custom' }] });
   return { wantedAt, window: windowFor(wantedAt, shift, start, end) };
+}
+
+/**
+ * CONF-1, CONF-9: когда спрашиваем «Вы едете?». Ночью люди спят, поэтому о раннем выезде
+ * спрашиваем накануне вечером. Кто сел или взял поездку позже, уже подтвердил (CONF-5).
+ */
+export function askAt(departsAt: Date, settings: Settings): Date {
+  const at = new Date(departsAt.getTime() - settings.confirm_before_min * MINUTE_MS);
+  if (!isNight(at, settings)) return at;
+  const evening = toMinutes(settings.confirm_evening_at);
+  const today = atDushanbe(serviceDay(at), evening);
+  return today <= at ? today : atDushanbe(addDays(serviceDay(at), -1), evening);
 }

@@ -11,16 +11,23 @@ import type { QuestionType } from '../../generated/prisma/enums.js';
 import { SettingsService } from '../settings/settings.service.js';
 
 type Tx = Prisma.TransactionClient;
+type Actor = `user:${string}` | `staff:${string}`;
 const MINUTE_MS = 60_000;
+/** «Не дозвонились, место оставляем»: потом диспетчер может ответить ещё раз. */
+const KEEP = 'keep';
 
 /** Что значит вопрос для поездки. Модуль вопроса регистрирует это при запуске. */
 export interface QuestionHandler {
-  answers: readonly string[];
+  answers: (question: Question) => readonly string[];
+  /** Что может записать диспетчер, в том числе когда срок уже вышел (CONF-7). */
+  staffAnswers?: (question: Question) => readonly string[];
+  /** Поездка изменилась, и отвечать уже не на что. Зовём под блокировкой. */
+  isActual: (tx: Tx, question: Question) => Promise<boolean>;
   /** Через сколько минут напомнить тем, кто молчит. */
   reminders?: (settings: Settings) => { pushMin: number; smsMin: number };
   /** Поездку и людей блокируем до самого вопроса: порядок в docs/04, раздел 6. */
   lock: (tx: Tx, question: Question) => Promise<void>;
-  onAnswer: (tx: Tx, question: Question, answer: string) => Promise<void>;
+  onAnswer: (tx: Tx, question: Question, answer: string, actor: Actor) => Promise<void>;
   onExpire: (tx: Tx, question: Question) => Promise<void>;
   /** Записать напоминание. Отправит worker. */
   remind?: (tx: Tx, question: Question, channel: 'push' | 'sms') => Promise<void>;
@@ -73,8 +80,7 @@ export class QuestionsService {
     });
     if (!seen) throw new AppError('NOT_FOUND');
     const handler = this.handler(seen.type);
-    if (!handler.answers.includes(answer))
-      throw new AppError('VALIDATION', { fields: [{ path: 'answer', code: 'custom' }] });
+    requireKnown(handler.answers(seen), answer);
 
     const question = await this.lock(tx, seen);
     if (question.status === 'answered' && question.answer) return { id, answer: question.answer };
@@ -82,11 +88,36 @@ export class QuestionsService {
     // срок вышел, а worker ещё не дошёл: на экране у человека время уже кончилось
     if (question.status !== 'open' || question.expiresAt <= now)
       throw new AppError('QUESTION_CLOSED');
+    if (!(await handler.isActual(tx, question))) throw new AppError('QUESTION_CLOSED');
     const answered = await tx.question.update({
       where: { id },
       data: { status: 'answered', answer, answeredAt: now },
     });
-    await handler.onAnswer(tx, answered, answer);
+    await handler.onAnswer(tx, answered, answer, `user:${userId}`);
+    return { id, answer };
+  }
+
+  /** CONF-7: ответ, который диспетчер узнал по телефону. */
+  async staffAnswer(tx: Tx, id: string, staffId: string, answer: string): Promise<Answered> {
+    const seen = await tx.question.findUnique({ where: { id } });
+    if (!seen) throw new AppError('NOT_FOUND');
+    const handler = this.handler(seen.type);
+    requireKnown(handler.staffAnswers?.(seen) ?? [], answer);
+    const question = await this.lock(tx, seen);
+    if (question.status === 'answered' && question.answer && question.answer !== KEEP)
+      return { id, answer: question.answer };
+    if (question.status === 'closed' || !(await handler.isActual(tx, question)))
+      throw new AppError('QUESTION_CLOSED');
+    const answered = await tx.question.update({
+      where: { id },
+      data: {
+        status: 'answered',
+        answer,
+        answeredAt: this.clock.now(),
+        answeredByStaffId: staffId,
+      },
+    });
+    if (answer !== KEEP) await handler.onAnswer(tx, answered, answer, `staff:${staffId}`);
     return { id, answer };
   }
 
@@ -119,11 +150,13 @@ export class QuestionsService {
         const question = await this.lock(tx, seen);
         // ответили или закрыли, пока мы ждали
         if (question.status !== 'open') return;
+        const handler = this.handler(question.type);
+        const isActual = await handler.isActual(tx, question);
         const expired = await tx.question.update({
           where: { id: question.id },
-          data: { status: 'expired' },
+          data: { status: isActual ? 'expired' : 'closed' },
         });
-        await this.handler(question.type).onExpire(tx, expired);
+        if (isActual) await handler.onExpire(tx, expired);
       }),
     );
   }
@@ -172,4 +205,9 @@ export class QuestionsService {
     if (!handler) throw new Error(`Вопрос ${type} ещё не сделан`);
     return handler;
   }
+}
+
+function requireKnown(answers: readonly string[], answer: string): void {
+  if (!answers.includes(answer))
+    throw new AppError('VALIDATION', { fields: [{ path: 'answer', code: 'custom' }] });
 }

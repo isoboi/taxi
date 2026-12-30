@@ -25,6 +25,23 @@ export const NOTICES = {
   trip_full: { app: 'passenger', channelId: 'trip', isQuietAtNight: true, hasSms: true },
   seat_changed: { app: 'passenger', channelId: 'trip', isQuietAtNight: true, hasSms: true },
   rider_booked: { app: 'passenger', channelId: 'trip', isQuietAtNight: false, hasSms: true },
+  // SMS о вопросе идёт по часам, а не вместо push (CONF-2)
+  ride_confirm: { app: 'passenger', channelId: 'important', isQuietAtNight: false, hasSms: false },
+  driver_confirm: { app: 'driver', channelId: 'important', isQuietAtNight: false, hasSms: false },
+  driver_cancelled: {
+    app: 'passenger',
+    channelId: 'important',
+    isQuietAtNight: false,
+    hasSms: true,
+  },
+  request_released: {
+    app: 'passenger',
+    channelId: 'important',
+    isQuietAtNight: false,
+    hasSms: true,
+  },
+  trip_lost: { app: 'driver', channelId: 'important', isQuietAtNight: false, hasSms: true },
+  passenger_left: { app: 'driver', channelId: 'trip', isQuietAtNight: false, hasSms: false },
   seat_taken: { app: 'driver', channelId: 'trip', isQuietAtNight: true, hasSms: false },
   riders_found: { app: 'driver', channelId: 'trip', isQuietAtNight: true, hasSms: false },
   document_result: { app: 'driver', channelId: 'important', isQuietAtNight: false, hasSms: true },

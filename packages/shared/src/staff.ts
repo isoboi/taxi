@@ -103,6 +103,7 @@ export const auditActionSchema = z.enum([
   'driver.reject',
   'driver.reopen',
   'file.view',
+  'question.answer',
   'staff.create',
   'staff.update',
   'staff.reset',

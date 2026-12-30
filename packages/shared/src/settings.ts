@@ -9,6 +9,7 @@ export const settingsSchema = z.object({
   seat_hold_sec: positive,
   group_min_people: positive,
   confirm_before_min: positive,
+  confirm_evening_at: timeOfDaySchema,
   confirm_push2_min: positive,
   confirm_sms_min: positive,
   confirm_deadline_min: positive,

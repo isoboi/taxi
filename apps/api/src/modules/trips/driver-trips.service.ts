@@ -29,7 +29,7 @@ import {
 } from './driver-trip-view.js';
 import { busyTimes, freeFrom, restOf } from './driver-schedule.js';
 import { MatchingService } from './matching.service.js';
-import { dayOf, MINUTE_MS, requireBookable } from './minutes.js';
+import { askAt, dayOf, requireBookable } from './minutes.js';
 import { isWithoutDriver } from './statuses.js';
 import { TripsService } from './trips.service.js';
 
@@ -193,7 +193,7 @@ export class DriverTripsService {
     const now = this.clock.now();
     const { status, departsAt } = await tx.trip.findUniqueOrThrow({ where: { id: tripId } });
     if (status !== 'assigned' || !departsAt) return;
-    if (departsAt.getTime() - now.getTime() >= settings.confirm_before_min * MINUTE_MS) return;
+    if (now <= askAt(departsAt, settings)) return;
     await this.trips.change(tx, {
       tripId,
       to: 'confirmed',

@@ -1,17 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { format, messages } from '@taxi/i18n';
-import {
-  addDays,
-  CAR_SEATS,
-  serviceDay,
-  serviceMinutes,
-  type Settings,
-  somoni,
-  toMinutes,
-  toTime,
-} from '@taxi/shared';
+import { addDays, CAR_SEATS, serviceDay, serviceMinutes, somoni, toTime } from '@taxi/shared';
 import { z } from 'zod';
 import { Clock } from '../../common/clock.js';
+import { isNight } from '../../common/night.js';
 import { PrismaService } from '../../common/prisma.service.js';
 import type { Notification, Prisma } from '../../generated/prisma/client.js';
 import type { Language } from '../../generated/prisma/enums.js';
@@ -26,6 +18,7 @@ const paramsSchema = z.object({
   driverId: z.string().optional(),
   decision: z.enum(['approve', 'needs_photo', 'reject']).optional(),
   count: z.number().optional(),
+  questionId: z.string().optional(),
 });
 type Params = z.infer<typeof paramsSchema>;
 
@@ -33,6 +26,7 @@ const tripInclude = {
   route: { include: { fromCity: true, toCity: true } },
   fromPlace: true,
   seats: { orderBy: { seatNo: 'asc' } },
+  requests: { where: { status: { in: ['driver_found', 'confirmed'] } }, include: { seats: true } },
   driver: { include: { user: true } },
   vehicle: true,
 } satisfies Prisma.TripInclude;
@@ -73,12 +67,17 @@ export class NoticeComposer {
     const text = await this.text(type, params, language, now);
     if (typeof text === 'string') return text;
     if (text.until <= now) return 'время прошло';
-    const { tripId, requestId } = params;
+    const { tripId, requestId, questionId } = params;
     return {
       ...text,
       type,
       sms: text.sms ?? `${text.title}. ${text.body}`,
-      data: { type, ...(tripId && { tripId }), ...(requestId && { requestId }) },
+      data: {
+        type,
+        ...(tripId && { tripId }),
+        ...(requestId && { requestId }),
+        ...(questionId && { questionId }),
+      },
       isSilent: NOTICES[type].isQuietAtNight && isNight(now, await this.settings.load()),
     };
   }
@@ -99,6 +98,7 @@ export class NoticeComposer {
     now: Date,
   ): Promise<Text | string> {
     if (type === 'document_result') return this.documentText(params, language, now);
+    if (type === 'trip_lost') return this.lostText(params, language, now);
     const { push, search, ui, months } = messages[language];
     const isRu = language === 'ru';
 
@@ -108,7 +108,10 @@ export class NoticeComposer {
           include: { seats: { orderBy: { seatNo: 'asc' } } },
         })
       : null;
-    if (params.requestId && (!request || !isActive(request.status))) return 'заявки нет';
+    // об ушедшем сообщаем как раз потому, что заявки больше нет
+    const isGone = type === 'request_released';
+    if (params.requestId && (!request || (!isGone && !isActive(request.status))))
+      return 'заявки нет';
     const tripId = params.tripId ?? request?.tripId;
     if (request && request.tripId !== tripId) return 'другая поездка';
     const trip = await this.prisma.trip.findUnique({
@@ -135,10 +138,35 @@ export class NoticeComposer {
     const seats = request?.seats.map(({ seatNo }) => names[seatNo - 1]) ?? [];
     const seatText = seats.length === CAR_SEATS ? search.wholeCar : seats.join(', ');
 
+    const route = format(search.route, routeCities(trip, isRu));
+    const { dispatcher_phone: phone } = await this.settings.load();
+    const withDispatcher = (text: string) =>
+      phone ? `${text} ${format(push.rider_booked.dispatcher, { phone })}` : text;
+
+    if (type === 'ride_confirm' || type === 'driver_confirm') {
+      const question = await this.prisma.question.findUnique({
+        where: { id: params.questionId ?? '' },
+      });
+      if (!question || question.status !== 'open') return 'вопрос закрыт';
+      if (!departsAt) return 'времени ещё нет';
+      const { expiresAt: until } = question;
+      const values = { when: when(departsAt), route, until: time(until) };
+      const text = push[type];
+      const title = format(text.title, values);
+      if (type === 'ride_confirm') {
+        const body = format(push.ride_confirm.body, { ...values, arrive: arrive(departsAt) });
+        return { title, body, sms: withDispatcher(format(text.sms, values)), until };
+      }
+      const taken = trip.requests.flatMap((one) => one.seats);
+      const body = format(push.driver_confirm.body, {
+        ...values,
+        count: taken.length,
+        price: somoni(taken.reduce((sum, { price }) => sum + price, 0)),
+      });
+      return { title, body, sms: withDispatcher(format(text.sms, values)), until };
+    }
     if (type === 'rider_booked') {
       if (!request) return 'заявки нет';
-      const route = format(search.route, routeCities(trip, isRu));
-      const { dispatcher_phone: phone } = await this.settings.load();
       const booked = departsAt
         ? format(push.rider_booked.exact, {
             route,
@@ -151,8 +179,8 @@ export class NoticeComposer {
             from: time(request.windowStart),
             to: time(request.windowEnd),
           });
-      const sms = phone ? `${booked} ${format(push.rider_booked.dispatcher, { phone })}` : booked;
-      return { title: '', body: '', sms, until: departsAt ?? request.windowEnd };
+      const until = departsAt ?? request.windowEnd;
+      return { title: '', body: '', sms: withDispatcher(booked), until };
     }
     if (type === 'seat_changed') {
       if (!request) return 'заявки нет';
@@ -174,6 +202,22 @@ export class NoticeComposer {
       if (trip.status !== 'full') return 'уже не ждёт водителя';
       const body = format(push.trip_full.body, { when: when(departsAt) });
       return { title: push.trip_full.title, body, until };
+    }
+    if (type === 'driver_cancelled') {
+      // уже нашли другого: об этом своё сообщение
+      if (hasDriver(trip.status)) return 'водитель есть';
+      const { title, body } = push.driver_cancelled;
+      return { title, body: format(body, { when: when(departsAt) }), until };
+    }
+    if (type === 'request_released') {
+      const { title, body } = push.request_released;
+      const text = format(body, { when: when(departsAt) });
+      return { title, body: text, sms: withDispatcher(`${title}. ${text}`), until };
+    }
+    if (type === 'passenger_left') {
+      const { title, some, all } = push.passenger_left;
+      const body = format(trip.status === 'cancelled' ? all : some, { when: when(departsAt) });
+      return { title, body, until };
     }
     if (!driver || !vehicle || !hasDriver(trip.status)) return 'водителя нет';
     switch (type) {
@@ -212,6 +256,27 @@ export class NoticeComposer {
     }
   }
 
+  private async lostText(
+    { driverId }: Params,
+    language: Language,
+    now: Date,
+  ): Promise<Text | string> {
+    const { cancel_days: days } = await this.settings.load();
+    const driver = await this.prisma.driver.findUnique({ where: { id: driverId ?? '' } });
+    if (!driver) return 'водителя нет';
+    const from = new Date(now.getTime() - days * DAY_MS);
+    const { cancelsCountFrom } = driver;
+    const count = await this.prisma.driverCancellation.count({
+      where: {
+        driverId: driver.id,
+        isCounted: true,
+        createdAt: { gt: cancelsCountFrom && cancelsCountFrom > from ? cancelsCountFrom : from },
+      },
+    });
+    const { title, body } = messages[language].push.trip_lost;
+    return { title, body: format(body, { count, days }), until: new Date(now.getTime() + DAY_MS) };
+  }
+
   private async documentText(
     { driverId, decision }: Params,
     language: Language,
@@ -248,10 +313,3 @@ const routeCities = ({ route: { fromCity, toCity } }: Trip, isRu: boolean) =>
   isRu
     ? { from: fromCity.nameRu, to: toCity.nameRu }
     : { from: fromCity.nameTg, to: toCity.nameTg };
-
-/** quiet_from позже quiet_to: ночь переходит через полночь. */
-export function isNight(now: Date, { quiet_from, quiet_to }: Settings): boolean {
-  const at = serviceMinutes(now);
-  const [from, to] = [toMinutes(quiet_from), toMinutes(quiet_to)];
-  return from <= to ? at >= from && at < to : at >= from || at < to;
-}
