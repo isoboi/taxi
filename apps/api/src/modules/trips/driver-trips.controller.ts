@@ -6,6 +6,8 @@ import {
   acceptRequestSchema,
   type ChangeDeparture,
   changeDepartureSchema,
+  type CreateCar,
+  createCarSchema,
   type DriverTrip,
   type DriverTripList,
   type DriverTripsQuery,
@@ -76,6 +78,29 @@ export class DriverTripsController {
   ): Promise<DriverTrip> {
     const call = { key, actorId: user.id, operation: `POST /driver/requests/${id}/accept`, body };
     return this.idempotency.run(call, (tx) => this.driverCar.accept(tx, user.id, id, body));
+  }
+
+  @Post('trips')
+  @HttpCode(200)
+  create(
+    @CurrentUser() user: AuthUser,
+    @OptionalIdempotencyKey() key: string | undefined,
+    @Body(new ZodValidationPipe(createCarSchema)) body: CreateCar,
+  ): Promise<DriverTrip> {
+    const call = { key, actorId: user.id, operation: 'POST /driver/trips', body };
+    return this.idempotency.run(call, (tx) => this.driverCar.create(tx, user.id, body));
+  }
+
+  @Post('trips/:id/withdraw')
+  @HttpCode(204)
+  withdraw(
+    @CurrentUser() user: AuthUser,
+    @Param('id', uuid) id: string,
+    @OptionalIdempotencyKey() key: string | undefined,
+  ): Promise<void> {
+    const operation = `POST /driver/trips/${id}/withdraw`;
+    const call = { key, actorId: user.id, operation, body: null };
+    return this.idempotency.run(call, (tx) => this.driverCar.withdraw(tx, user.id, id));
   }
 
   @Get('trips/:id/offers')

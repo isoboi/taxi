@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { routeEndSchema } from './catalog.js';
-import { seatWishSchema } from './matching.js';
+import { driverWaitSchema, seatWishSchema } from './matching.js';
 import { timeOfDaySchema } from './time.js';
 import { requestStatusSchema, seatNoSchema, tripStatusSchema } from './trips.js';
 
@@ -97,6 +97,17 @@ export const acceptRequestSchema = waitingRiderSchema.pick({
 });
 export type AcceptRequest = z.infer<typeof acceptRequestSchema>;
 
+/** POST /driver/trips: «Свои пассажиры» (DRV-7). Одно место точно остаётся для поиска. */
+export const createCarSchema = groupsQuerySchema.extend({
+  time: timeOfDaySchema,
+  wait: driverWaitSchema,
+  ownSeats: seats
+    .min(1)
+    .max(3)
+    .refine((all) => new Set(all).size === all.length),
+});
+export type CreateCar = z.infer<typeof createCarSchema>;
+
 /** PATCH /driver/trips/{id}/time (DRV-11) */
 export const changeDepartureSchema = z.object({ departsAt: instant });
 export type ChangeDeparture = z.infer<typeof changeDepartureSchema>;
@@ -106,7 +117,10 @@ export const driverTripSchema = z.object({
   id: z.uuid(),
   status: tripStatusSchema,
   departsAt: instant,
+  /** Пассажиры сервиса. */
   people: z.int(),
+  /** DRV-7: места людей водителя, в money их нет (COM-4). */
+  ownSeats: seats,
   money: moneySchema,
   ...placesShape,
   /** «Моя машина»: водитель собирает её сам. */
@@ -141,6 +155,7 @@ export const driverTripListSchema = z.object({
       to: true,
       departsAt: true,
       people: true,
+      ownSeats: true,
       money: true,
     }),
   ),

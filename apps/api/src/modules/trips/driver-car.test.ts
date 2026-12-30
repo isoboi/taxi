@@ -390,3 +390,150 @@ describe('время «Моей машины»', () => {
     expect(ids(await offers(who, car.id))).toEqual([next.id]);
   });
 });
+
+describe('свои пассажиры', () => {
+  const post = (who: Person, extra: object = {}, key?: string) =>
+    call(
+      server,
+      who,
+      'POST',
+      '/driver/trips',
+      { routeId, date, time: '09:00', wait: 'none', ownSeats: [1, 2], ...extra },
+      key,
+    );
+  const own = async (who: Person, extra: object = {}) => {
+    const reply = await post(who, extra);
+    expect(reply).toMatchObject({ status: 200 });
+    return driverTripSchema.parse(reply.json);
+  };
+  const withdraw = (who: Person, tripId: string) =>
+    call(server, who, 'POST', `/driver/trips/${tripId}/withdraw`);
+  const sit = async (tripId: string, seat: number, time = '09:00') => {
+    const who = people.next();
+    await call(server, who, 'POST', `/trips/${tripId}/hold`, { seats: [seat] });
+    const body = { seats: [seat], seenTime: { start: at(time), end: at(time) } };
+    return call(server, who, 'POST', `/trips/${tripId}/take`, body, randomUUID());
+  };
+
+  it('DRV-7, COM-4: машина сразу с водителем, свои места заняты и в деньги не входят', async () => {
+    const who = await newDriver();
+    const car = await own(who);
+    expect(car).toMatchObject({
+      status: 'assigned',
+      isDriverCar: true,
+      departsAt: at('09:00'),
+      people: 0,
+      ownSeats: [1, 2],
+      riders: [],
+      money: { passengers: 0, driver: 0 },
+      timeRange: { start: at('09:00'), end: at('09:00') },
+    });
+    const query = `routeId=${routeId}&date=${date}&time=09:00&shift=exact&seats=1`;
+    const found = await call(server, people.next(), 'GET', `/trips/search?${query}`);
+    expect(found).toMatchObject({ status: 200 });
+    expect(found.text).toContain(car.id);
+
+    expect(code(await sit(car.id, 2))).toBe('SEAT_TAKEN');
+    expect((await sit(car.id, 3)).status).toBe(200);
+    const after = await call(server, who, 'GET', `/driver/trips/${car.id}`);
+    expect(driverTripSchema.parse(after.json)).toMatchObject({
+      people: 1,
+      ownSeats: [1, 2],
+      money: { passengers: 15000 },
+    });
+  });
+
+  it('DRV-7: от одного до трёх своих мест, круглое рабочее время, не раньше min_lead_min', async () => {
+    const who = await newDriver();
+    for (const bad of [
+      { ownSeats: [] },
+      { ownSeats: [1, 2, 3, 4] },
+      { ownSeats: [2, 2] },
+      { time: '09:03' },
+      { time: '03:00' },
+      { time: '21:00' },
+    ])
+      expect(code(await post(who, bad))).toBe('VALIDATION');
+    server.clock.set(new Date(at('08:31')));
+    expect(code(await post(who))).toBe('TIME_PASSED');
+    server.clock.set(new Date(at('08:30')));
+    // CONF-5
+    expect((await own(who)).status).toBe('confirmed');
+  });
+
+  it('DRV-1, DRV-9: нужен допуск и свободное время, два нажатия дают одну машину', async () => {
+    expect(code(await post(people.next()))).toBe('DRIVER_NOT_APPROVED');
+    const who = await newDriver();
+    const replies = await Promise.all([post(who), post(who)]);
+    expect(replies.map(({ status }) => status).sort()).toEqual([200, 409]);
+    expect(replies.filter(({ status }) => status === 409).map(code)).toEqual(['TIME_CONFLICT']);
+    const other = await newDriver();
+    const key = randomUUID();
+    expect((await post(other, {}, key)).json).toEqual((await post(other, {}, key)).json);
+  });
+
+  it('DRV-18: ждёт 30 минут, выезд сдвигается ради нового пассажира и об этом видно заранее', async () => {
+    const who = await newDriver();
+    const car = await own(who, { wait: 'min30', ownSeats: [1] });
+    const early = await ask('09:00', { shift: 'min30' });
+    const later = await ask('09:30', { shift: 'exact' });
+    const tooLate = await ask('10:00', { shift: 'exact' });
+    await accept(who, early.id);
+    const list = await offers(who, car.id);
+    expect(ids(list)).toEqual([later.id]);
+    expect(list[0]).toMatchObject({ tripId: car.id, departsAt: at('09:30') });
+    expect(ids(list)).not.toContain(tooLate.id);
+    // со старым временем не берём
+    const old = { ...(list[0] as WaitingRider), departsAt: at('09:00') };
+    expect(code(await send(who, old))).toBe('TRIP_CHANGED');
+    expect(await accept(who, later.id)).toMatchObject({ departsAt: at('09:30'), people: 2 });
+    const sent = await prisma.notification.findMany({
+      where: { type: 'time_changed', params: { path: ['tripId'], equals: car.id } },
+    });
+    expect(sent.map(({ userId }) => userId)).toEqual([early.who.id]);
+  });
+
+  it('DRV-18: взятому новое время не подходит, значит не сдвигаем', async () => {
+    const who = await newDriver();
+    const car = await own(who, { wait: 'min60', ownSeats: [1] });
+    await accept(who, (await ask('09:00', { shift: 'exact' })).id);
+    await ask('09:30', { shift: 'exact' });
+    expect(await offers(who, car.id)).toEqual([]);
+  });
+
+  it('DRV-12: «пока не наберу» до day_end, вручную в тех же пределах', async () => {
+    const who = await newDriver();
+    const car = await own(who, { wait: 'until_full' });
+    expect(car.timeRange).toMatchObject({ start: at('09:00'), end: at('20:00') });
+    expect(code(await setTime(who, car.id, at('08:55')))).toBe('TRIP_CHANGED');
+    expect((await setTime(who, car.id, at('12:00'))).status).toBe(200);
+  });
+
+  it('DRV-18: со своими людьми время меняется и за час, с пассажиром сервиса уже нет', async () => {
+    const who = await newDriver();
+    server.clock.set(new Date(at('08:00')));
+    const car = await own(who, { wait: 'min60' });
+    expect(car).toMatchObject({ status: 'confirmed', timeRange: { end: at('10:00') } });
+    expect((await setTime(who, car.id, at('09:30'))).status).toBe(200);
+    expect((await sit(car.id, 3, '09:30')).status).toBe(200);
+    expect(code(await setTime(who, car.id, at('09:45')))).toBe('TRIP_CHANGED');
+  });
+
+  it('DRV-19: пустую машину можно снять, время снова свободно. С пассажиром нельзя', async () => {
+    const who = await newDriver();
+    const first = await own(who);
+    expect(code(await withdraw(await newDriver(), first.id))).toBe('NOT_FOUND');
+    for (let i = 0; i < 2; i++) expect((await withdraw(who, first.id)).status).toBe(204);
+    expect(await prisma.driverCancellation.count({ where: { driverId: who.driverId } })).toBe(0);
+    const second = await own(who);
+    expect((await sit(second.id, 3)).status).toBe(200);
+    expect(code(await withdraw(who, second.id))).toBe('TRIP_CHANGED');
+  });
+
+  it('DRV-19: водитель снимает машину, пока пассажир садится: выходит что-то одно', async () => {
+    const who = await newDriver();
+    const car = await own(who);
+    const [gone, seated] = await Promise.all([withdraw(who, car.id), sit(car.id, 3)]);
+    expect([gone.status === 204, seated.status === 200].filter(Boolean)).toHaveLength(1);
+  });
+});

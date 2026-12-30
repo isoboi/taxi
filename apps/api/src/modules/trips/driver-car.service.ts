@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
   type AcceptRequest,
+  type CreateCar,
   type DriverTrip,
   type GroupsQuery,
   type SeatNo,
@@ -9,6 +10,7 @@ import {
   splitPayment,
   type WaitingRider,
   type WaitingRiders,
+  waitWindow,
 } from '@taxi/shared';
 import { AppError } from '../../common/app-error.js';
 import { Clock } from '../../common/clock.js';
@@ -21,6 +23,8 @@ import { commissionRate } from './commission.js';
 import { busyTimes, freeFrom, restOf } from './driver-schedule.js';
 import {
   driverTripInclude,
+  type DriverTripRow,
+  hasOwnPeople,
   peopleOf,
   priceOf,
   timeRange,
@@ -28,16 +32,27 @@ import {
   toGroupRider,
   toRiderWindow,
 } from './driver-trip-view.js';
+import { lockDay, lockDriver } from '../../common/locks.js';
 import { DriverTripsService, isRider } from './driver-trips.service.js';
 import { MatchingService, seatsAlone, seatsIn } from './matching.service.js';
-import { dayOf, MINUTE_MS, requireBookable } from './minutes.js';
+import {
+  dayOf,
+  dayWindow,
+  earliestDeparture,
+  MINUTE_MS,
+  requireBookable,
+  toDate,
+  toMinute,
+  toWindow,
+  wantedTime,
+} from './minutes.js';
+import { ACTIVE } from './statuses.js';
 import { planDeparture, TripsService } from './trips.service.js';
 
 type Tx = Prisma.TransactionClient;
 
 const include = {
   ...driverTripInclude,
-  seats: { orderBy: { seatNo: 'asc' } },
   driver: { select: { userId: true } },
 } satisfies Prisma.TripInclude;
 type Row = Prisma.TripGetPayload<{ include: typeof include }>;
@@ -129,6 +144,64 @@ export class DriverCarService {
     return this.offers(userId, tripId);
   }
 
+  /** DRV-7: водитель со своими людьми выкладывает машину, остальных ищет сервис. */
+  async create(tx: Tx, userId: string, input: CreateCar): Promise<DriverTrip> {
+    const { routeId, date: day, time, wait, ownSeats } = input;
+    const driverId = (await tx.driver.findUnique({ where: { userId } }))?.id;
+    if (!driverId) throw new AppError('DRIVER_NOT_APPROVED');
+    await lockDay(tx, routeId, day);
+    await lockDriver(tx, driverId);
+
+    const now = this.clock.now();
+    const settings = await this.settings.load(tx);
+    requireBookable(day, now, settings);
+    const driver = await this.drivers.requireOpen(tx, userId, day);
+    const { wantedAt } = wantedTime(day, { time, shift: 'exact' }, 'time', settings);
+    const departsAt = toDate(wantedAt);
+    requireRound(departsAt, 'time', settings);
+    if (wantedAt < earliestDeparture(now, settings)) throw new AppError('TIME_PASSED');
+    const route = await tx.route.findFirst({ where: { id: routeId, isActive: true } });
+    if (!route) throw new AppError('NOT_FOUND');
+    const busy = await busyTimes(tx, driverId, settings);
+    const free = freeFrom(departsAt, restOf({ route }, settings), busy);
+    if (free) throw new AppError('TIME_CONFLICT', { freeFrom: free.toISOString() });
+
+    const window = waitWindow(wantedAt, wait, dayWindow(day, settings).end);
+    const actor = `user:${userId}` as const;
+    const { id: tripId } = await this.trips.create(
+      tx,
+      { routeId, day, windowStart: toDate(window.start), windowEnd: toDate(window.end) },
+      { type: 'created', actor, data: { wait, ownSeats } },
+    );
+    await tx.tripSeat.updateMany({
+      where: { tripId, seatNo: { in: ownSeats } },
+      data: { status: 'own' },
+    });
+    await this.driverTrips.assign(tx, { id: tripId, routeId }, driver, departsAt, settings, true);
+    return toDriverTrip(await this.driverTrips.load(tx, tripId), now, settings);
+  }
+
+  /** DRV-19: пока пассажиров сервиса нет, машину можно снять, это не отмена. */
+  async withdraw(tx: Tx, userId: string, tripId: string): Promise<void> {
+    const { driverId } = await this.ownCar(userId, tripId, tx);
+    if (!driverId) throw new AppError('NOT_FOUND');
+    await this.trips.lock(tx, tripId, { driverId });
+    const trip = await tx.trip.findUniqueOrThrow({
+      where: { id: tripId },
+      include: { requests: { where: { status: { in: [...ACTIVE] } } } },
+    });
+    // ответ на первое нажатие мог потеряться
+    if (trip.status === 'cancelled') return;
+    if (trip.requests.length > 0) throw new AppError('TRIP_CHANGED');
+    if (trip.status !== 'assigned' && trip.status !== 'confirmed')
+      throw new AppError('TRIP_CLOSED');
+    await this.trips.change(tx, {
+      tripId,
+      to: 'cancelled',
+      event: { type: 'withdrawn', actor: `user:${userId}` },
+    });
+  }
+
   /** Как и группу, заявку получает первый: проверки идут после блокировок. */
   async accept(
     tx: Tx,
@@ -184,6 +257,9 @@ export class DriverCarService {
     const { car, seats, departsAt } = option;
     let tripId = car?.id;
     if (car) {
+      // DRV-18: водитель видел новое время в departsAt
+      if (departsAt.getTime() !== car.departsAt?.getTime())
+        await this.shift(tx, car, departsAt, actor);
       await this.matching.move(tx, request, car.id, seats, actor);
       await this.trips.settle(tx, car.id, { type: 'joined', actor, data: { requestId } });
       await this.driverTrips.confirmIfSoon(tx, car.id, actor, settings);
@@ -224,18 +300,31 @@ export class DriverCarService {
     // сел новый пассажир или время вышло: приложение покажет новые пределы
     if (!range || to < new Date(range.start) || to > new Date(range.end))
       throw new AppError('TRIP_CHANGED');
-    if (to.getTime() % (range.stepMin * MINUTE_MS) !== 0)
-      throw new AppError('VALIDATION', { fields: [{ path: 'departsAt', code: 'custom' }] });
-    const busy = await busyTimes(tx, driverId, settings, tripId);
-    const free = freeFrom(to, restOf(trip, settings), busy);
+    requireRound(to, 'departsAt', settings);
+    const busy = await busyTimes(tx, driverId, settings);
+    const free = freeFrom(to, restOf(trip, settings), busy, tripId);
     if (free) throw new AppError('TIME_CONFLICT', { freeFrom: free.toISOString() });
 
+    const actor = `user:${userId}` as const;
+    await this.shift(tx, trip, to, actor);
+    await this.driverTrips.confirmIfSoon(tx, tripId, actor, settings);
+    return toDriverTrip(await this.driverTrips.load(tx, tripId), now, settings);
+  }
+
+  /** TIME-4: сдвигает выезд и записывает уведомление тем, кто уже в машине. */
+  private async shift(
+    tx: Tx,
+    trip: DriverTripRow,
+    to: Date,
+    actor: `user:${string}`,
+  ): Promise<void> {
+    const tripId = trip.id;
     const { version } = await this.trips.change(tx, {
       tripId,
       set: { departsAt: to },
       event: {
         type: 'time_changed',
-        actor: `user:${userId}`,
+        actor,
         data: { from: trip.departsAt?.toISOString() ?? null, to: to.toISOString() },
       },
     });
@@ -248,7 +337,6 @@ export class DriverCarService {
         phone: riderPhone,
         language: user?.language ?? 'ru',
       });
-    return toDriverTrip(await this.driverTrips.load(tx, tripId), now, settings);
   }
 
   /** Чужая машина и взятая группа не отличаются от несуществующей. */
@@ -298,14 +386,34 @@ export class DriverCarService {
   }
 }
 
-function optionFor(
-  request: RequestRow,
-  trip: Row,
-  { now, settings, cars, busy }: Context,
-): Option | null {
+/** Выезд машины, если взять эту заявку. null: время не подходит. */
+function carDeparture(car: Row, request: RequestRow, { now, settings, busy }: Context) {
+  if (!car.departsAt) return null;
+  const at = toMinute(car.departsAt);
+  const wanted = toWindow(request);
+  if (at >= wanted.start && at <= wanted.end) return car.departsAt;
+  // DRV-16: обычная «Моя машина» никого не ждёт. DRV-18: со своими людьми водитель сказал, сколько ждёт
+  const range = hasOwnPeople(car) ? timeRange(car, now, settings) : null;
+  if (!range) return null;
+  const { stepMin } = range;
+  const earliest = Math.max(at, wanted.start, toMinute(new Date(range.start)));
+  const start = Math.ceil(earliest / stepMin) * stepMin;
+  if (start > Math.min(wanted.end, toMinute(new Date(range.end)))) return null;
+  const departsAt = toDate(start);
+  return freeFrom(departsAt, restOf(car, settings), busy, car.id) ? null : departsAt;
+}
+
+function requireRound(at: Date, path: string, { departure_round_min }: Settings): void {
+  if (toMinute(at) % departure_round_min !== 0)
+    throw new AppError('VALIDATION', { fields: [{ path, code: 'custom' }] });
+}
+
+function optionFor(request: RequestRow, trip: Row, context: Context): Option | null {
+  const { now, settings, cars, busy } = context;
   for (const car of cars) {
-    const seats = seatsIn(car, request, trip, now);
-    if (seats && car.departsAt) return { car, seats, departsAt: car.departsAt, freeFrom: null };
+    const at = carDeparture(car, request, context);
+    const seats = at && seatsIn(car, request, trip, at, now);
+    if (seats) return { car, seats, departsAt: at, freeFrom: null };
   }
   // время, которое людям уже сообщили, не меняем (TIME-11)
   const departsAt = trip.departsAt ?? planDeparture([request], now, settings);

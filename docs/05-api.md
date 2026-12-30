@@ -166,9 +166,10 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `POST /driver/groups/{tripId}/accept` | `{ version, departsAt }`, что было на экране → взятая поездка. Изменилось: `TRIP_CHANGED` (`DRV-14`). Людей мало или время вышло: `TRIP_CLOSED`. Сам в группе: `FORBIDDEN` |
 | `GET /driver/requests?routeId&date` | Вкладка «Заявки» (`waitingRidersSchema`), ближайшие сверху. `tripId`: своя машина, куда человек сядет, `null`: взятие создаст новую. `freeFrom`: взять нельзя, `DRV-9` |
 | `POST /driver/requests/{id}/accept` | `{ tripId, departsAt, price }`, что было на экране → `driverTripSchema`. Изменилось: `TRIP_CHANGED`. Взял другой, отменил или стало трое: `REQUEST_TAKEN`. Время вышло: `TRIP_CLOSED`. Своя заявка: `FORBIDDEN` |
-| `POST /driver/trips` | «Свои пассажиры»: `{ routeId, date, time, wait, ownSeats }` |
+| `POST /driver/trips` | «Свои пассажиры» (`createCarSchema`): `{ routeId, date, time, wait, ownSeats }` → поездка. `wait`: `none`, `min30`, `min60`, `until_full`. Поздно: `TIME_PASSED`, другая поездка: `TIME_CONFLICT` |
+| `POST /driver/trips/{id}/withdraw` | Снять свою машину без пассажиров (`DRV-19`) → 204. Кто-то уже сел: `TRIP_CHANGED` |
 | `GET /driver/trips?scope=active\|past&cursor&limit` | Свои поездки. Активные: ближайшие сверху, прошлые: последние сверху |
-| `GET /driver/trips/{id}` | После взятия (`driverTripSchema`): имена, телефоны, места, деньги |
+| `GET /driver/trips/{id}` | После взятия (`driverTripSchema`): имена, телефоны, места, деньги. `ownSeats`: места своих людей, в `people` и `money` их нет |
 | `PATCH /driver/trips/{id}/time` | `{ departsAt }` → поездка, `DRV-11`. Пределы и шаг в поле `timeRange`, `null`: менять нельзя. Вне пределов: `TRIP_CHANGED`. Другая поездка: `TIME_CONFLICT` |
 | `GET /driver/trips/{id}/offers` | «Нашли ещё»: кто из ждущих поместится в эту машину. Ответ как у «Заявок». Взять: `POST /driver/requests/{id}/accept` |
 | `POST /driver/trips/{id}/offers/{requestId}/skip` | Пропустить (`DRV-17`) → оставшиеся предложения |

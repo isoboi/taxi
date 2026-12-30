@@ -201,15 +201,15 @@ export class MatchingService {
   }
 }
 
-/** Куда сядет заявка в машине с назначенным временем. null: не подходит время или места. */
+/** Куда сядет заявка в машине, которая едет в departsAt. null: не подходит время или места. */
 export function seatsIn(
   car: Row,
   request: RequestRow,
   source: Pick<Row, 'fromPlaceId' | 'toPlaceId'>,
+  departsAt: Date,
   now: Date,
 ): SeatPlan | null {
-  if (!car.departsAt) return null;
-  const at = toMinute(car.departsAt);
+  const at = toMinute(departsAt);
   if (!intersect(toWindow(request), { start: at, end: at })) return null;
   // MEET-2: место встречи у человека не меняется
   if (source.fromPlaceId !== car.fromPlaceId || source.toPlaceId !== car.toPlaceId) return null;

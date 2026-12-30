@@ -80,6 +80,7 @@ const trip = (part: Partial<DriverTrip> = {}): DriverTrip => ({
   status: 'assigned',
   departsAt: at('12:00'),
   people: 1,
+  ownSeats: [],
   money: money(17000),
   ...places,
   isDriverCar: false,

@@ -14,7 +14,15 @@ import {
 } from '@taxi/shared';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { toRouteEnd } from '../catalog/route-end.js';
-import { dayOf, dayWindow, MINUTE_MS, toDate, toMinute, toWindow } from './minutes.js';
+import {
+  dayOf,
+  dayWindow,
+  earliestDeparture,
+  MINUTE_MS,
+  toDate,
+  toMinute,
+  toWindow,
+} from './minutes.js';
 import { isWithoutDriver } from './statuses.js';
 import { planDeparture } from './trips.service.js';
 
@@ -22,6 +30,7 @@ export const driverTripInclude = {
   route: { include: { fromCity: true, toCity: true } },
   fromPlace: true,
   toPlace: true,
+  seats: { orderBy: { seatNo: 'asc' } },
   requests: {
     where: { status: { notIn: ['cancelled_by_passenger', 'cancelled_by_service'] } },
     orderBy: { createdAt: 'asc' },
@@ -36,6 +45,10 @@ export type RiderRow = DriverTripRow['requests'][number];
 
 const seatsOf = ({ requests }: DriverTripRow) => requests.flatMap(({ seats }) => seats);
 export const peopleOf = (trip: DriverTripRow) => seatsOf(trip).length;
+const ownSeatsOf = ({ seats }: DriverTripRow) =>
+  seats.filter(({ status }) => status === 'own').map(({ seatNo }) => seatNo as SeatNo);
+/** «Свои пассажиры»: водитель сам назвал, сколько может ждать. */
+export const hasOwnPeople = (trip: DriverTripRow) => ownSeatsOf(trip).length > 0;
 export const priceOf = (seats: { price: number }[]) =>
   seats.reduce((sum, { price }) => sum + price, 0);
 
@@ -118,6 +131,7 @@ export function toDriverTripCard(trip: DriverTripRow): DriverTripList['items'][n
     to: toRouteEnd(trip.route.toCity, trip.toPlace),
     departsAt: departsAt.toISOString(),
     people: peopleOf(trip),
+    ownSeats: ownSeatsOf(trip),
     money: splitPayment(priceOf(seatsOf(trip)), commissionRate),
   };
 }
@@ -130,20 +144,26 @@ export const toRiderWindow = ({ windowStart, windowEnd }: RiderRow) => ({
 
 /**
  * DRV-11: когда может выехать «Моя машина». Удобно всем взятым, и до старого, и до нового
- * выезда остаётся время на «Вы едете?». null: менять уже нельзя.
+ * выезда остаётся время на «Вы едете?». Только свои люди: ждать этого вопроса некому (DRV-18).
+ * null: менять уже нельзя.
  */
 export function timeRange(trip: DriverTripRow, now: Date, settings: Settings) {
   const { departsAt, isDriverCar, status } = trip;
   const { confirm_before_min, departure_round_min: stepMin } = settings;
-  const earliest = Math.ceil(now.getTime() / MINUTE_MS) + confirm_before_min;
-  if (!isDriverCar || status !== 'assigned' || !departsAt || toMinute(departsAt) < earliest)
-    return null;
+  const isOwn = hasOwnPeople(trip);
+  const isOnlyOwn = isOwn && trip.requests.length === 0;
+  const earliest = isOnlyOwn
+    ? earliestDeparture(now, settings)
+    : Math.ceil(now.getTime() / MINUTE_MS) + confirm_before_min;
+  if (!isDriverCar || (status !== 'assigned' && status !== 'confirmed')) return null;
+  if (!departsAt || (isOnlyOwn ? departsAt <= now : toMinute(departsAt) < earliest)) return null;
   const common = [
     { start: earliest, end: Infinity },
     ...trip.requests.map(toWindow),
   ].reduce<Window | null>(
     (all, window) => all && intersect(all, window),
-    dayWindow(dayOf(trip), settings),
+    // DRV-18: своим людям обещано уехать в эти пределы
+    isOwn ? toWindow(trip) : dayWindow(dayOf(trip), settings),
   );
   if (!common) return null;
   const start = Math.ceil(common.start / stepMin) * stepMin;

@@ -75,6 +75,22 @@ export function windowFor(
   };
 }
 
+/** DRV-7: сколько водитель со своими людьми готов ждать остальных. */
+export const driverWaitSchema = z.enum(['none', 'min30', 'min60', 'until_full']);
+export type DriverWait = z.infer<typeof driverWaitSchema>;
+
+const WAIT_MIN: Record<Exclude<DriverWait, 'until_full'>, number> = {
+  none: 0,
+  min30: 30,
+  min60: 60,
+};
+
+/** Когда может уехать машина со своими пассажирами. «Пока не наберу»: до конца дня (DRV-12). */
+export const waitWindow = (departsAt: number, wait: DriverWait, dayEnd: number): Window => ({
+  start: departsAt,
+  end: wait === 'until_full' ? dayEnd : Math.min(dayEnd, departsAt + WAIT_MIN[wait]),
+});
+
 /** TIME-2: общее время. null: его нет. */
 export function intersect(a: Window, b: Window): Window | null {
   const start = Math.max(a.start, b.start);
