@@ -19,3 +19,4 @@ export * from './seat-names';
 export * from './tab-look';
 export * from './use-catalog';
 export * from './use-now';
+export * from './with-clock';

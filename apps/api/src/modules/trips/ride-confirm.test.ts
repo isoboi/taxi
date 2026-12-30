@@ -184,6 +184,32 @@ describe('кнопка в уведомлении', () => {
     expect([again.status, await again.json()]).toEqual([200, { id, answer: 'yes' }]);
   });
 
+  it('CONF-1, CANC-20: водитель подтверждает кнопкой, а отказаться ею не может', async () => {
+    const { driver, tripId } = await group();
+    const pushToken = `ExponentPushToken[${randomUUID()}]`;
+    const device = { pushToken, platform: 'android', pushEnabled: true };
+    // вошёл в приложение водителя: туда и шлём
+    await prisma.session.updateMany({ where: { userId: driver.id }, data: { app: 'driver' } });
+    expect(await call(server, driver, 'PUT', '/me/device', device)).toMatchObject({ status: 204 });
+    const send = vi.spyOn(server.app.get(PushService), 'send');
+    server.clock.set(at('12:00'));
+    await confirms.askDue();
+    await drain();
+    const push = send.mock.calls.flat(2).find(({ to }) => to === pushToken);
+    send.mockRestore();
+    expect(push).toMatchObject({ categoryId: 'driver_confirm', channelId: 'important' });
+    const data = buttonPushDataSchema.parse(push?.data);
+    expect(data).toMatchObject({ type: 'driver_confirm', tripId, language: 'ru' });
+
+    const { questionId, key } = data;
+    expect((await tap(questionId, { key, answer: 'no' })).status).toBe(400);
+    expect((await tap(questionId, { key, answer: 'yes' })).status).toBe(200);
+    expect(await prisma.trip.findUniqueOrThrow({ where: { id: tripId } })).toMatchObject({
+      status: 'confirmed',
+      driverConfirmedAt: at('12:00'),
+    });
+  });
+
   it('ключ не подходит к чужому вопросу и после срока', async () => {
     const { data } = await pushed();
     const { questionId: id, key } = data;

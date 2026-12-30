@@ -1,4 +1,4 @@
-import { useApi, useRepeatKey } from '@taxi/mobile';
+import { useApi, useRepeatKey, withClock } from '@taxi/mobile';
 import {
   type HoldSeats,
   holdResultSchema,
@@ -12,7 +12,7 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
-import { useLive, withClock } from '../search/use-live';
+import { useLive } from '../search/use-live';
 
 /** Место держим, но ещё не заняли. У занятого своего места сервер присылает желаемое время. */
 export const isHeld = ({ status, wantedTime }: SeatView) =>

@@ -1,8 +1,10 @@
 import { AppProvider, useSession } from '@taxi/mobile';
+import { useNotifications } from '@taxi/mobile/push';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { forgetPhotos } from '../documents/photo';
+import { useOpenNotification } from '../question/use-open-notification';
 
 export default function Layout() {
   // прошлый раз приложение могли закрыть посреди съёмки
@@ -16,6 +18,7 @@ export default function Layout() {
 }
 
 function Routes() {
+  useNotifications(useOpenNotification());
   const signedIn = useSession().status === 'user';
   return (
     <Stack screenOptions={{ headerShown: false }}>
@@ -24,6 +27,8 @@ function Routes() {
         <Stack.Screen name="group/[id]" />
         <Stack.Screen name="trip/[id]" />
         <Stack.Screen name="trip/[id]/offers" />
+        <Stack.Screen name="trip/[id]/cancel" />
+        <Stack.Screen name="question/[id]" />
         <Stack.Screen name="own" />
         <Stack.Screen name="documents/index" />
         <Stack.Screen name="documents/[type]" />

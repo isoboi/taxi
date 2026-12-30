@@ -110,8 +110,22 @@ describe('кнопки', () => {
     // фоновая задача приходит первой и не должна забрать нажатие себе
     await handleResponse(api, pressed);
     await handleResponse(api, pressed, open);
-    expect(open).toHaveBeenCalledWith(data);
+    expect(open).toHaveBeenCalledWith(data, 'no');
     expect(calls).toEqual([]);
+  });
+
+  it('CANC-20: «Не смогу» водителя открывает экран, «Да, выезжаю» уходит сразу', async () => {
+    const confirm = { ...data, requestId: undefined, type: 'driver_confirm', tripId: id(3) };
+    const open = jest.fn();
+    await handleResponse(api, response('no', confirm), open);
+    expect(open).toHaveBeenCalledWith(confirm, 'no');
+    expect(calls).toEqual([]);
+    replies = [ok('yes')];
+    await handleResponse(api, response('yes', confirm));
+    expect(shown()?.content).toMatchObject({
+      title: 'Спасибо, пассажиры ждут вас к 09:50',
+      data: { type: 'answered', tripId: id(3) },
+    });
   });
 
   it('показываем тот ответ, который записан, а не последнюю кнопку', async () => {
@@ -162,7 +176,7 @@ describe('кнопки', () => {
       replies = [ok('yes')];
       const open = jest.fn();
       await handleResponse(api, response('yes'), open);
-      expect(open).toHaveBeenCalledWith({ ...data, type: 'answered' });
+      expect(open).toHaveBeenCalledWith({ ...data, type: 'answered' }, 'yes');
       expect(calls).toHaveLength(1);
       expect(shown()?.trigger).toBeNull();
     } finally {
@@ -229,7 +243,7 @@ describe('приложение', () => {
       .mocked(Notifications.getLastNotificationResponse)
       .mockReturnValueOnce(response(TAP) as never);
     await start();
-    await waitFor(() => expect(open).toHaveBeenCalledWith(data));
+    await waitFor(() => expect(open).toHaveBeenCalledWith(data, null));
     expect(Notifications.clearLastNotificationResponse).toHaveBeenCalled();
   });
 

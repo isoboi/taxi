@@ -1,5 +1,13 @@
 import { format } from '@taxi/i18n';
-import { ApiFailure, clock, LoadFailed, useApi, useErrorText, useTexts } from '@taxi/mobile';
+import {
+  ApiFailure,
+  clock,
+  LoadFailed,
+  useApi,
+  useErrorText,
+  useTexts,
+  withClock,
+} from '@taxi/mobile';
 import { forgetQuestion } from '@taxi/mobile/push';
 import {
   answeredSchema,
@@ -27,7 +35,6 @@ import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { z } from 'zod';
 import { tripMinutes, useTimeText } from '../search/trip-time';
-import { withClock } from '../search/use-live';
 
 const MINUTE_MS = 60_000;
 const paramsSchema = z.object({ id: z.uuid() });

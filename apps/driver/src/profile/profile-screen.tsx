@@ -1,14 +1,16 @@
 import type { Language } from '@taxi/i18n';
 import { useApi, useErrorText, useLanguage, useSession } from '@taxi/mobile';
+import { NotificationsCard } from '@taxi/mobile/push';
 import { profileSchema } from '@taxi/shared';
 import { Banner, Button, Card, Header, Row, Screen, Segmented, Txt, useMessages } from '@taxi/ui';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { useDriver } from '../documents/use-driver';
+import { SignOut } from './sign-out';
 
 /** Пока только нужное сейчас. Рейтинг, QR, правила и удаление аккаунта добавит T-609. */
 export function ProfileScreen() {
-  const { gallery, documents, login, ride } = useMessages();
+  const { gallery, documents, ride } = useMessages();
   const api = useApi();
   const router = useRouter();
   const session = useSession();
@@ -56,7 +58,8 @@ export function ProfileScreen() {
           onChange={(next) => void choose(next)}
         />
       </Card>
-      <Button variant="text" label={login.signOut} onPress={() => api.signOut()} />
+      <NotificationsCard />
+      <SignOut />
     </Screen>
   );
 }

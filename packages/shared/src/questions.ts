@@ -103,7 +103,7 @@ export const questionViewSchema = z.object({
 });
 export type QuestionView = z.infer<typeof questionViewSchema>;
 /** Уведомления, на которые можно ответить кнопкой. Имя это и категория на телефоне. */
-export const buttonNoticeSchema = z.enum(['ride_confirm', 'time_offer']);
+export const buttonNoticeSchema = z.enum(['ride_confirm', 'time_offer', 'driver_confirm']);
 export type ButtonNotice = z.infer<typeof buttonNoticeSchema>;
 
 /** Данные уведомления, все строками. Телефонов и имён здесь нет. */

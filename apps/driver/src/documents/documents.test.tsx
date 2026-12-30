@@ -8,6 +8,7 @@ import {
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { Camera } from 'expo-camera';
 import * as FileSystem from 'expo-file-system';
+import * as Notifications from 'expo-notifications';
 import { ImageManipulator } from 'expo-image-manipulator';
 import { launchImageLibraryAsync } from 'expo-image-picker';
 import { Linking } from 'react-native';
@@ -102,6 +103,23 @@ describe('1. Документы', () => {
     await press('Отправить на проверку');
     expect(await screen.findByText(/Документы на проверке/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Паспорт|Изменить|Отправить/ })).toBeNull();
+  });
+
+  it('REG-6: про уведомления спрашиваем после отправки, а не раньше', async () => {
+    jest
+      .mocked(Notifications.getPermissionsAsync)
+      .mockResolvedValue({ granted: false, canAskAgain: true } as never);
+    server.answers['GET /driver/me'] = driver({ documents: papers('draft'), vehicle: CAR });
+    server.answers['POST /driver/submit'] = driver({
+      status: 'pending',
+      documents: papers('pending'),
+      vehicle: CAR,
+    });
+    await show(<DocumentsScreen />);
+    await screen.findByRole('button', { name: 'Отправить на проверку' });
+    expect(screen.queryByText('Сообщим о документах и поездках')).toBeNull();
+    await press('Отправить на проверку');
+    expect(await screen.findByText('Сообщим о документах и поездках')).toBeTruthy();
   });
 
   it('отправил второй раз после просьбы переснять: это новый запрос, а не повтор', async () => {

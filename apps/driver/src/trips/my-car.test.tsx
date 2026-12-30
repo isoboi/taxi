@@ -279,10 +279,9 @@ describe('3б. Моя машина', () => {
     expect(mockRouter.dismissTo).toHaveBeenCalledWith('/trips');
   });
 
-  it('DRV-19: пассажир есть: снять нельзя, звонок диспетчеру', async () => {
-    server.answers['GET /config'] = { ...config, dispatcherPhone: '+992900000099' };
+  it('DRV-19: пассажир есть: снять нельзя, только отмена', async () => {
     await show(<TripScreen />);
-    expect(await screen.findByRole('button', { name: 'Позвонить диспетчеру' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Не смогу поехать' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Снять машину' })).toBeNull();
   });
 });

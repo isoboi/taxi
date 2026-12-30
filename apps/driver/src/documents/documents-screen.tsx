@@ -1,5 +1,6 @@
 import { format } from '@taxi/i18n';
-import { callPhone, LoadFailed, useApi, useConfig, useErrorText } from '@taxi/mobile';
+import { callPhone, LoadFailed, useConfig, useErrorText } from '@taxi/mobile';
+import { AskNotifications } from '@taxi/mobile/push';
 import { type DriverDocumentView, type DriverView, serviceDay } from '@taxi/shared';
 import {
   Banner,
@@ -17,6 +18,7 @@ import {
 } from '@taxi/ui';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
+import { SignOut } from '../profile/sign-out';
 import { useDateText } from './use-date-text';
 import { isEditable, isLacking, useDriver } from './use-driver';
 
@@ -37,16 +39,13 @@ interface DocumentsScreenProps {
 
 /** 1. Документы. */
 export function DocumentsScreen({ onBack }: DocumentsScreenProps) {
-  const { documents: t, login } = useMessages();
-  const api = useApi();
+  const { documents: t } = useMessages();
   const errorText = useErrorText();
   const { view, submit } = useDriver();
   const [failure, setFailure] = useState<unknown>(null);
   const { data, error, refetch } = view;
   const header = <Header title={t.title} subtitle={t.subtitle} onBack={onBack} />;
-  const signOut = !onBack && (
-    <Button variant="text" label={login.signOut} onPress={() => api.signOut()} />
-  );
+  const signOut = !onBack && <SignOut />;
 
   if (!data)
     return (
@@ -102,6 +101,8 @@ export function DocumentsScreen({ onBack }: DocumentsScreenProps) {
         <Document key={document.type} document={document} editable={isEditable(data)} />
       ))}
       {signOut}
+      {/* теперь понятно, о чём сообщать (REG-6) */}
+      {data.status === 'pending' && <AskNotifications />}
     </Screen>
   );
 }

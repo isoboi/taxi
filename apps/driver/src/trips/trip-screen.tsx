@@ -4,7 +4,6 @@ import {
   clock,
   LoadFailed,
   MeetingPlace,
-  useConfig,
   useErrorText,
   useLanguage,
   useTexts,
@@ -87,11 +86,11 @@ interface DetailsProps {
 }
 
 function Details({ trip, banner, onRefresh, onBack }: DetailsProps) {
-  const { ride: t, car, groups, search, cars, documents } = useMessages();
+  const { ride: t, car, groups, search, cars, driverCancel } = useMessages();
+  const router = useRouter();
   const { language } = useLanguage();
   const texts = useTexts();
   const sum = useSum();
-  const dispatcher = useConfig().data?.dispatcherPhone;
   const { from, to, departsAt, arriveBy, status, money, ownSeats } = trip;
   const isAhead = status === 'assigned' || status === 'confirmed';
   // 3б: водитель собирает машину сам
@@ -134,16 +133,12 @@ function Details({ trip, banner, onRefresh, onBack }: DetailsProps) {
           />
         </Card>
       ))}
-      {/* отмены водителем ещё нет (T-404). Номера в настройках нет: звонить некуда */}
-      {isAhead && dispatcher && !(isMine && isEmpty) && (
-        <Card>
-          <Txt>{t.cannotGo}</Txt>
-          <Button
-            variant="secondary"
-            label={documents.callDispatcher}
-            onPress={() => callPhone(dispatcher)}
-          />
-        </Card>
+      {isAhead && !isEmpty && (
+        <Button
+          variant="secondary"
+          label={driverCancel.open}
+          onPress={() => router.push({ pathname: '/trip/[id]/cancel', params: { id: trip.id } })}
+        />
       )}
       {isMine && isEmpty && <Withdraw id={trip.id} onRefresh={onRefresh} />}
       {isMine && <Button variant="secondary" label={search.done} onPress={onBack} />}

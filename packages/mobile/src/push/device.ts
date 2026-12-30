@@ -6,10 +6,10 @@ import { z } from 'zod';
 import type { Api } from '../api';
 import { opensScreen } from './answer';
 
-const NOTICES = { passenger: ['ride_confirm', 'time_offer'], driver: [] } as const satisfies Record<
-  string,
-  ButtonNotice[]
->;
+const NOTICES = {
+  passenger: ['ride_confirm', 'time_offer'],
+  driver: ['driver_confirm'],
+} as const satisfies Record<string, ButtonNotice[]>;
 
 /** Каналы Android и кнопки. Имена каналов и категорий те же, что присылает сервер. */
 export async function setUpNotifications(

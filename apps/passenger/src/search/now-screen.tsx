@@ -1,5 +1,13 @@
 import { format } from '@taxi/i18n';
-import { LoadFailed, useApi, useCatalog, useErrorText, useNow, useTexts } from '@taxi/mobile';
+import {
+  LoadFailed,
+  useApi,
+  useCatalog,
+  useErrorText,
+  useNow,
+  useTexts,
+  withClock,
+} from '@taxi/mobile';
 import {
   CAR_SEATS,
   type NowResult,
@@ -24,7 +32,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { CarCard } from './car-card';
 import { tripMinutes, useTimeText } from './trip-time';
-import { useLive, withClock } from './use-live';
+import { useLive } from './use-live';
 
 const MINUTE_MS = 60_000;
 

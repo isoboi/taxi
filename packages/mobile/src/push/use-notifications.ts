@@ -1,9 +1,8 @@
-import type { PushData } from '@taxi/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import * as Notifications from 'expo-notifications';
 import { useEffect, useRef } from 'react';
 import { useApi, useLanguage, useSession } from '../app-provider';
-import { handleResponse } from './answer';
+import { handleResponse, type OpenNotification } from './answer';
 import { registerDevice, setUpNotifications } from './device';
 import { usePushPermission } from './use-push-permission';
 
@@ -19,7 +18,7 @@ Notifications.setNotificationHandler({
 });
 
 /** Один раз на приложение, внутри навигации. onOpen: человек нажал на сообщение. */
-export function useNotifications(onOpen: (data: PushData) => void): void {
+export function useNotifications(onOpen: OpenNotification): void {
   const api = useApi();
   const client = useQueryClient();
   const { language } = useLanguage();
@@ -51,7 +50,7 @@ export function useNotifications(onOpen: (data: PushData) => void): void {
     const handle = (response: Notifications.NotificationResponse) => {
       // иначе то же нажатие вернётся при следующем запуске
       Notifications.clearLastNotificationResponse();
-      handleResponse(api, response, (data) => latest.current(data))
+      handleResponse(api, response, (data, answer) => latest.current(data, answer))
         // ответили кнопкой, а этот же вопрос открыт на экране
         .then(() => client.invalidateQueries())
         .catch((error: unknown) => console.warn('Нажатие на уведомление не обработано', error));

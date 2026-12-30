@@ -300,22 +300,24 @@ describe('3а. Состав группы', () => {
 });
 
 describe('Взятая поездка и список', () => {
-  it('имена, звонок пассажиру и диспетчеру', async () => {
+  it('имена, звонок пассажиру и отмена (CANC-9)', async () => {
     const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
-    server.answers['GET /config'] = { ...config, dispatcherPhone: '+992900000099' };
     server.answers[TRIP] = trip();
     await show(<TripScreen />);
     await press('Позвонить: Мадина');
     expect(open).toHaveBeenCalledWith('tel:+992900000001');
-    await press('Позвонить диспетчеру');
-    expect(open).toHaveBeenCalledWith('tel:+992900000099');
+    await press('Не смогу поехать');
+    expect(mockRouter.push).toHaveBeenCalledWith({
+      pathname: '/trip/[id]/cancel',
+      params: { id: trip().id },
+    });
   });
 
-  it('номера диспетчера нет: кнопки тоже нет', async () => {
-    server.answers[TRIP] = trip();
+  it('уже поехали: отменить нельзя', async () => {
+    server.answers[TRIP] = { ...trip(), status: 'in_progress' };
     await show(<TripScreen />);
     await screen.findByText('Мадина');
-    expect(screen.queryByRole('button', { name: 'Позвонить диспетчеру' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Не смогу поехать' })).toBeNull();
   });
 
   it('впереди и прошлые, нажатие открывает поездку', async () => {

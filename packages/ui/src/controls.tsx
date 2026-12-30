@@ -58,9 +58,10 @@ export function Segmented<Value extends string>({
 interface ChoicesProps<Value extends string> {
   /** Что выбирают: читает диктор. */
   label: string;
-  options: readonly { value: Value; label: string; note: string }[];
+  options: readonly { value: Value; label: string; note?: string }[];
   disabled?: boolean;
-  value: Value;
+  /** null: ещё не выбрали. */
+  value: Value | null;
   onChange: (value: Value) => void;
 }
 
@@ -82,7 +83,7 @@ export function Choices<Value extends string>({
           <Pressable
             key={option.value}
             accessibilityRole="radio"
-            accessibilityLabel={`${option.label}, ${option.note}`}
+            accessibilityLabel={[option.label, option.note].filter(Boolean).join(', ')}
             accessibilityState={{ checked: selected, disabled }}
             disabled={disabled}
             onPress={() => onChange(option.value)}
@@ -91,7 +92,7 @@ export function Choices<Value extends string>({
             <Txt variant="strong" color={color}>
               {option.label}
             </Txt>
-            <Txt color={color}>{option.note}</Txt>
+            {option.note && <Txt color={color}>{option.note}</Txt>}
           </Pressable>
         );
       })}

@@ -16,7 +16,7 @@ export type ButtonAnswer = 'yes' | 'no';
 
 /** Эти кнопки ничего не отправляют, а открывают экран: человек видит, что будет дальше. */
 export const opensScreen = (type: ButtonNotice, answer: string) =>
-  type === 'ride_confirm' && answer === 'no';
+  type !== 'time_offer' && answer === 'no';
 
 /** Сервер ответил отказом: повторять тот же ответ незачем. */
 const isRefused = (error: unknown) =>
@@ -52,11 +52,14 @@ export function readData(content: Content): PushData | null {
 /** Свёрнутое приложение узнаёт о нажатии дважды: от фоновой задачи и само. */
 const handled = new Set<string>();
 
+/** Что открыть. answer: какую кнопку нажали, null: само сообщение. */
+export type OpenNotification = (data: PushData, answer: ButtonAnswer | null) => void;
+
 /** onOpen нет: приложение закрыто, открывать экраны негде. */
 export async function handleResponse(
   api: Api,
   value: unknown,
-  onOpen?: (data: PushData) => void,
+  onOpen?: OpenNotification,
 ): Promise<void> {
   const response = responseSchema.safeParse(value);
   if (!response.success) return;
@@ -72,14 +75,15 @@ export async function handleResponse(
   const key = `${identifier}:${notification.date}:${action}`;
   if (handled.has(key)) return;
   handled.add(key);
-  if (!sends) return onOpen?.(data);
+  if (!sends) return onOpen?.(data, answer);
   // на iPhone кнопка уже открыла приложение: показываем поездку, а не вопрос
-  if (Platform.OS === 'ios') onOpen?.({ ...data, type: 'answered' });
+  if (Platform.OS === 'ios') onOpen?.({ ...data, type: 'answered' }, answer);
   await sendAnswer(api, button, answer);
 }
 
 async function sendAnswer(api: Api, data: ButtonPushData, answer: ButtonAnswer): Promise<void> {
-  const { type, questionId, requestId, key, language, arrive } = data;
+  const { type, questionId, requestId, tripId, key, language, arrive } = data;
+  const answered = { type: 'answered', requestId, tripId };
   const { notify: t } = messages[language];
   let content: Notifications.NotificationContentInput;
   try {
@@ -87,10 +91,10 @@ async function sendAnswer(api: Api, data: ButtonPushData, answer: ButtonAnswer):
     const saved = await api.open(answeredSchema, 'POST', path, { key, answer });
     // главный первый ответ: он мог быть другим
     const done = t.done[type][saved.answer === 'yes' ? 'yes' : 'no'];
-    content = { title: format(done, { arrive }), data: { type: 'answered', requestId } };
+    content = { title: format(done, { arrive }), data: answered };
   } catch (error) {
     content = isRefused(error)
-      ? { title: t.refused, body: t.refusedText, data: { type: 'answered', requestId } }
+      ? { title: t.refused, body: t.refusedText, data: answered }
       : // с теми же кнопками: ответить можно ещё раз, не открывая приложение
         { title: t.notSent, body: t.notSentText, data: { ...data }, categoryIdentifier: type };
   }
