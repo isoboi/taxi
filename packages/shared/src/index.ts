@@ -1,6 +1,7 @@
 // Zod-схемы, типы, коды ошибок, подбор, цены, время.
 export * from './auth.js';
 export * from './catalog.js';
+export * from './driver-trips.js';
 export * from './drivers.js';
 export * from './errors.js';
 export * from './live.js';

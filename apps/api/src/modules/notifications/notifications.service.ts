@@ -36,6 +36,29 @@ export class NotificationsService {
     });
   }
 
+  /**
+   * Водитель найден: push и всегда SMS. SMS идёт тому, кто поедет (SEAT-11), push тому, кто
+   * заказал. Имя и машину worker возьмёт из поездки.
+   */
+  async driverFound(
+    tx: Prisma.TransactionClient,
+    found: {
+      tripId: string;
+      requestId: string;
+      userId: string | null;
+      phone: string;
+      language: Language;
+      at: Date;
+    },
+  ): Promise<void> {
+    const { tripId, requestId, userId, phone, language, at } = found;
+    const type = 'driver_found';
+    const base = { type, language, params: { tripId, requestId } };
+    const key = `${type}:${requestId}:${at.getTime()}`;
+    if (userId) await this.add(tx, { ...base, channel: 'push', userId, dedupeKey: `${key}:push` });
+    await this.add(tx, { ...base, channel: 'sms', phone, dedupeKey: `${key}:sms` });
+  }
+
   /** SEAT-11: у того, кого записали, приложения может не быть. */
   riderBooked(
     tx: Prisma.TransactionClient,

@@ -11,7 +11,7 @@ import {
 import { Clock } from '../../common/clock.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { SettingsService } from '../settings/settings.service.js';
-import { lockDay, lockSeats, lockTrips, lockUser } from '../../common/locks.js';
+import { lockDay, lockDriver, lockSeats, lockTrips, lockUser } from '../../common/locks.js';
 import { dayOf, earliestDeparture, toMinute, toWindow } from './minutes.js';
 import { FREE, VACATED } from './seat-state.js';
 import { ACTIVE, isWithoutDriver } from './statuses.js';
@@ -46,18 +46,16 @@ export class MatchingService {
   async lock(
     tx: Tx,
     { routeId, day }: ServiceDay,
-    userId: string,
-    requestId?: string,
+    who: { userId: string } | { driverId: string },
+    also?: Prisma.TripWhereInput,
   ): Promise<void> {
     await lockDay(tx, routeId, day);
-    await lockUser(tx, userId);
+    if ('userId' in who) await lockUser(tx, who.userId);
+    else await lockDriver(tx, who.driverId);
     const open = await tx.trip.findMany({
       where: {
-        // поездка самой заявки нужна всегда, даже полная
-        OR: [
-          this.open({ routeId, day }),
-          ...(requestId ? [{ requests: { some: { id: requestId } } }] : []),
-        ],
+        // also: поездка самой заявки или группа водителя нужна всегда, даже полная
+        OR: [this.open({ routeId, day }), ...(also ? [also] : [])],
       },
       select: { id: true },
     });

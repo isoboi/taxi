@@ -1,6 +1,9 @@
 import { Module } from '@nestjs/common';
 import { NotificationsModule } from '../notifications/notifications.module.js';
 import { SettingsModule } from '../settings/settings.module.js';
+import { DriversModule } from '../drivers/drivers.module.js';
+import { DriverTripsController } from './driver-trips.controller.js';
+import { DriverTripsService } from './driver-trips.service.js';
 import { MatchingService } from './matching.service.js';
 import { RequestsController } from './requests.controller.js';
 import { RequestsService } from './requests.service.js';
@@ -10,9 +13,16 @@ import { TripsController } from './trips.controller.js';
 import { TripsService } from './trips.service.js';
 
 @Module({
-  imports: [SettingsModule, NotificationsModule],
-  controllers: [TripsController, RequestsController],
-  providers: [TripsService, SeatsService, SearchService, MatchingService, RequestsService],
+  imports: [DriversModule, SettingsModule, NotificationsModule],
+  controllers: [TripsController, RequestsController, DriverTripsController],
+  providers: [
+    TripsService,
+    SeatsService,
+    SearchService,
+    MatchingService,
+    RequestsService,
+    DriverTripsService,
+  ],
   exports: [TripsService, SeatsService],
 })
 export class TripsModule {}

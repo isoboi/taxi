@@ -1,5 +1,12 @@
 import { Injectable } from '@nestjs/common';
-import { CAR_SEATS, intersect, pickDeparture, routeSeatPrices, type Window } from '@taxi/shared';
+import {
+  CAR_SEATS,
+  intersect,
+  pickDeparture,
+  routeSeatPrices,
+  type Settings,
+  type Window,
+} from '@taxi/shared';
 import { AppError } from '../../common/app-error.js';
 import { Clock } from '../../common/clock.js';
 import { LiveService } from '../../common/live.service.js';
@@ -243,7 +250,8 @@ export class TripsService {
       const window = commonWindow(requests);
       set.windowStart = toDate(window.start);
       set.windowEnd = toDate(window.end);
-      if (taken === CAR_SEATS) departsAt = await this.departure(tx, requests, window);
+      if (taken === CAR_SEATS)
+        departsAt = planDeparture(requests, this.clock.now(), await this.settings.load(tx));
       if (departsAt) set.departsAt = departsAt;
     }
     // времени уже не назначить: полной машину не называем, дальше решает NODRV-4
@@ -286,19 +294,23 @@ export class TripsService {
       event,
     });
   }
+}
 
-  /** TIME-3. null: общий промежуток уже прошёл. */
-  private async departure(tx: Tx, requests: Request[], window: Window): Promise<Date | null> {
-    const settings = await this.settings.load(tx);
-    const earliest = earliestDeparture(this.clock.now(), settings);
-    const wanted = requests.map(({ wantedAt }) => toMinute(wantedAt));
-    const minute = pickDeparture(wanted, window, settings.departure_round_min, earliest);
-    return minute === null ? null : toDate(minute);
-  }
+type Timed = Pick<Request, 'wantedAt' | 'windowStart' | 'windowEnd'>;
+
+/** TIME-3. null: общий промежуток уже прошёл. */
+export function planDeparture(requests: Timed[], now: Date, settings: Settings): Date | null {
+  const minute = pickDeparture(
+    requests.map(({ wantedAt }) => toMinute(wantedAt)),
+    commonWindow(requests),
+    settings.departure_round_min,
+    earliestDeparture(now, settings),
+  );
+  return minute === null ? null : toDate(minute);
 }
 
 /** TIME-2 */
-function commonWindow(requests: Request[]): Window {
+function commonWindow(requests: Timed[]): Window {
   const windows = requests.map(toWindow);
   const common = windows.reduce<Window | null>((all, window) => all && intersect(all, window), {
     start: -Infinity,

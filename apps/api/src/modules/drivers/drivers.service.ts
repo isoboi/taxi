@@ -26,6 +26,7 @@ import {
   driverInclude,
   type DriverRow,
   emptyDriverView,
+  isValidOn,
   isVehicleType,
   isWaiting,
   latest,
@@ -299,15 +300,16 @@ export class DriversService {
 
   /**
    * DRV-1, DOC-1, CANC-8: допуск к новым поездкам. Вызывать в транзакции после lockDriver:
-   * иначе водителя могли бы заблокировать, пока он берёт группу.
+   * иначе водителя могли бы заблокировать, пока он берёт группу. day: день поездки (DOC-7).
    */
-  async requireOpen(tx: Tx, userId: string): Promise<DriverRow> {
+  async requireOpen(tx: Tx, userId: string, day?: string): Promise<DriverRow> {
     const driver = await this.find(tx, userId);
     if (!driver) throw new AppError('DRIVER_NOT_APPROVED');
     const now = this.clock.now();
     const code = closedBy(driver, now);
     if (code === 'DRIVER_BLOCKED') throw new AppError(code, { until: blockedUntil(driver, now) });
     if (code) throw new AppError(code);
+    if (day && !isValidOn(driver, day)) throw new AppError('DOCUMENT_EXPIRED', { date: day });
     return driver;
   }
 

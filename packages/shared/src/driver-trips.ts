@@ -1,0 +1,109 @@
+import { z } from 'zod';
+import { routeEndSchema } from './catalog.js';
+import { timeOfDaySchema } from './time.js';
+import { requestStatusSchema, seatNoSchema, tripStatusSchema } from './trips.js';
+
+const instant = z.iso.datetime({ offset: true });
+const seats = z.array(seatNoSchema);
+
+/** Всё в дирамах. commissionRate в сотых долях процента: 800 это 8%. */
+const moneySchema = z.object({
+  passengers: z.int(),
+  commissionRate: z.int(),
+  commission: z.int(),
+  /** Сколько останется водителю. */
+  driver: z.int(),
+});
+
+/** GET /driver/groups */
+export const groupsQuerySchema = z.object({
+  routeId: z.uuid().toLowerCase(),
+  date: z.iso.date(),
+});
+export type GroupsQuery = z.infer<typeof groupsQuerySchema>;
+
+export const groupCardSchema = z.object({
+  id: z.uuid(),
+  /** Когда поедем, если взять сейчас. У неполной группы время ещё может измениться (DRV-14). */
+  departsAt: instant,
+  /** Сколько мест занято. */
+  people: z.int(),
+  isFull: z.boolean(),
+  isUrgent: z.boolean(),
+  money: moneySchema,
+  /** DRV-9: у водителя другая поездка. С какого времени он свободен. null: взять можно. */
+  freeFrom: instant.nullable(),
+});
+export type GroupCard = z.infer<typeof groupCardSchema>;
+export const groupsResultSchema = z.object({ now: instant, items: z.array(groupCardSchema) });
+export type GroupsResult = z.infer<typeof groupsResultSchema>;
+
+/** DRV-10: до взятия у пассажира нет ни имени, ни телефона, ни номера заявки. */
+const groupRiderSchema = z.object({
+  seats,
+  price: z.int(),
+  wantedTime: timeOfDaySchema,
+  /** REV-2: null: оценок мало. */
+  rating: z.number().nullable(),
+});
+const placesShape = {
+  from: routeEndSchema,
+  to: routeEndSchema,
+  /** BOARD-1: к какому времени быть на месте. */
+  arriveBy: instant,
+  version: z.int(),
+  now: instant,
+};
+
+/** GET /driver/groups/{tripId} */
+export const groupViewSchema = groupCardSchema.extend({
+  ...placesShape,
+  riders: z.array(groupRiderSchema),
+});
+export type GroupView = z.infer<typeof groupViewSchema>;
+
+/** POST /driver/groups/{tripId}/accept. Что было на экране: другое молча не берём (DRV-14). */
+export const acceptGroupSchema = z.object({ version: z.int().min(0), departsAt: instant });
+export type AcceptGroup = z.infer<typeof acceptGroupSchema>;
+
+/** Взятая поездка, GET /driver/trips/{id}. */
+export const driverTripSchema = z.object({
+  id: z.uuid(),
+  status: tripStatusSchema,
+  departsAt: instant,
+  people: z.int(),
+  money: moneySchema,
+  ...placesShape,
+  riders: z.array(
+    groupRiderSchema.extend({
+      requestId: z.uuid(),
+      status: requestStatusSchema,
+      name: z.string(),
+      phone: z.string(),
+    }),
+  ),
+});
+export type DriverTrip = z.infer<typeof driverTripSchema>;
+
+/** GET /driver/trips */
+export const driverTripsQuerySchema = z.object({
+  scope: z.enum(['active', 'past']),
+  cursor: z.uuid().toLowerCase().optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+export type DriverTripsQuery = z.infer<typeof driverTripsQuerySchema>;
+export const driverTripListSchema = z.object({
+  items: z.array(
+    driverTripSchema.pick({
+      id: true,
+      status: true,
+      from: true,
+      to: true,
+      departsAt: true,
+      people: true,
+      money: true,
+    }),
+  ),
+  nextCursor: z.uuid().nullable(),
+});
+export type DriverTripList = z.infer<typeof driverTripListSchema>;

@@ -6,6 +6,12 @@ export const routeSeatPrices = (route: { priceBack: number; priceFront: number }
   ...Array<number>(CAR_SEATS - 1).fill(route.priceBack),
 ];
 
+/** COM-8: комиссия с округлением до дирама. Ставка в сотых долях процента: 800 это 8%. */
+export function splitPayment(passengers: number, commissionRate: number) {
+  const commission = Math.round((passengers * commissionRate) / 10_000);
+  return { passengers, commissionRate, commission, driver: passengers - commission };
+}
+
 /** «150 или 170» (PRICE-3): сколько стоят count мест, пока не выбрано, какие из free. */
 export function priceRange(free: number[], count: number): { low: number; high: number } {
   // не toSorted: в движке JavaScript на телефоне его нет

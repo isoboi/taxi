@@ -41,14 +41,14 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `TRIP_CHANGED` | 409 | Состав изменился, пока водитель смотрел | Показать новый состав |
 | `TRIP_TIME_CHANGED` | 409 | `TIME-12` | Показать новое время, `details.window`, `details.departsAt`. Согласен: повторить с новым `seenTime` и новым ключом |
 | `TRIP_CLOSED` | 409 | `SEAT-15` | Другие машины |
-| `TIME_CONFLICT` | 409 | `TIME-9`, `DRV-9` | Когда занято, `details.busy: { start, end }` |
+| `TIME_CONFLICT` | 409 | `TIME-9`, `DRV-9` | Когда занято: у пассажира `details.busy: { start, end }`, у водителя `details.freeFrom` |
 | `TIME_PASSED` | 409 | `min_lead_min`, `TIME-13` | На это время машину уже не собрать, выбрать другое |
 | `TOO_MANY_REQUESTS_ACTIVE` | 409 | `TIME-9` | Открыть «Мои поездки» |
 | `QUESTION_CLOSED` | 409 | Вопрос уже закрыт | Показать текущее состояние |
 | `PASSENGER_RESTRICTED` | 403 | `CANC-6` | «Позвоните диспетчеру» |
 | `DRIVER_NOT_APPROVED` | 403 | `DRV-1` | Экран документов |
 | `DRIVER_BLOCKED` | 403 | `CANC-8` | Экран блокировки, `details.until` |
-| `DOCUMENT_EXPIRED` | 403 | `DOC-1` | Экран документов |
+| `DOCUMENT_EXPIRED` | 403 | `DOC-1`, `DOC-7` (тогда `details.date`) | Экран документов |
 | `DOCUMENTS_CHANGED` | 409 | Водитель прислал другое, пока модератор смотрел, или решать уже нечего | Админка: загрузить анкету заново |
 | `LOW_BALANCE` | 409 | `COM-7` | Экран баланса, `details.need`, `details.balance` |
 | `TOO_EARLY` | 409 | `BOARD-3` | Через сколько минут можно |
@@ -160,14 +160,14 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `PUT /driver/vehicle` | `{ plate, model, color }` → анкета (`DOC-4`). Номер занят: `VALIDATION`, поле `plate`, код `taken` |
 | `GET, PUT, DELETE /driver/qr` | Картинка QR: посмотреть, загрузить (`multipart`, `file`), удалить |
 | `POST /driver/submit` | Отправить на проверку → анкета. Чего не хватает: `VALIDATION`, поля `documents.passport`, `vehicle`, коды `missing`, `expired`, `needs_photo`, `rejected` |
-| `GET /driver/groups?routeId&date` | Вкладка «Группы» |
-| `GET /driver/groups/{tripId}` | Состав: места, цены, рейтинг, комиссия, сколько получит |
-| `POST /driver/groups/{tripId}/accept` | `{ version }`. Изменился состав: `TRIP_CHANGED` |
+| `GET /driver/groups?routeId&date` | Вкладка «Группы» (`groupsResultSchema`), ближайшие сверху. Нет допуска: та же ошибка, что при взятии |
+| `GET /driver/groups/{tripId}` | Состав (`groupViewSchema`): места, цены, рейтинг, комиссия, сколько получит. Без имён и телефонов |
+| `POST /driver/groups/{tripId}/accept` | `{ version, departsAt }`, что было на экране → взятая поездка. Изменилось: `TRIP_CHANGED` (`DRV-14`). Людей мало или время вышло: `TRIP_CLOSED`. Сам в группе: `FORBIDDEN` |
 | `GET /driver/requests?routeId&date` | Вкладка «Заявки» |
 | `POST /driver/requests/{id}/accept` | `{ tripId? }`. Без `tripId` создаёт «Мою машину» |
 | `POST /driver/trips` | «Свои пассажиры»: `{ routeId, date, time, wait, ownSeats }` |
-| `GET /driver/trips?scope=active\|past` | |
-| `GET /driver/trips/{id}` | После взятия: имена, телефоны, места |
+| `GET /driver/trips?scope=active\|past&cursor&limit` | Свои поездки. Активные: ближайшие сверху, прошлые: последние сверху |
+| `GET /driver/trips/{id}` | После взятия (`driverTripSchema`): имена, телефоны, места, деньги |
 | `PATCH /driver/trips/{id}/time` | `DRV-11` |
 | `GET /driver/trips/{id}/offers` | «Нашли двоих» |
 | `POST /driver/trips/{id}/offers/{requestId}` | `{ action: "take" \| "skip" }` |
@@ -183,6 +183,8 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `GET /driver/balance` | Остаток и история. При ставке 0% ответ `{ enabled: false }` |
 
 `at` это время на телефоне. Действия без сети приходят позже, сервер хранит и время телефона, и время получения.
+
+Деньги водителя: `money: { passengers, commissionRate, commission, driver }`. Ставка в сотых долях процента, 800 это 8%. Список групп обновляется по событию `cars.changed`.
 
 Причины отмены: `vehicle_problem`, `illness`, `plans_changed`, `other`.
 

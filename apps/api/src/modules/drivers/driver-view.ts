@@ -24,8 +24,9 @@ const isDated = (type: DocumentType) => DATED_DOCUMENTS.some((one) => one === ty
 const dayOf = (at: Date) => at.toISOString().slice(0, 10);
 
 /** Срок включительно: в последний день документ ещё действует. */
-const isExpired = ({ expiresAt }: DriverDocument, now: Date) =>
-  expiresAt !== null && dayOf(expiresAt) < serviceDay(now);
+const isExpiredOn = ({ expiresAt }: DriverDocument, day: string) =>
+  expiresAt !== null && dayOf(expiresAt) < day;
+const isExpired = (one: DriverDocument, now: Date) => isExpiredOn(one, serviceDay(now));
 
 /** Документы, которые сейчас считаются. DOC-4: от прежней машины не подходят. */
 function relevant(driver: DriverRow, type: DocumentType): DriverDocument[] {
@@ -47,8 +48,13 @@ export const isWaiting = (driver: DriverRow) =>
   driver.status === 'pending' ||
   (driver.status === 'approved' && latestAll(driver).some(({ status }) => status === 'pending'));
 
+const hasValidOn = (driver: DriverRow, type: DocumentType, day: string) =>
+  relevant(driver, type).some((one) => one.status === 'approved' && !isExpiredOn(one, day));
 const hasValid = (driver: DriverRow, type: DocumentType, now: Date) =>
-  relevant(driver, type).some((one) => one.status === 'approved' && !isExpired(one, now));
+  hasValidOn(driver, type, serviceDay(now));
+/** DOC-7: документы ещё действуют в день поездки. */
+export const isValidOn = (driver: DriverRow, day: string) =>
+  DOCUMENT_TYPES.every((type) => hasValidOn(driver, type, day));
 
 /** Можно ли с этим снимком идти на проверку. null: можно. */
 export function problemOf(driver: DriverRow, type: DocumentType, now: Date): string | null {

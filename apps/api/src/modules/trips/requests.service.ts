@@ -55,7 +55,7 @@ export class RequestsService {
     const route = await tx.route.findFirst({ where: { id: routeId, isActive: true } });
     if (!route) throw new AppError('NOT_FOUND');
 
-    await this.matching.lock(tx, { routeId, day }, userId);
+    await this.matching.lock(tx, { routeId, day }, { userId });
     await checkLimits(tx, settings, { userId, window, isForOther: !!rider });
     const user = await tx.user.findUniqueOrThrow({ where: { id: userId } });
     const phone = rider?.phone ?? user.phone;
@@ -95,7 +95,7 @@ export class RequestsService {
     if (!found) throw new AppError('NOT_FOUND');
     // маршрут и день у заявки не меняются, остальное читаем уже после блокировки
     const serviceDay = { routeId: found.routeId, day: dayOf(found) };
-    await this.matching.lock(tx, serviceDay, userId, id);
+    await this.matching.lock(tx, serviceDay, { userId }, { requests: { some: { id } } });
     const request = await tx.request.findUniqueOrThrow({ where: { id }, include: { seats: true } });
     if (!request.tripId || !['searching', 'grouped'].includes(request.status))
       throw new AppError('TRIP_CHANGED');
@@ -138,7 +138,7 @@ export class RequestsService {
     const found = await tx.request.findFirst({ where: { id, userId } });
     if (!found) throw new AppError('NOT_FOUND');
     const serviceDay = { routeId: found.routeId, day: dayOf(found) };
-    await this.matching.lock(tx, serviceDay, userId, id);
+    await this.matching.lock(tx, serviceDay, { userId }, { requests: { some: { id } } });
     const { status, tripId } = await tx.request.findUniqueOrThrow({ where: { id } });
     // ответ на первое нажатие мог потеряться
     if (status === 'cancelled_by_passenger') return this.view(tx, id, userId);
