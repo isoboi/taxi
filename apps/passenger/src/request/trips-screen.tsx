@@ -1,5 +1,5 @@
 import { format } from '@taxi/i18n';
-import { LoadFailed, useApi, useErrorText, useLanguage } from '@taxi/mobile';
+import { LoadFailed, useApi, useCatalog, useErrorText, useLanguage, useTexts } from '@taxi/mobile';
 import { requestListSchema, type RequestView, serviceDay, somoni } from '@taxi/shared';
 
 import {
@@ -19,7 +19,6 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useIsFocused, useRouter } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { tripMinutes, useTimeLeft, useTimeText } from '../search/trip-time';
-import { useCatalog, useTexts } from '../search/use-catalog';
 import { useChoice } from '../search/use-choice';
 import { useLive } from '../search/use-live';
 

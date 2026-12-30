@@ -1,11 +1,9 @@
 import { format } from '@taxi/i18n';
-import { ApiFailure, openMap, useErrorText, useLanguage } from '@taxi/mobile';
+import { ApiFailure, clock, MeetingPlace, useErrorText, useSeatNames } from '@taxi/mobile';
 import { CAR_SEATS, type RequestView, somoni, type TripView } from '@taxi/shared';
-import { Banner, Button, PlaceCard, Row, Sheet, Txt, useMessages } from '@taxi/ui';
+import { Banner, Button, Row, Sheet, Txt, useMessages } from '@taxi/ui';
 import { type ReactNode, useState } from 'react';
-import { useSeatNames } from './seat-names';
 import type { RequestActions } from './use-request';
-import { clock } from './use-refusal';
 
 /** Общее для экранов 5, 6 и 7. */
 export interface StageProps {
@@ -16,16 +14,13 @@ export interface StageProps {
   onBack: () => void;
 }
 
-export function MeetingPlace({ trip }: { trip: TripView }) {
+/** Место встречи и к какому времени прийти. */
+export function TripPlace({ trip: { from, arriveBy } }: { trip: TripView }) {
   const { seat } = useMessages();
-  const { language } = useLanguage();
-  const { place } = trip.from;
-  const name = place.name[language];
   return (
-    <PlaceCard
-      title={name}
-      hint={trip.arriveBy ? format(seat.arriveBy, { time: clock(trip.arriveBy) }) : undefined}
-      onMap={() => void openMap(place, name)}
+    <MeetingPlace
+      from={from}
+      hint={arriveBy ? format(seat.arriveBy, { time: clock(arriveBy) }) : undefined}
     />
   );
 }

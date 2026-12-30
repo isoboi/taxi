@@ -1,5 +1,5 @@
 import { format } from '@taxi/i18n';
-import { useApi, useLanguage } from '@taxi/mobile';
+import { useApi, useLanguage } from './app-provider';
 import { catalogSchema, priceRange, type Route, somoni } from '@taxi/shared';
 import { useMessages } from '@taxi/ui';
 import { useQuery } from '@tanstack/react-query';

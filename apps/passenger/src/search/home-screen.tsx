@@ -1,4 +1,13 @@
-import { LoadFailed, useCalendar, useConfig, useErrorText } from '@taxi/mobile';
+import {
+  LoadFailed,
+  RouteCard,
+  useCalendar,
+  useCatalog,
+  useConfig,
+  useErrorText,
+  useNow,
+  useTexts,
+} from '@taxi/mobile';
 import { type AppConfig, CAR_SEATS, type Route, routeSeatPrices, toTime } from '@taxi/shared';
 import {
   Banner,
@@ -16,11 +25,8 @@ import {
 import { useRouter } from 'expo-router';
 import type { ReactNode } from 'react';
 import { type Choice, type Plan, planFor } from './plan';
-import { RouteCard } from './route-card';
 import { TimePicker } from './time-picker';
-import { useCatalog, useTexts } from './use-catalog';
 import { useChoice } from './use-choice';
-import { useNow } from './use-now';
 
 /** Экран 2а. */
 export function HomeScreen() {

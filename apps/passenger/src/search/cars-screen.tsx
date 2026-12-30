@@ -1,5 +1,5 @@
 import { format } from '@taxi/i18n';
-import { LoadFailed, useApi, useConfig, useErrorText } from '@taxi/mobile';
+import { LoadFailed, useApi, useCatalog, useConfig, useErrorText, useTexts } from '@taxi/mobile';
 import {
   searchQuerySchema,
   type SearchResult,
@@ -24,7 +24,6 @@ import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { z } from 'zod';
 import { TripCardView } from './car-card';
-import { useCatalog, useTexts } from './use-catalog';
 import { useLive } from './use-live';
 
 const paramsSchema = searchQuerySchema.omit({ outside: true });

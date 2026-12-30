@@ -1,0 +1,139 @@
+import { format } from '@taxi/i18n';
+import {
+  callPhone,
+  clock,
+  LoadFailed,
+  MeetingPlace,
+  useConfig,
+  useErrorText,
+  useLanguage,
+  useTexts,
+} from '@taxi/mobile';
+import { type DriverTrip, serviceDay } from '@taxi/shared';
+import {
+  Banner,
+  Button,
+  Card,
+  EmptyState,
+  Header,
+  Row,
+  Screen,
+  Skeleton,
+  Tag,
+  Txt,
+  useMessages,
+} from '@taxi/ui';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
+import type { ReactNode } from 'react';
+import { z } from 'zod';
+import { CommissionRows, RiderLine, useSum } from '../groups/parts';
+import { codeOf } from '../groups/use-groups';
+import { TONES } from './trips-screen';
+import { useTrip } from './use-trips';
+
+/** Взятая поездка. Посадка, путь и завершение появятся в T-504. */
+export function TripScreen() {
+  const id = z.uuid().safeParse(useLocalSearchParams().id);
+  if (!id.success) return <Redirect href="/trips" />;
+  return <Trip id={id.data} />;
+}
+
+function Trip({ id }: { id: string }) {
+  const { ride: t } = useMessages();
+  const router = useRouter();
+  const errorText = useErrorText();
+  const { data, error, refetch } = useTrip(id);
+  const back = () => router.dismissTo('/trips');
+  if (codeOf(error) === 'NOT_FOUND')
+    return (
+      <Screen header={<Header title={t.title} onBack={back} />}>
+        <EmptyState title={t.notFound} action={{ label: t.toTrips, onPress: back }} />
+      </Screen>
+    );
+  if (data)
+    return (
+      <Details
+        trip={data}
+        banner={error ? <Banner text={errorText(error)} /> : undefined}
+        onBack={back}
+      />
+    );
+  return (
+    <Screen header={<Header title={t.title} onBack={back} />}>
+      {error ? (
+        <LoadFailed
+          error={error}
+          onRetry={async () => {
+            await refetch();
+          }}
+        />
+      ) : (
+        <>
+          <Skeleton height={160} />
+          <Skeleton height={260} />
+        </>
+      )}
+    </Screen>
+  );
+}
+
+interface DetailsProps {
+  trip: DriverTrip;
+  banner: ReactNode;
+  onBack: () => void;
+}
+
+function Details({ trip, banner, onBack }: DetailsProps) {
+  const { ride: t, groups, search, cars, documents } = useMessages();
+  const { language } = useLanguage();
+  const texts = useTexts();
+  const sum = useSum();
+  const dispatcher = useConfig().data?.dispatcherPhone;
+  const { from, to, departsAt, arriveBy, status, money } = trip;
+  const isAhead = status === 'assigned' || status === 'confirmed';
+  return (
+    <Screen
+      header={
+        <Header
+          title={t.title}
+          subtitle={format(cars.routeDay, {
+            route: format(search.route, { from: from.city[language], to: to.city[language] }),
+            day: texts.date(serviceDay(new Date(departsAt))),
+          })}
+          onBack={onBack}
+        />
+      }
+      banner={banner}
+    >
+      <Card>
+        <Tag label={t[status]} tone={TONES[status]} />
+        <Row label={t.departure} value={clock(departsAt)} />
+        <CommissionRows money={money} />
+        <Row label={groups.youGet} value={sum(money.driver)} />
+      </Card>
+      <MeetingPlace from={from} hint={format(groups.arriveBy, { time: clock(arriveBy) })} />
+      {trip.riders.map((rider) => (
+        <Card key={rider.requestId}>
+          <RiderLine rider={rider} name={rider.name} />
+          <Button
+            variant="secondary"
+            label={t.call}
+            accessibilityLabel={format(t.callName, { name: rider.name })}
+            onPress={() => callPhone(rider.phone)}
+          />
+        </Card>
+      ))}
+      {/* отмены водителем ещё нет (T-404). Номера в настройках нет: звонить некуда */}
+      {isAhead && dispatcher && (
+        <Card>
+          <Txt>{t.cannotGo}</Txt>
+          <Button
+            variant="secondary"
+            label={documents.callDispatcher}
+            onPress={() => callPhone(dispatcher)}
+          />
+        </Card>
+      )}
+    </Screen>
+  );
+}

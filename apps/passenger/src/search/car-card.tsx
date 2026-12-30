@@ -1,10 +1,10 @@
+import { useTexts } from '@taxi/mobile';
 import { CAR_SEATS, type DriverCard, type TripCard } from '@taxi/shared';
 import { format } from '@taxi/i18n';
 import { space } from '@taxi/tokens';
 import { Card, Icon, SeatMini, Tag, type Tone, Txt, useMessages } from '@taxi/ui';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { isTimeOpen, toSeat, tripMinutes, useTimeText } from './trip-time';
-import { useTexts } from './use-catalog';
 
 function useDriverText() {
   const { trip: t } = useMessages();

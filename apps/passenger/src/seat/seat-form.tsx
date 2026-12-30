@@ -1,5 +1,14 @@
 import { format } from '@taxi/i18n';
-import { ApiFailure, openMap, useConfig, useErrorText, useLanguage } from '@taxi/mobile';
+import {
+  ApiFailure,
+  clock,
+  openMap,
+  useCatalog,
+  useConfig,
+  useErrorText,
+  useLanguage,
+  useTexts,
+} from '@taxi/mobile';
 import {
   areTogether,
   intersect,
@@ -33,10 +42,9 @@ import { StyleSheet, View } from 'react-native';
 import { z } from 'zod';
 import { DriverLine } from '../search/car-card';
 import { isTimeOpen, toSeat, tripMinutes, useTimeLeft, useTimeText } from '../search/trip-time';
-import { useCatalog, useTexts } from '../search/use-catalog';
 import { RiderCard, useRider } from '../request/rider-card';
 import { useOpenRequest } from '../request/use-open-request';
-import { clock, type Notice, useRefusal } from '../request/use-refusal';
+import { type Notice, useRefusal } from '../request/use-refusal';
 import type { SeatParams } from './seat-screen';
 import { isHeld, type useTripSeats } from './use-trip-seats';
 

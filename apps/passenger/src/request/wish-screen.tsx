@@ -3,9 +3,12 @@ import {
   ApiFailure,
   LoadFailed,
   useApi,
+  useCatalog,
   useConfig,
   useErrorText,
+  useNow,
   useRepeatKey,
+  useTexts,
 } from '@taxi/mobile';
 import {
   type AppConfig,
@@ -43,8 +46,6 @@ import { useState } from 'react';
 import { z } from 'zod';
 import { planFor } from '../search/plan';
 import { useTimeText } from '../search/trip-time';
-import { useCatalog, useTexts } from '../search/use-catalog';
-import { useNow } from '../search/use-now';
 import { RiderCard, useRider } from './rider-card';
 import { useOpenRequest } from './use-open-request';
 import { requestKey } from './use-request';

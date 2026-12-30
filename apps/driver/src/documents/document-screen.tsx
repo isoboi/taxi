@@ -45,7 +45,7 @@ export function DocumentScreen() {
   const current = view.data?.documents.find((one) => one.type === type.data);
   if (!current)
     return (
-      <Screen header={<Header title={t[type.data]} onBack={() => router.dismissTo('/')} />}>
+      <Screen header={<Header title={t[type.data]} onBack={() => router.back()} />}>
         <Skeleton height={220} />
       </Screen>
     );
@@ -131,7 +131,7 @@ function DocumentForm({ current, upload }: FormProps) {
         ...(hasDetails && number.trim() && { number: number.trim() }),
         ...(hasDetails && expiresAt && { expiresAt }),
       });
-      router.dismissTo('/');
+      router.back();
     } catch (error) {
       if (fieldCode(error, 'file')) {
         setPhoto(null);
@@ -158,7 +158,7 @@ function DocumentForm({ current, upload }: FormProps) {
     );
   return (
     <Screen
-      header={<Header title={t[type]} onBack={() => router.dismissTo('/')} />}
+      header={<Header title={t[type]} onBack={() => router.back()} />}
       banner={
         notice && (
           <Banner

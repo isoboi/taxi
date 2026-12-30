@@ -20,7 +20,10 @@ function Routes() {
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Protected guard={signedIn}>
-        <Stack.Screen name="index" />
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="group/[id]" />
+        <Stack.Screen name="trip/[id]" />
+        <Stack.Screen name="documents/index" />
         <Stack.Screen name="documents/[type]" />
         <Stack.Screen name="documents/vehicle" />
       </Stack.Protected>

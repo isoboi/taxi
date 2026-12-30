@@ -1,10 +1,9 @@
-import { ApiFailure, useConfig, useErrorText } from '@taxi/mobile';
+import { ApiFailure, useConfig, useErrorText, useNow } from '@taxi/mobile';
 import { type RequestView, serviceDay, serviceMinutes, toTime } from '@taxi/shared';
 import { Banner, Button, Sheet, Txt, useMessages } from '@taxi/ui';
 import { useState } from 'react';
 import { planFor } from '../search/plan';
 import { TimePicker } from '../search/time-picker';
-import { useNow } from '../search/use-now';
 import type { RequestActions } from './use-request';
 import { type Notice, useRefusal } from './use-refusal';
 

@@ -1,4 +1,4 @@
-import { useLanguage } from '@taxi/mobile';
+import { useLanguage } from './app-provider';
 import type { Route, RouteEnd } from '@taxi/shared';
 import { size, space } from '@taxi/tokens';
 import { Button, Card, Divider, IconButton, Sheet, Txt, useMessages } from '@taxi/ui';

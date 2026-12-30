@@ -1,3 +1,4 @@
+import { clock, useSeatNames } from '@taxi/mobile';
 import { format } from '@taxi/i18n';
 import { CAR_SEATS, type RequestView, type SeatView } from '@taxi/shared';
 import { BottomBar, Button, Card, Header, Icon, Screen, Txt, useMessages } from '@taxi/ui';
@@ -6,9 +7,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { isTimeOpen, useTimeLeft, useTimeText } from '../search/trip-time';
 import { ChangeTimeSheet } from './change-time';
-import { CancelButton, MeetingPlace, SeatRows, type StageProps } from './parts';
-import { useSeatNames } from './seat-names';
-import { clock } from './use-refusal';
+import { CancelButton, SeatRows, type StageProps, TripPlace } from './parts';
 
 /** Занятое место: у него есть желаемое время. Место, которое сейчас выбирают, не считаем. */
 const isTaken = (seat: SeatView): seat is SeatView & { wantedTime: string } =>
@@ -88,7 +87,7 @@ export function Gathering({ request, actions, isOffline, banner, onBack }: Stage
           {request.isShownToDrivers ? `${t.yours} ${t.shown}` : t.yours}
         </Txt>
       </Card>
-      {trip && <MeetingPlace trip={trip} />}
+      {trip && <TripPlace trip={trip} />}
       {changing && (
         <ChangeTimeSheet request={request} actions={actions} onClose={() => setChanging(false)} />
       )}

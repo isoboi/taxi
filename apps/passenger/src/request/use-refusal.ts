@@ -1,9 +1,7 @@
 import { format } from '@taxi/i18n';
-import { ApiFailure, useConfig, useErrorText } from '@taxi/mobile';
-import { serviceMinutes, toTime } from '@taxi/shared';
+import { ApiFailure, callPhone, clock, useConfig, useErrorText } from '@taxi/mobile';
 import { useMessages } from '@taxi/ui';
 import { useRouter } from 'expo-router';
-import { Linking } from 'react-native';
 import { z } from 'zod';
 
 export interface Notice {
@@ -12,7 +10,6 @@ export interface Notice {
 }
 
 const busySchema = z.object({ busy: z.object({ start: z.string(), end: z.string() }) });
-export const clock = (at: string) => toTime(serviceMinutes(new Date(at)));
 
 /** Почему сервер не принял заявку и что с этим сделать. */
 export function useRefusal(): (error: unknown) => Notice {
@@ -37,7 +34,7 @@ export function useRefusal(): (error: unknown) => Notice {
         text,
         action: {
           label: gallery.callDispatcher,
-          onPress: () => void Linking.openURL(`tel:${dispatcher}`).catch(() => undefined),
+          onPress: () => callPhone(dispatcher),
         },
       };
     return { text };

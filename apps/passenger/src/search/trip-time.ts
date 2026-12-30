@@ -1,8 +1,7 @@
 import { format } from '@taxi/i18n';
-import { useConfig } from '@taxi/mobile';
+import { useConfig, useNow } from '@taxi/mobile';
 import { type SeatView, serviceMinutes, toTime, type TripCard, type Window } from '@taxi/shared';
 import { type Seat, useMessages } from '@taxi/ui';
-import { useNow } from './use-now';
 
 const MINUTE_MS = 60_000;
 

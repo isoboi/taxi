@@ -1,7 +1,7 @@
 import { BottomBar, Button, Card, Header, Row, Screen, Txt, useMessages } from '@taxi/ui';
 import { DriverLine } from '../search/car-card';
 import { tripMinutes, useTimeText } from '../search/trip-time';
-import { MeetingPlace, SeatRows, type StageProps } from './parts';
+import { SeatRows, type StageProps, TripPlace } from './parts';
 
 /** Временно вместо экранов 7–9 (T-306, T-505): водитель есть, место занято. */
 export function Booked({ request, banner, onBack }: StageProps) {
@@ -30,7 +30,7 @@ export function Booked({ request, banner, onBack }: StageProps) {
           <DriverLine driver={trip.driver} />
         </Card>
       )}
-      {trip && <MeetingPlace trip={trip} />}
+      {trip && <TripPlace trip={trip} />}
     </Screen>
   );
 }

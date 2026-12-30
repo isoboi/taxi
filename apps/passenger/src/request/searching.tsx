@@ -1,11 +1,10 @@
 import { format } from '@taxi/i18n';
-import { useConfig } from '@taxi/mobile';
+import { clock, useConfig } from '@taxi/mobile';
 import { space } from '@taxi/tokens';
 import { BottomBar, Card, Header, Icon, Screen, Txt, useMessages } from '@taxi/ui';
 import { StyleSheet, View } from 'react-native';
 import { tripMinutes, useTimeText } from '../search/trip-time';
-import { CancelButton, MeetingPlace, SeatRows, type StageProps } from './parts';
-import { clock } from './use-refusal';
+import { CancelButton, SeatRows, type StageProps, TripPlace } from './parts';
 
 /** Экран 6. */
 export function Searching({ request, actions, isOffline, banner, onBack }: StageProps) {
@@ -78,7 +77,7 @@ export function Searching({ request, actions, isOffline, banner, onBack }: Stage
       <Card>
         <SeatRows request={request} />
       </Card>
-      {trip && <MeetingPlace trip={trip} />}
+      {trip && <TripPlace trip={trip} />}
     </Screen>
   );
 }

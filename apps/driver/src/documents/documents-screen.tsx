@@ -1,5 +1,5 @@
 import { format } from '@taxi/i18n';
-import { LoadFailed, useApi, useConfig, useErrorText } from '@taxi/mobile';
+import { callPhone, LoadFailed, useApi, useConfig, useErrorText } from '@taxi/mobile';
 import { type DriverDocumentView, type DriverView, serviceDay } from '@taxi/shared';
 import {
   Banner,
@@ -17,7 +17,6 @@ import {
 } from '@taxi/ui';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Linking } from 'react-native';
 import { useDateText } from './use-date-text';
 import { isEditable, isLacking, useDriver } from './use-driver';
 
@@ -31,16 +30,23 @@ const tones: Record<DriverDocumentView['status'], Tone> = {
   expired: 'error',
 };
 
-/** 1. Документы. До одобрения водитель видит только этот экран (DRV-1). */
-export function DocumentsScreen() {
+interface DocumentsScreenProps {
+  /** Есть, если открыли из профиля. До одобрения водитель видит только этот экран (DRV-1). */
+  onBack?: () => void;
+}
+
+/** 1. Документы. */
+export function DocumentsScreen({ onBack }: DocumentsScreenProps) {
   const { documents: t, login } = useMessages();
   const api = useApi();
   const errorText = useErrorText();
   const { view, submit } = useDriver();
   const [failure, setFailure] = useState<unknown>(null);
   const { data, error, refetch } = view;
-  const header = <Header title={t.title} subtitle={t.subtitle} />;
-  const signOut = <Button variant="text" label={login.signOut} onPress={() => api.signOut()} />;
+  const header = <Header title={t.title} subtitle={t.subtitle} onBack={onBack} />;
+  const signOut = !onBack && (
+    <Button variant="text" label={login.signOut} onPress={() => api.signOut()} />
+  );
 
   if (!data)
     return (
@@ -122,7 +128,7 @@ function State({ driver }: { driver: DriverView }) {
           {...(dispatcher && {
             action: {
               label: t.callDispatcher,
-              onPress: () => void Linking.openURL(`tel:${dispatcher}`).catch(() => undefined),
+              onPress: () => callPhone(dispatcher),
             },
           })}
         />

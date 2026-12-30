@@ -24,7 +24,7 @@ export function VehicleScreen() {
   if (view.data ? !isEditable(view.data) : view.error) return <Redirect href="/" />;
   if (!view.data)
     return (
-      <Screen header={<Header title={t.car} onBack={() => router.dismissTo('/')} />}>
+      <Screen header={<Header title={t.car} onBack={() => router.back()} />}>
         <Skeleton height={220} />
       </Screen>
     );
@@ -55,7 +55,7 @@ function VehicleForm({ driver, setVehicle }: FormProps) {
     setFailure(null);
     try {
       await setVehicle(vehicle);
-      router.dismissTo('/');
+      router.back();
     } catch (error) {
       setFailure(error);
     } finally {
@@ -68,14 +68,14 @@ function VehicleForm({ driver, setVehicle }: FormProps) {
     const { data } = parsed;
     const old = driver.vehicle;
     if (old?.plate === data.plate && old.model === data.model && old.color === data.color)
-      return router.dismissTo('/');
+      return router.back();
     // DOC-4: проверенный водитель на время проверки теряет новые поездки
     if (driver.status === 'approved') return setAsking(data);
     return store(data);
   };
   return (
     <Screen
-      header={<Header title={t.car} onBack={() => router.dismissTo('/')} />}
+      header={<Header title={t.car} onBack={() => router.back()} />}
       banner={failure && !isTaken ? <Banner text={errorText(failure)} /> : undefined}
       footer={
         <BottomBar>
