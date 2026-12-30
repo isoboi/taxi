@@ -9,6 +9,8 @@ export default {
     '^@react-native-community/datetimepicker$': fileURLToPath(
       import.meta.resolve('@react-native-community/datetimepicker'),
     ),
+    '^expo-notifications$': fileURLToPath(import.meta.resolve('expo-notifications')),
+    '^expo-task-manager$': fileURLToPath(import.meta.resolve('expo-task-manager')),
     // событиями с сервера управляет сам тест
     '^socket.io-client$': '<rootDir>/../../packages/mobile/test/socket.ts',
   },

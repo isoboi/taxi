@@ -104,6 +104,14 @@ export class QuestionsService {
     return { id, answer };
   }
 
+  /** Кто отвечает, доказал ключ вопроса, а не вход. */
+  async answerAsOwner(tx: Tx, id: string, answer: string): Promise<Answered> {
+    const question = await tx.question.findUnique({ where: { id }, include: { request: true } });
+    const userId = question?.userId ?? question?.request?.userId;
+    if (!userId) throw new AppError('NOT_FOUND');
+    return this.answer(tx, id, userId, answer);
+  }
+
   /** CONF-7: ответ, который диспетчер узнал по телефону. */
   async staffAnswer(tx: Tx, id: string, staffId: string, answer: string): Promise<Answered> {
     const seen = await tx.question.findUnique({ where: { id } });

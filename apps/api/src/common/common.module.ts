@@ -1,4 +1,5 @@
 import { Global, Module } from '@nestjs/common';
+import { AnswerKeyService } from './answer-key.service.js';
 import { AuditService } from './audit.service.js';
 import { Clock } from './clock.js';
 import { ENV, parseEnv } from './env.js';
@@ -20,6 +21,7 @@ import { SmsService } from './sms.service.js';
     IpLimitService,
     LiveService,
     AuditService,
+    AnswerKeyService,
     SmsService,
   ],
   exports: [
@@ -31,6 +33,7 @@ import { SmsService } from './sms.service.js';
     IpLimitService,
     LiveService,
     AuditService,
+    AnswerKeyService,
     SmsService,
   ],
 })

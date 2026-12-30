@@ -2,10 +2,16 @@ import { format } from '@taxi/i18n';
 import { profileSchema } from '@taxi/shared';
 import { Button, Card, Header, Screen, Txt, useMessages } from '@taxi/ui';
 import { useQuery } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
 import { useApi, useSession } from './app-provider';
 
+interface SignedInScreenProps {
+  onSignOut?: () => void;
+  children?: ReactNode;
+}
+
 /** Временно: у пассажира это «Профиль» до T-603. */
-export function SignedInScreen() {
+export function SignedInScreen({ onSignOut, children }: SignedInScreenProps) {
   const api = useApi();
   const session = useSession();
   const { login: t } = useMessages();
@@ -30,8 +36,16 @@ export function SignedInScreen() {
     >
       <Card>
         <Txt>{t.signedIn}</Txt>
-        <Button variant="secondary" label={t.signOut} onPress={() => api.signOut()} />
+        <Button
+          variant="secondary"
+          label={t.signOut}
+          onPress={() => {
+            onSignOut?.();
+            return api.signOut();
+          }}
+        />
       </Card>
+      {children}
     </Screen>
   );
 }

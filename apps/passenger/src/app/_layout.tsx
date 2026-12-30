@@ -1,6 +1,8 @@
 import { AppProvider, useSession } from '@taxi/mobile';
+import { useNotifications } from '@taxi/mobile/push';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useOpenNotification } from '../question/use-open-notification';
 
 export default function Layout() {
   return (
@@ -13,6 +15,7 @@ export default function Layout() {
 
 function Routes() {
   const signedIn = useSession().status === 'user';
+  useNotifications(useOpenNotification());
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Protected guard={signedIn}>
@@ -22,6 +25,7 @@ function Routes() {
         <Stack.Screen name="wish" />
         <Stack.Screen name="trip/[id]/seat" />
         <Stack.Screen name="request/[id]" />
+        <Stack.Screen name="question/[id]" />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="(auth)/login" />

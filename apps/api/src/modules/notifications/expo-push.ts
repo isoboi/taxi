@@ -21,6 +21,7 @@ export interface PushMessage {
   body: string;
   data: Record<string, string>;
   channelId: string;
+  categoryId?: string;
   priority: 'high' | 'normal';
   sound: 'default' | null;
   interruptionLevel?: 'passive';

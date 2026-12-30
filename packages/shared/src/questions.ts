@@ -8,6 +8,10 @@ const instant = z.iso.datetime({ offset: true });
 export const answerSchema = z.object({ answer: z.string().min(1).max(40) });
 export type Answer = z.infer<typeof answerSchema>;
 
+/** POST /questions/{id}/answer-by-key. Ключ приходит в уведомлении с вопросом. */
+export const answerByKeySchema = answerSchema.extend({ key: z.string().min(1).max(100) });
+export type AnswerByKey = z.infer<typeof answerByKeySchema>;
+
 /** Повторный ответ возвращает то же самое: главный первый. */
 export const answeredSchema = z.object({ id: z.uuid(), answer: z.string() });
 export type Answered = z.infer<typeof answeredSchema>;
@@ -98,6 +102,30 @@ export const questionViewSchema = z.object({
   alternatives: z.array(tripCardSchema),
 });
 export type QuestionView = z.infer<typeof questionViewSchema>;
+/** Уведомления, на которые можно ответить кнопкой. Имя это и категория на телефоне. */
+export const buttonNoticeSchema = z.enum(['ride_confirm', 'time_offer']);
+export type ButtonNotice = z.infer<typeof buttonNoticeSchema>;
+
+/** Данные уведомления, все строками. Телефонов и имён здесь нет. */
+export const pushDataSchema = z.object({
+  type: z.string(),
+  tripId: z.uuid().optional(),
+  requestId: z.uuid().optional(),
+  questionId: z.uuid().optional(),
+});
+export type PushData = z.infer<typeof pushDataSchema>;
+
+/** То же с кнопками. Приложение закрыто и ничего не знает, поэтому всё нужное внутри. */
+export const buttonPushDataSchema = pushDataSchema.extend({
+  type: buttonNoticeSchema,
+  questionId: z.uuid(),
+  key: z.string(),
+  language: z.enum(['ru', 'tg']),
+  /** «09:50»: к какому времени прийти. */
+  arrive: z.string(),
+});
+export type ButtonPushData = z.infer<typeof buttonPushDataSchema>;
+
 /** GET /questions: на что нужно ответить сейчас. */
 export const questionListSchema = z.object({ items: z.array(questionViewSchema) });
 export type QuestionList = z.infer<typeof questionListSchema>;

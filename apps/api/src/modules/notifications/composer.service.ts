@@ -1,7 +1,17 @@
 import { Injectable } from '@nestjs/common';
 import { format, messages } from '@taxi/i18n';
-import { addDays, CAR_SEATS, serviceDay, serviceMinutes, somoni, toTime } from '@taxi/shared';
+import {
+  addDays,
+  buttonNoticeSchema,
+  type ButtonPushData,
+  CAR_SEATS,
+  serviceDay,
+  serviceMinutes,
+  somoni,
+  toTime,
+} from '@taxi/shared';
 import { z } from 'zod';
+import { AnswerKeyService } from '../../common/answer-key.service.js';
 import { Clock } from '../../common/clock.js';
 import { isNight } from '../../common/night.js';
 import { countedCancellations, countedNoShows } from '../../common/penalties.js';
@@ -41,13 +51,19 @@ export interface Message {
   /** Текст SMS: телефоны бывают только здесь, push видят на экране блокировки. */
   sms: string;
   data: Record<string, string>;
+  /** Какие кнопки показать под уведомлением. */
+  categoryId?: string;
   isSilent: boolean;
   /** После этого сообщение не нужно. */
   until: Date;
 }
 /** Строка: почему отправлять уже незачем. */
 export type Composed = Message | string;
-type Text = Pick<Message, 'title' | 'body' | 'until'> & { sms?: string };
+type Text = Pick<Message, 'title' | 'body' | 'until' | 'categoryId'> & {
+  sms?: string;
+  /** Чем и о чём ответить кнопкой. */
+  buttons?: Pick<ButtonPushData, 'key' | 'language' | 'arrive'>;
+};
 
 /** Собирает текст из того, что в базе сейчас, и решает, нужно ли ещё это сообщение. */
 @Injectable()
@@ -56,6 +72,7 @@ export class NoticeComposer {
     private readonly prisma: PrismaService,
     private readonly clock: Clock,
     private readonly settings: SettingsService,
+    private readonly keys: AnswerKeyService,
   ) {}
 
   async compose(notice: Notification): Promise<Composed> {
@@ -70,8 +87,9 @@ export class NoticeComposer {
     if (typeof text === 'string') return text;
     if (text.until <= now) return 'время прошло';
     const { tripId, requestId, questionId } = params;
+    const { buttons, ...message } = text;
     return {
-      ...text,
+      ...message,
       type,
       sms: text.sms ?? `${text.title}. ${text.body}`,
       data: {
@@ -79,6 +97,7 @@ export class NoticeComposer {
         ...(tripId && { tripId }),
         ...(requestId && { requestId }),
         ...(questionId && { questionId }),
+        ...buttons,
       },
       isSilent: NOTICES[type].isQuietAtNight && isNight(now, await this.settings.load()),
     };
@@ -170,6 +189,10 @@ export class NoticeComposer {
         body: format(body, values),
         sms: withDispatcher(format(sms, values)),
         until,
+        ...(buttonNoticeSchema.safeParse(type).success && {
+          categoryId: type,
+          buttons: { key: this.keys.of(question.id), language, arrive: arrive(at) },
+        }),
       };
     }
     if (type === 'no_driver_choice') {

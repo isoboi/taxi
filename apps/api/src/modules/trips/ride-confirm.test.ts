@@ -3,6 +3,7 @@ import {
   addDays,
   apiErrorSchema,
   attentionSchema,
+  buttonPushDataSchema,
   type DriverTrip,
   driverTripSchema,
   groupViewSchema,
@@ -20,6 +21,7 @@ import { call, createPeople, type Person, type Reply } from '../../../test/peopl
 import { askAdmin, signInStaff, type Worker } from '../../../test/staff.js';
 import { SmsService } from '../../common/sms.service.js';
 import type { PrismaClient } from '../../generated/prisma/client.js';
+import { PushService } from '../notifications/push.service.js';
 import { NotificationSender } from '../notifications/sender.service.js';
 import { QuestionsService } from '../questions/questions.service.js';
 import { askAt } from './minutes.js';
@@ -140,6 +142,65 @@ const drain = async () => {
 };
 const notices = async (type: string, channel?: 'push' | 'sms') =>
   prisma.notification.findMany({ where: { type, ...(channel && { channel }) } });
+
+describe('кнопка в уведомлении', () => {
+  /** Как телефон: без входа, только с тем, что пришло в уведомлении. */
+  const tap = (id: string, body: object) =>
+    server.fetch(`/v1/questions/${id}/answer-by-key`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  const pushed = async () => {
+    const { riders } = await group();
+    const { who, id: requestId } = riders[0];
+    const pushToken = `ExponentPushToken[${randomUUID()}]`;
+    const device = { pushToken, platform: 'android', pushEnabled: true };
+    expect(await call(server, who, 'PUT', '/me/device', device)).toMatchObject({ status: 204 });
+    const send = vi.spyOn(server.app.get(PushService), 'send');
+    server.clock.set(at('12:00'));
+    await confirms.askDue();
+    await drain();
+    const push = send.mock.calls.flat(2).find(({ to, data }) => to === pushToken && data.key);
+    send.mockRestore();
+    if (!push) throw new Error('уведомления нет');
+    return { push, data: buttonPushDataSchema.parse(push.data), requestId, who };
+  };
+
+  it('CONF-1: отвечаем ключом вопроса, вход уже закрыт', async () => {
+    const { push, data, requestId, who } = await pushed();
+    expect(push).toMatchObject({ categoryId: 'ride_confirm', channelId: 'important' });
+    expect(data).toMatchObject({ type: 'ride_confirm', requestId, language: 'ru' });
+    expect(push.body).toContain(`Приходите к ${data.arrive}`);
+    await prisma.session.updateMany({ where: { userId: who.id }, data: { revokedAt: NOON } });
+
+    const { questionId: id, key } = data;
+    const first = await tap(id, { key, answer: 'yes' });
+    expect([first.status, await first.json()]).toEqual([200, { id, answer: 'yes' }]);
+    expect((await requestOf(requestId)).confirmedAt).toEqual(at('12:00'));
+    // нажал ещё раз или телефон повторил запрос: главный первый ответ
+    server.clock.set(at('12:30'));
+    const again = await tap(id, { key, answer: 'no' });
+    expect([again.status, await again.json()]).toEqual([200, { id, answer: 'yes' }]);
+  });
+
+  it('ключ не подходит к чужому вопросу и после срока', async () => {
+    const { data } = await pushed();
+    const { questionId: id, key } = data;
+    const other = (await asked()).find((one) => one.id !== id)?.id ?? '';
+    const refused = await Promise.all([
+      tap(other, { key, answer: 'yes' }),
+      tap(id, { key: `${key}x`, answer: 'yes' }),
+      tap(id, { key: 'я'.repeat(43), answer: 'yes' }),
+      tap(id, { answer: 'yes' }),
+      tap(id, { key, answer: 'поеду' }),
+    ]);
+    expect(refused.map(({ status }) => status)).toEqual([403, 403, 403, 400, 400]);
+    server.clock.set(at('12:15'));
+    const late = await tap(id, { key, answer: 'yes' });
+    expect(code({ json: await late.json() })).toBe('QUESTION_CLOSED');
+  });
+});
 
 describe('когда спрашиваем', () => {
   it('CONF-1: ровно за 2 часа, водителя и каждого, один раз', async () => {

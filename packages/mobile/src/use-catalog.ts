@@ -17,7 +17,7 @@ export function useTexts() {
   const { search, months } = useMessages();
   const { language } = useLanguage();
   return {
-    route: ({ from, to }: Route) =>
+    route: ({ from, to }: Pick<Route, 'from' | 'to'>) =>
       format(search.route, { from: from.city[language], to: to.city[language] }),
     price: (seatPrices: number[], count: number) => {
       const { low, high } = priceRange(seatPrices, count);

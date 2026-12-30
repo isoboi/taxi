@@ -14,6 +14,8 @@ const TIMEOUT_MS = 15_000;
 /** Снимок по слабой связи уходит долго. */
 const UPLOAD_TIMEOUT_MS = 60_000;
 const KEY = 'session';
+/** Вышли без сети: сервер ещё не знает и шлёт сюда уведомления. */
+const LEFT_KEY = 'left-session';
 const savedSchema = tokensSchema.extend({ user: profileSchema });
 type Saved = z.infer<typeof savedSchema>;
 
@@ -61,6 +63,7 @@ export class Api {
     } catch {
       this.set(null);
     }
+    void this.finishSignOut();
   }
 
   async signIn({ access, refresh, user }: VerifyCodeResult): Promise<void> {
@@ -75,7 +78,21 @@ export class Api {
   async signOut(): Promise<void> {
     const refresh = this.saved?.refresh;
     await this.save(null);
-    if (refresh) await this.send('POST', '/auth/logout', { refresh }).catch(() => undefined);
+    if (!refresh) return;
+    await SecureStore.setItemAsync(LEFT_KEY, refresh).catch(() => undefined);
+    await this.finishSignOut();
+  }
+
+  /** Сети не было: повторим при следующем запуске. */
+  private async finishSignOut(): Promise<void> {
+    try {
+      const refresh = await SecureStore.getItemAsync(LEFT_KEY);
+      if (!refresh) return;
+      await this.send('POST', '/auth/logout', { refresh });
+      await SecureStore.deleteItemAsync(LEFT_KEY);
+    } catch {
+      // останется до следующего раза
+    }
   }
 
   /** Без входа. */

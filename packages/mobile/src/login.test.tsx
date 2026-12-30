@@ -245,4 +245,16 @@ describe('сохранённый вход', () => {
     expect(await screen.findByLabelText('Телефон')).toBeTruthy();
     expect(await SecureStore.getItemAsync('session')).toBeNull();
   });
+
+  it('вышли без сети: сервер узнаёт при следующем запуске и уведомления больше не шлёт', async () => {
+    await SecureStore.setItemAsync('left-session', 'r-старый');
+    answers['POST /auth/logout'] = ['нет связи', { status: 204 }];
+    await open();
+    await waitFor(() => expect(callsTo('POST /auth/logout')).toHaveLength(1));
+    expect(await SecureStore.getItemAsync('left-session')).toBe('r-старый');
+    await screen.unmount();
+    await open();
+    await waitFor(async () => expect(await SecureStore.getItemAsync('left-session')).toBeNull());
+    expect(callsTo('POST /auth/logout').at(-1)?.body).toEqual({ refresh: 'r-старый' });
+  });
 });

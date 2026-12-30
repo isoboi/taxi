@@ -88,13 +88,14 @@ export class NotificationSender {
       },
     });
     if (devices.length === 0) return this.giveUp(notice, 'push отправлять некуда');
-    const { title, body, data, isSilent, until } = message;
+    const { title, body, data, categoryId, isSilent, until } = message;
     const results = await this.push.send(
       devices.map(({ pushToken }) => ({
         to: pushToken,
         title,
         body,
         data,
+        ...(categoryId && { categoryId }),
         // на Android звук задаёт канал, поэтому для тихих он отдельный
         channelId: isSilent ? 'quiet' : channelId,
         priority: channelId === 'important' ? ('high' as const) : ('normal' as const),

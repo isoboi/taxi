@@ -94,6 +94,7 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `POST /requests/{id}/agree-short` | «Выехать втроём», `SHORT-5`. `{ agree }` → заявка, `false`: передумал. Водитель уже есть или занято не три места: `TRIP_CHANGED`. Показывать ли кнопку и сумму, говорит `short` в заявке |
 | `GET /questions`, `GET /questions/{id}` | На что ответить сейчас и один вопрос для экрана: `options` это ответы, которые примет сервер, `price` и `surchargePrice` суммы, `others` ответы попутчиков без имён |
 | `POST /questions/{id}/answer` | `{ answer }` → `{ id, answer }`, ответ на любой вопрос. Повторный ответ возвращает первый. Срок вышел, вопрос закрыт или поездка изменилась: `QUESTION_CLOSED`. «Вы едете?»: пассажир `yes` или `no`, водитель только `yes`, отказывается он через `/driver/trips/{id}/cancel` (`CANC-20`). «Ехать ли с тремя?»: `go`, `surcharge`, `wait_30`, `wait_60` (минуты из `short_wait_min`), `refuse`. Доплата, ожидание и другое время: `yes` или `no`. «Водителя пока нет»: `later` или `cancel`, а для «Другой машины» `alternatives` в вопросе и `take` с `replaces` |
+| `POST /questions/{id}/answer-by-key` | Без входа. `{ key, answer }` → `{ id, answer }`, кнопка в уведомлении. `key` приходит в самом уведомлении, подходит только к этому вопросу. Чужой ключ: `FORBIDDEN`, остальное как у `/answer` |
 | `POST /trips/{id}/share` | → `{ url }` |
 | `POST /trips/{id}/reviews` | `{ targetId, stars, tags, comment }` |
 | `POST /trips/{id}/complaints` | `{ text }` |
