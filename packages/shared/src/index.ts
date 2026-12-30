@@ -8,5 +8,6 @@ export * from './matching.js';
 export * from './pricing.js';
 export * from './requests.js';
 export * from './settings.js';
+export * from './staff.js';
 export * from './time.js';
 export * from './trips.js';

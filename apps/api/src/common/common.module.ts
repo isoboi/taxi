@@ -1,4 +1,5 @@
 import { Global, Module } from '@nestjs/common';
+import { AuditService } from './audit.service.js';
 import { Clock } from './clock.js';
 import { ENV, parseEnv } from './env.js';
 import { IdempotencyService } from './idempotency.js';
@@ -17,6 +18,7 @@ import { RedisService } from './redis.service.js';
     IdempotencyService,
     IpLimitService,
     LiveService,
+    AuditService,
   ],
   exports: [
     ENV,
@@ -26,6 +28,7 @@ import { RedisService } from './redis.service.js';
     IdempotencyService,
     IpLimitService,
     LiveService,
+    AuditService,
   ],
 })
 export class CommonModule {}

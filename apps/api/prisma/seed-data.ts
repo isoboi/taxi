@@ -55,6 +55,10 @@ export const settings: Record<string, Prisma.InputJsonValue | null> = {
   access_ttl_min: 15,
   refresh_ttl_days: 30,
   refresh_grace_sec: 60,
+  staff_login_attempts: 5,
+  staff_lock_min: 15,
+  staff_session_hours: 12,
+  staff_login_ip_per_hour: 60,
   dispatcher_phone: null,
   emergency_numbers: ['112', '102', '103'],
 };

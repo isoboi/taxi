@@ -10,7 +10,12 @@ export function configureApp(app: NestExpressApplication): void {
   app.set('trust proxy', env.TRUST_PROXY_HOPS);
   app.setGlobalPrefix('v1', { exclude: ['health'] });
   // телефонам CORS не нужен, из браузера ходит только админка
-  app.enableCors({ origin: new URL(env.ADMIN_URL).origin, exposedHeaders: ['X-Request-Id'] });
+  app.enableCors({
+    origin: new URL(env.ADMIN_URL).origin,
+    // вход сотрудника в cookie
+    credentials: true,
+    exposedHeaders: ['X-Request-Id'],
+  });
   app.useWebSocketAdapter(new LiveAdapter(app));
   app.enableShutdownHooks();
 }

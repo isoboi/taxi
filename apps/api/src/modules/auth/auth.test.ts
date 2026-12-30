@@ -32,7 +32,7 @@ beforeAll(async () => {
   await seed(prisma, { adminPassword: 'тест', withDevData: false, now: start });
   server = await startApp({
     DATABASE_URL: database.url,
-    REDIS_URL: redisUrl(),
+    REDIS_URL: redisUrl(1),
     TRUST_PROXY_HOPS: '1',
   });
 });
@@ -45,7 +45,7 @@ beforeEach(async () => {
   phones += 1;
   phone = `+99200${String(phones).padStart(7, '0')}`;
   server.clock.set(start);
-  await server.app.get(RedisService).client.flushall();
+  await server.app.get(RedisService).client.flushdb();
 });
 
 const pass = (ms: number) => server.clock.set(new Date(server.clock.now().getTime() + ms));

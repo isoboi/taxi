@@ -1,4 +1,6 @@
 import {
+  type AdminDriver,
+  type AdminDriverCard,
   DATED_DOCUMENTS,
   DOCUMENT_TYPES,
   type DocumentType,
@@ -39,6 +41,11 @@ export const latest = (driver: DriverRow, type: DocumentType) => relevant(driver
 /** То, что видит модератор: последний снимок каждого вида. */
 export const latestAll = (driver: DriverRow) =>
   DOCUMENT_TYPES.flatMap((type) => latest(driver, type) ?? []);
+
+/** Есть ли модератору что решать: вся анкета или новый снимок одобренного (DOC-2). */
+export const isWaiting = (driver: DriverRow) =>
+  driver.status === 'pending' ||
+  (driver.status === 'approved' && latestAll(driver).some(({ status }) => status === 'pending'));
 
 const hasValid = (driver: DriverRow, type: DocumentType, now: Date) =>
   relevant(driver, type).some((one) => one.status === 'approved' && !isExpired(one, now));
@@ -94,6 +101,44 @@ export function toDriverView(driver: DriverRow, now: Date): DriverView {
     blockedUntil: blockedUntil(driver, now),
     closedBy: closedBy(driver, now),
   };
+}
+
+export const adminInclude = { ...driverInclude, user: true } satisfies Prisma.DriverInclude;
+export type AdminDriverRow = Prisma.DriverGetPayload<{ include: typeof adminInclude }>;
+
+/** Для всех сотрудников: без снимков, номеров и сроков документов. */
+export function toAdminCard(driver: AdminDriverRow, now: Date): AdminDriverCard {
+  const { status, reason, vehicle, blockedUntil, closedBy } = toDriverView(driver, now);
+  return {
+    id: driver.id,
+    name: driver.user.name,
+    phone: driver.user.phone,
+    status,
+    reason,
+    vehicle,
+    rating: driver.rating?.toNumber() ?? null,
+    reviews: driver.reviews,
+    tripsDone: driver.tripsDone,
+    blockedUntil,
+    closedBy,
+    isWaiting: isWaiting(driver),
+  };
+}
+
+export function toAdminDriver(
+  driver: AdminDriverRow,
+  now: Date,
+  withDocuments: boolean,
+): AdminDriver {
+  const documents = DOCUMENT_TYPES.map((type) => {
+    const one = latest(driver, type);
+    return {
+      ...toDocument(driver, type, now),
+      fileKey: one?.fileKey ?? null,
+      sentAt: one?.createdAt.toISOString() ?? null,
+    };
+  });
+  return { ...toAdminCard(driver, now), documents: withDocuments ? documents : null };
 }
 
 /** Человек открыл приложение водителя впервые: анкеты в базе ещё нет. */

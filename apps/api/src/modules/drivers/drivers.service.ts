@@ -1,9 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import {
+  type AdminDriver,
+  type AdminDriversPage,
+  type AdminDriversQuery,
   DOCUMENT_TYPES,
   type DocumentType,
   type DriverDecision,
   type DriverView,
+  plateSchema,
   serviceDay,
   type UploadDocument,
   VEHICLE_DOCUMENTS,
@@ -16,15 +20,19 @@ import { PrismaService } from '../../common/prisma.service.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import {
+  adminInclude,
   blockedUntil,
   closedBy,
   driverInclude,
   type DriverRow,
   emptyDriverView,
   isVehicleType,
+  isWaiting,
   latest,
   latestAll,
   problemOf,
+  toAdminCard,
+  toAdminDriver,
   toDriverView,
 } from './driver-view.js';
 
@@ -34,6 +42,19 @@ interface Changed {
   view: DriverView;
   unused: string[];
 }
+
+/** То же, что isWaiting, но для поиска в базе. */
+const WAITING = {
+  OR: [
+    { status: 'pending' },
+    {
+      status: 'approved',
+      documents: {
+        some: { status: 'pending', OR: [{ vehicleId: null }, { vehicle: { isActive: true } }] },
+      },
+    },
+  ],
+} satisfies Prisma.DriverWhereInput;
 
 @Injectable()
 export class DriversService {
@@ -188,9 +209,7 @@ export class DriversService {
       shown.length === new Set(decision.documents).size &&
       shown.every(({ id }) => decision.documents.includes(id));
     const waiting = shown.filter(({ status }) => status === 'pending');
-    const isWaiting =
-      driver.status === 'pending' || (driver.status === 'approved' && waiting.length > 0);
-    if (!isSame || !isWaiting) throw new AppError('DOCUMENTS_CHANGED');
+    if (!isSame || !isWaiting(driver)) throw new AppError('DOCUMENTS_CHANGED');
 
     const reviewed = { reviewedBy: staffId, reviewedAt: now };
     const mark = (types: DocumentType[], data: Prisma.DriverDocumentUpdateManyMutationInput) =>
@@ -290,6 +309,47 @@ export class DriversService {
     if (code === 'DRIVER_BLOCKED') throw new AppError(code, { until: blockedUntil(driver, now) });
     if (code) throw new AppError(code);
     return driver;
+  }
+
+  async adminList(query: AdminDriversQuery): Promise<AdminDriversPage> {
+    const { status, search, cursor, limit } = query;
+    const digits = search?.replace(/\D/g, '');
+    const plate = plateSchema.safeParse(search);
+    const rows = await this.prisma.driver.findMany({
+      where: {
+        user: { deletedAt: null },
+        AND: [
+          status === 'waiting' ? WAITING : status ? { status } : {},
+          search
+            ? {
+                OR: [
+                  { user: { name: { contains: search, mode: 'insensitive' } } },
+                  // по двум цифрам нашлись бы почти все
+                  ...(digits && digits.length >= 3
+                    ? [{ user: { phone: { contains: digits } } }]
+                    : []),
+                  ...(plate.success
+                    ? [{ vehicles: { some: { plate: { contains: plate.data }, isActive: true } } }]
+                    : []),
+                ],
+              }
+            : {},
+        ],
+        // id растёт со временем, поэтому это и порядок, и место, где остановились
+        ...(cursor && { id: status === 'waiting' ? { gt: cursor } : { lt: cursor } }),
+      },
+      include: adminInclude,
+      orderBy: { id: status === 'waiting' ? 'asc' : 'desc' },
+      take: limit + 1,
+    });
+    const items = rows.slice(0, limit).map((row) => toAdminCard(row, this.clock.now()));
+    return { items, nextCursor: rows.length > limit ? (items.at(-1)?.id ?? null) : null };
+  }
+
+  async adminOne(id: string, withDocuments: boolean, tx: Tx = this.prisma): Promise<AdminDriver> {
+    const driver = await tx.driver.findUnique({ where: { id }, include: adminInclude });
+    if (!driver) throw new AppError('NOT_FOUND');
+    return toAdminDriver(driver, this.clock.now(), withDocuments);
   }
 
   private find(tx: Tx, userId: string): Promise<DriverRow | null> {

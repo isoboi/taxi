@@ -242,12 +242,36 @@ model Staff {
   login        String    @unique
   name         String
   passwordHash String
+  /// Зашифрован. До totpConfirmedAt код ещё не подключён
   totpSecret   String?
   role         StaffRole
   isActive     Boolean   @default(true)
   createdAt    DateTime  @default(now()) @db.Timestamptz(3)
 
-  heldSeats TripSeat[] @relation("HeldByStaff")
+  /// Пароль выдал другой человек: до смены закрыто всё остальное
+  mustChangePassword Boolean   @default(true)
+  totpConfirmedAt    DateTime? @db.Timestamptz(3)
+  /// Последний принятый код: второй раз он не подойдёт
+  totpLastStep       Int?
+  failedAttempts     Int       @default(0)
+  lockedUntil        DateTime? @db.Timestamptz(3)
+
+  heldSeats TripSeat[]     @relation("HeldByStaff")
+  sessions  StaffSession[]
+}
+
+model StaffSession {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  staffId    String    @db.Uuid
+  tokenHash  String    @unique
+  /// Пусто: пароль верный, код из приложения ещё не ввели
+  verifiedAt DateTime? @db.Timestamptz(3)
+  expiresAt  DateTime  @db.Timestamptz(3)
+  revokedAt  DateTime? @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+  staff      Staff     @relation(fields: [staffId], references: [id])
+
+  @@index([staffId])
 }
 
 model Driver {
@@ -843,7 +867,7 @@ UPDATE "Trip"
 - Места встречи: «Рынок Панчшанбе, стоянка такси» и «Автовокзал», координаты центра города. Это **примеры**, настоящие точки вносятся в админке до запуска.
 - Настройки: все ключи из таблицы в [02-business-rules.md](02-business-rules.md).
 - Комиссия: одно правило `general`, ставка `0`.
-- Сотрудник `admin` с паролем из `ADMIN_INITIAL_PASSWORD`.
+- Сотрудник `admin` с паролем из `ADMIN_INITIAL_PASSWORD`. При первом входе пароль нужно сменить.
 - Только для разработки: 10 водителей (8 одобрены, 1 на проверке, 1 заблокирован) и 20 пассажиров с вымышленными именами. При `NODE_ENV=production` их нет. Номера начинаются с `+992 00`: такого кода у операторов нет, SMS не уйдёт чужому человеку.
 
 Повторный запуск добавляет только недостающее. Цены, настройки и пароль, изменённые в админке, не перезаписываются.

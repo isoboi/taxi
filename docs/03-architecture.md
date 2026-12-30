@@ -70,7 +70,7 @@ taxi/
 
 | Модуль | Отвечает за | Таблицы |
 |---|---|---|
-| `auth` | Код, сессии, вход сотрудников | OtpCode, Session, Staff |
+| `auth` | Код, сессии, вход сотрудников | OtpCode, Session, Staff, StaffSession |
 | `users` | Профиль, устройства, удаление аккаунта | User, Device |
 | `drivers` | Анкета, документы, машины, доступ к поездкам | Driver, DriverDocument, Vehicle |
 | `catalog` | Города, маршруты, цены, места встречи | City, Route, MeetingPlace |
@@ -88,7 +88,8 @@ taxi/
 | `realtime` | WebSocket: вход, комнаты, связь серверов через Redis | |
 
 - Модуль пишет только в свои таблицы. Чужие данные меняет через сервис другого модуля, передавая ему открытую транзакцию.
-- `admin` не содержит правил: вызывает те же сервисы, что и приложения.
+- `admin` не содержит правил: вызывает те же сервисы, что и приложения. В журнал пишет `AuditService` из `common`, в той же транзакции, что и само действие.
+- Методы `/admin` закрыты, пока у них нет `@Roles(...)`. Новый метод добавь в таблицу ролей в `admin.test.ts`, иначе тест не пройдёт.
 - Контроллер проверяет вход и права, правила живут в сервисах.
 
 ## 4. Как идёт изменение
@@ -276,6 +277,7 @@ COPY --from=build /app/apps/admin/dist/admin/browser /usr/share/nginx/html
 
 - pnpm не запускает установочные скрипты пакетов сам. Нужным (`prisma`, `@prisma/engines`, `esbuild`) разрешить в `pnpm-workspace.yaml`.
 - Скрипты `@taxi/api`: `db:migrate` (`prisma migrate dev`), `db:deploy` (`prisma migrate deploy`), `db:seed` (`prisma db seed`). В корне есть команды с теми же именами.
+- Сбросить вход сотруднику без админки (`STAFF-3`): `docker compose --profile full exec api node apps/api/dist/staff-reset.js admin`. На своём компьютере после сборки: `pnpm --filter @taxi/api staff:reset admin`.
 - Сервис `migrate` применяет миграции и завершается, `api` ждёт его. Начальные данные он не вносит: `docker compose --profile full run --rm migrate pnpm --filter @taxi/api db:seed`. Вымышленных людей он добавит, только если `NODE_ENV` не `production`.
 - Клиент Prisma (`apps/api/src/generated`) в git не хранится. `turbo` создаёт его сам, вручную: `pnpm --filter @taxi/api db:generate`.
 - T-402 добавит сервис `worker` (`node apps/api/dist/worker.js`). Сейчас он сразу завершается, Docker перезапускал бы его по кругу.
@@ -293,7 +295,7 @@ COPY --from=build /app/apps/admin/dist/admin/browser /usr/share/nginx/html
 | `REDIS_URL` | `redis://localhost:6379` | |
 | `TRUST_PROXY_HOPS` | `0` | Сколько своих прокси перед API. На боевом сервере за nginx `1`, иначе лимит по адресу посчитает всех за одного |
 | `API_URL`, `ADMIN_URL` | `http://localhost:3000`, `http://localhost:4200` | Ссылки, CORS |
-| `JWT_SECRET`, `STAFF_JWT_SECRET` | случайные | Разные для людей и сотрудников |
+| `JWT_SECRET`, `STAFF_JWT_SECRET` | случайные | Разные для людей и сотрудников. Вторым зашифрованы секреты кодов: сменили его, сбросьте вход всем сотрудникам |
 | `FILES_KEY`, `FILES_DIR` | 32 байта base64. Папка: в Docker `/data/files`, у разработчика `.files` (от `apps/api`) | Документы |
 | `ADMIN_INITIAL_PASSWORD` | `dev-only-admin` | Первый вход |
 | `OTP_PROVIDER` | `console` | `console`, `live` |

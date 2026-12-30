@@ -128,3 +128,50 @@ export const driverDecisionSchema = z.discriminatedUnion('decision', [
   z.object({ decision: z.literal('reject'), ...seen, reason: reasonSchema }),
 ]);
 export type DriverDecision = z.infer<typeof driverDecisionSchema>;
+
+/** GET /admin/drivers. waiting: модератору есть что решать, давние анкеты сверху. */
+export const adminDriversQuerySchema = z.object({
+  status: z.enum(['waiting', ...verificationStatusSchema.options]).optional(),
+  /** Имя, телефон или номер машины. */
+  search: z.string().trim().max(50).optional(),
+  cursor: z.uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+export type AdminDriversQuery = z.infer<typeof adminDriversQuerySchema>;
+
+/** Видят все сотрудники: здесь нет ни снимков, ни номеров, ни сроков документов. */
+export const adminDriverCardSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  phone: z.string().nullable(),
+  status: verificationStatusSchema,
+  reason: z.string().nullable(),
+  vehicle: driverViewSchema.shape.vehicle,
+  rating: z.number().nullable(),
+  reviews: z.int(),
+  tripsDone: z.int(),
+  blockedUntil: instant.nullable(),
+  closedBy: driverViewSchema.shape.closedBy,
+  /** Модератору есть что решать. */
+  isWaiting: z.boolean(),
+});
+export type AdminDriverCard = z.infer<typeof adminDriverCardSchema>;
+export const adminDriversPageSchema = z.object({
+  items: z.array(adminDriverCardSchema),
+  nextCursor: z.uuid().nullable(),
+});
+export type AdminDriversPage = z.infer<typeof adminDriversPageSchema>;
+
+export const adminDriverSchema = adminDriverCardSchema.extend({
+  /** null: этой роли документы не показываем. */
+  documents: z
+    .array(
+      driverDocumentSchema.extend({
+        /** Снимок: GET /admin/files/{fileKey} */
+        fileKey: z.string().nullable(),
+        sentAt: instant.nullable(),
+      }),
+    )
+    .nullable(),
+});
+export type AdminDriver = z.infer<typeof adminDriverSchema>;

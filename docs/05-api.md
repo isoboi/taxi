@@ -54,6 +54,7 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `TOO_EARLY` | 409 | `BOARD-3` | Через сколько минут можно |
 | `IDEMPOTENCY_MISMATCH` | 409 | Ключ уже использован для другого запроса | «Попробуйте ещё раз» с новым ключом |
 | `OTP_INVALID`, `OTP_EXPIRED` | 400 | Код неверный. Код вышел, использован или кончились попытки | Ввести ещё раз, `details.attemptsLeft`. Получить новый |
+| `LOGIN_INVALID` | 400 | Сотрудник: неверный логин, пароль или код. Что именно, не говорим | Ввести ещё раз. На пятый раз `RATE_LIMITED` (`STAFF-1`) |
 | `OTP_NOT_SENT` | 409 | Код не ушёл, например нет Telegram | «Получить по SMS», ждать минуту не нужно |
 | `RATE_LIMITED` | 429 | Слишком часто | `details.retryAfterSec` |
 | `UPDATE_REQUIRED` | 426 | Старая версия | «Обновите приложение» |
@@ -189,7 +190,18 @@ REST для действий, WebSocket для обновлений. Схемы 
 
 ## 5. Админка
 
-Вход: `POST /admin/auth/login` `{ login, password }`, потом `POST /admin/auth/totp` `{ code }`. Сессия 12 часов, в `httpOnly` cookie, с защитой от CSRF.
+Вход в cookie (`HttpOnly`, `SameSite=Strict`), живёт `staff_session_hours`. Админка отправляет запросы с `credentials: 'include'`. Изменения принимаем только с адреса `ADMIN_URL` (заголовок `Origin`), иначе `FORBIDDEN`.
+
+| Метод входа | |
+|---|---|
+| `POST /admin/auth/login` | `{ login, password }`. Ответ всех шагов: `{ staff, next, expiresAt }` |
+| `POST /admin/auth/password` | `{ password, newPassword }`. При первом входе и по желанию. Остальные входы закрываются |
+| `POST /admin/auth/totp/setup` | `{ secret, uri }`: из `uri` админка рисует QR. Каждый вызов даёт новый секрет |
+| `POST /admin/auth/totp` | `{ code }`. Подключает код и завершает вход |
+| `GET /admin/auth/me` | Кто вошёл и что осталось |
+| `POST /admin/auth/logout` | |
+
+`next` говорит, какой экран показать: `password`, `totp_setup`, `totp` или `null` (вошёл). До `null` остальные методы отвечают `UNAUTHORIZED`. На каждый шаг до кода есть полчаса.
 
 | Метод | Права |
 |---|---|
@@ -201,8 +213,7 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `POST /admin/questions/{id}/answer` | диспетчер, админ |
 | `POST /admin/requests/{id}/release` | диспетчер, админ |
 | `POST /admin/no-shows/{id}/remove` | диспетчер, админ |
-| `GET /admin/drivers`, `GET /admin/drivers/{id}` | модератор, админ, диспетчер без документов |
-| `POST /admin/documents/{id}/review` | модератор, админ |
+| `GET /admin/drivers?status=&search=`, `GET /admin/drivers/{id}` | все. `status=waiting`: есть что решать, давние сверху. Диспетчеру `documents: null` |
 | `POST /admin/drivers/{id}/decision` | модератор, админ. `driverDecisionSchema`: `approve`, `needs_photo` или `reject`, плюс что было на экране |
 | `POST /admin/drivers/{id}/reopen` | диспетчер, админ. Разрешить подать документы снова (`DOC-5`) |
 | `GET /admin/files/{key}` | модератор, админ. Каждый просмотр в журнал |
@@ -214,7 +225,8 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `GET /admin/ledger`, `POST /admin/ledger/correction` | админ |
 | `GET,PATCH /admin/complaints`, `/sos` | диспетчер, админ |
 | `GET,PATCH /admin/settings` | админ |
-| `GET,POST,PATCH /admin/staff`, `GET /admin/audit` | админ |
+| `GET,POST,PATCH /admin/staff`, `POST /admin/staff/{id}/reset` | админ. Временный пароль приходит один раз, `Idempotency-Key` не принимаем: он сохранил бы пароль |
+| `GET /admin/audit?staffId=&action=&entity=&entityId=&from=&to=` | админ |
 
 ## 6. WebSocket
 

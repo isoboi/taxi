@@ -52,6 +52,10 @@ export const settingsSchema = z.object({
   access_ttl_min: positive,
   refresh_ttl_days: positive,
   refresh_grace_sec: whole,
+  staff_login_attempts: positive,
+  staff_lock_min: positive,
+  staff_session_hours: positive.max(24),
+  staff_login_ip_per_hour: positive,
   dispatcher_phone: z.string().nullable(),
   emergency_numbers: z.array(z.string()),
 });
