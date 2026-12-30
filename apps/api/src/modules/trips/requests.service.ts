@@ -83,7 +83,7 @@ export class RequestsService {
       },
     });
     await this.matching.place(tx, id, `user:${userId}`);
-    await this.matching.merge(tx, { routeId, day });
+    await this.matching.merge(tx, { routeId, day }, id);
     if (rider)
       await this.notifications.riderBooked(tx, { requestId: id, phone, language: user.language });
     return this.view(tx, id, userId);
@@ -129,7 +129,7 @@ export class RequestsService {
     });
     await this.matching.place(tx, id, actor);
     // CANC-12: освободившееся место может подойти другой группе
-    await this.matching.merge(tx, serviceDay);
+    await this.matching.merge(tx, serviceDay, id);
     return this.view(tx, id, userId);
   }
 

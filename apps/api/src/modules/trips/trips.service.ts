@@ -13,6 +13,11 @@ import { LiveService } from '../../common/live.service.js';
 import type { Prisma, Request, Trip } from '../../generated/prisma/client.js';
 import type { RequestStatus, TripStatus } from '../../generated/prisma/enums.js';
 import { currentPlace } from '../catalog/current-place.js';
+import {
+  type NoticeRider,
+  NotificationsService,
+  riderSelect,
+} from '../notifications/notifications.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import {
   isLocked,
@@ -27,6 +32,8 @@ import { dayOf, earliestDeparture, MINUTE_MS, toDate, toMinute, toWindow } from 
 import { ACTIVE, canMoveRequest, canMoveTrip, isWithoutDriver } from './statuses.js';
 
 type Tx = Prisma.TransactionClient;
+
+const WITH_DRIVER: ReadonlySet<string> = new Set<RequestStatus>(['driver_found', 'confirmed']);
 
 export interface TripEventInput {
   /** Что произошло: joined, left, driver_took, merged. */
@@ -61,6 +68,7 @@ export class TripsService {
     private readonly clock: Clock,
     private readonly settings: SettingsService,
     private readonly live: LiveService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /** Всё, что нужно, чтобы менять состав поездки, в одном верном порядке. */
@@ -132,7 +140,7 @@ export class TripsService {
 
     const current = await tx.request.findMany({
       where: { tripId, id: { in: requests.map(({ id }) => id) } },
-      select: { id: true, status: true },
+      select: { ...riderSelect, status: true },
     });
     const statuses = new Map(current.map(({ id, status }) => [id, status]));
     for (const { id, to: next } of requests) {
@@ -173,12 +181,39 @@ export class TripsService {
         data: { ...event.data, moved },
       },
     });
+    // водитель найден: и когда группу взяли, и когда человек сел в машину с водителем
+    const found = current.filter(({ id, status }) => {
+      const next = moved[id]?.[1];
+      return !WITH_DRIVER.has(status) && next !== undefined && WITH_DRIVER.has(next);
+    });
+    if (found.length > 0) await this.notifyFound(tx, updated, found, event);
+    if (moved.trip?.[1] === 'full') {
+      const where = { tripId, status: { in: [...ACTIVE] } };
+      const riders = await tx.request.findMany({ where, select: riderSelect });
+      await this.notifications.toRiders(tx, 'trip_full', { tripId, mark: updated.version }, riders);
+    }
     await this.announce(
       tx,
       updated,
       requests.map(({ id }) => id),
     );
     return updated;
+  }
+
+  private async notifyFound(
+    tx: Tx,
+    { id: tripId, driverId, version }: Trip,
+    riders: NoticeRider[],
+    { type, actor }: TripEventInput,
+  ): Promise<void> {
+    await this.notifications.toRiders(tx, 'driver_found', { tripId, mark: version }, riders);
+    // водитель взял пассажира сам: ему об этом не пишем
+    const isNew = type === 'merged' || type === 'joined';
+    if (!driverId || !isNew) return;
+    const driver = await tx.driver.findUniqueOrThrow({ where: { id: driverId } });
+    if (actor === `user:${driver.userId}`) return;
+    const requestIds = riders.map(({ id }) => id);
+    await this.notifications.seatTaken(tx, { tripId, version, driverId, requestIds });
   }
 
   /**

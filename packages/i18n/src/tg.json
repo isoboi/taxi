@@ -233,6 +233,54 @@
     "_review": true,
     "code": "{app}: рамзи воридшавӣ {code}. Онро ба касе нагӯед."
   },
+  "push": {
+    "_review": true,
+    "today": "имрӯз соати {time}",
+    "tomorrow": "пагоҳ соати {time}",
+    "onDay": "{date} соати {time}",
+    "driver_found": {
+      "title": "Ронанда ёфт шуд",
+      "body": "{driver}, {car}, {plate}. Баромадан {when}",
+      "sms": "Мошин: {car} {plate}, {driver} {phone}. Баромадан {when}, то {arrive} биёед, {place}"
+    },
+    "time_changed": {
+      "title": "Баромадан соати {time}",
+      "body": "Ронанда вақтро тағйир дод. Баромадан {when}, то соати {arrive} биёед"
+    },
+    "trip_full": {
+      "title": "Ҳама ҷойҳо банданд",
+      "body": "Баромадан {when}, ронанда меҷӯем"
+    },
+    "seat_changed": {
+      "title": "Ҷойи шумо иваз шуд",
+      "body": "Акнун: {seats}, {price} сомонӣ"
+    },
+    "rider_booked": {
+      "window": "Шумо сабт шудед: {route}, {date}, баромадан аз {from} то {to}. Вақти дақиқро мефиристем.",
+      "exact": "Шумо сабт шудед: {route}, баромадан {when}, то {arrive} биёед.",
+      "dispatcher": "Диспетчер: {phone}"
+    },
+    "seat_taken": {
+      "title": "Мусофири нав",
+      "body": "{seats}, баромадан {when}"
+    },
+    "riders_found": {
+      "title": "Мусофирон ёфт шуданд: {count}",
+      "body": "Онҳоро дар «Мошини ман» бинед, баромадан {when}"
+    },
+    "document_approve": {
+      "title": "Ҳуҷҷатҳо санҷида шуданд",
+      "body": "Мусофир гирифтан мумкин"
+    },
+    "document_needs_photo": {
+      "title": "Акси нав лозим",
+      "body": "{reason}"
+    },
+    "document_reject": {
+      "title": "Ҳуҷҷатҳо қабул нашуданд",
+      "body": "{reason}"
+    }
+  },
   "login": {
     "_review": true,
     "title": "Воридшавӣ",

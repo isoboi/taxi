@@ -15,7 +15,6 @@ import { PrismaService } from '../../common/prisma.service.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import type { DriverRow } from '../drivers/driver-view.js';
 import { DriversService } from '../drivers/drivers.service.js';
-import { NotificationsService } from '../notifications/notifications.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { commissionRate } from './commission.js';
 import {
@@ -23,7 +22,6 @@ import {
   type DriverTripRow,
   groupDeparture,
   peopleOf,
-  type RiderRow,
   toDriverTrip,
   toDriverTripCard,
   toGroupCard,
@@ -46,7 +44,6 @@ export class DriverTripsService {
     private readonly drivers: DriversService,
     private readonly matching: MatchingService,
     private readonly trips: TripsService,
-    private readonly notifications: NotificationsService,
   ) {}
 
   /** DRV-2: группы, которые можно взять целиком, ближайшие сверху. */
@@ -118,9 +115,7 @@ export class DriverTripsService {
     await this.assign(tx, trip, driver, departsAt, settings);
     // DRV-2: свободное место сразу предлагаем тем, кто ещё ждёт
     await this.matching.merge(tx, { routeId, day });
-    const taken = await this.load(tx, tripId);
-    for (const rider of taken.requests) await this.notifyFound(tx, rider);
-    return toDriverTrip(taken, now, settings);
+    return toDriverTrip(await this.load(tx, tripId), now, settings);
   }
 
   async list(userId: string, query: DriverTripsQuery): Promise<DriverTripList> {
@@ -155,19 +150,6 @@ export class DriverTripsService {
     });
     if (!trip) throw new AppError('NOT_FOUND');
     return toDriverTrip(trip, this.clock.now(), await this.settings.load());
-  }
-
-  /** Пассажиру: водитель найден. */
-  notifyFound(tx: Tx, { id, tripId, userId, riderPhone, user }: RiderRow): Promise<void> {
-    if (!tripId) throw new Error(`Заявка ${id} без поездки`);
-    return this.notifications.driverFound(tx, {
-      tripId,
-      requestId: id,
-      userId,
-      phone: riderPhone,
-      language: user?.language ?? 'ru',
-      at: this.clock.now(),
-    });
   }
 
   /** Закрепляет поездку за водителем. isDriverCar: дальше он собирает её сам (DRV-3). */

@@ -203,7 +203,6 @@ services:
     depends_on:
       db: { condition: service_healthy }
 
-  # worker добавит T-402: пока он сразу завершается, и Docker перезапускал бы его по кругу
   api:
     <<: *api
     volumes:
@@ -217,6 +216,16 @@ services:
       test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:3000/health']
       interval: 5s
       retries: 20
+    restart: unless-stopped
+
+  # отправляет уведомления, порт наружу не нужен
+  worker:
+    <<: *api
+    command: ['node', 'apps/api/dist/worker.js']
+    profiles: ['full']
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
     restart: unless-stopped
 
   admin:
@@ -280,7 +289,7 @@ COPY --from=build /app/apps/admin/dist/admin/browser /usr/share/nginx/html
 - Сбросить вход сотруднику без админки (`STAFF-3`): `docker compose --profile full exec api node apps/api/dist/staff-reset.js admin`. На своём компьютере после сборки: `pnpm --filter @taxi/api staff:reset admin`.
 - Сервис `migrate` применяет миграции и завершается, `api` ждёт его. Начальные данные он не вносит: `docker compose --profile full run --rm migrate pnpm --filter @taxi/api db:seed`. Вымышленных людей он добавит, только если `NODE_ENV` не `production`.
 - Клиент Prisma (`apps/api/src/generated`) в git не хранится. `turbo` создаёт его сам, вручную: `pnpm --filter @taxi/api db:generate`.
-- T-402 добавит сервис `worker` (`node apps/api/dist/worker.js`). Сейчас он сразу завершается, Docker перезапускал бы его по кругу.
+- `worker` (`node apps/api/dist/worker.js`) отправляет уведомления и раз в минуту ищет пассажиров для «Моей машины». Не запущен: сообщения копятся в базе и уйдут потом, кроме опоздавших. Таймеры добавит T-402.
 
 ## 8. Переменные окружения
 

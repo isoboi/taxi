@@ -59,6 +59,9 @@ export const settings: Record<string, Prisma.InputJsonValue | null> = {
   staff_lock_min: 15,
   staff_session_hours: 12,
   staff_login_ip_per_hour: 60,
+  riders_found_gap_min: 15,
+  quiet_from: '22:00',
+  quiet_to: '07:00',
   dispatcher_phone: null,
   emergency_numbers: ['112', '102', '103'],
 };

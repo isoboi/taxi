@@ -202,7 +202,10 @@ export class AuthService {
       where: { id, revokedAt: null, OR: [{ refreshHash: hash }, { prevRefreshHash: hash }] },
       data: { revokedAt: this.clock.now() },
     });
-    if (count > 0) this.live.disconnect(sessionRoom(id));
+    if (count === 0) return;
+    // на этом телефоне может войти другой человек: чужих уведомлений он видеть не должен
+    await this.prisma.device.deleteMany({ where: { sessionId: id } });
+    this.live.disconnect(sessionRoom(id));
   }
 
   private access({ id, userId }: Session, settings: Settings): Promise<string> {

@@ -228,6 +228,53 @@
   "sms": {
     "code": "{app}: код входа {code}. Никому его не говорите."
   },
+  "push": {
+    "today": "сегодня в {time}",
+    "tomorrow": "завтра в {time}",
+    "onDay": "{date} в {time}",
+    "driver_found": {
+      "title": "Водитель найден",
+      "body": "{driver}, {car}, {plate}. Выезд {when}",
+      "sms": "Машина: {car} {plate}, {driver} {phone}. Выезд {when}, приходите к {arrive}, {place}"
+    },
+    "time_changed": {
+      "title": "Выезд в {time}",
+      "body": "Водитель сдвинул время. Выезд {when}, приходите к {arrive}"
+    },
+    "trip_full": {
+      "title": "Все места заняты",
+      "body": "Выезд {when}, ищем водителя"
+    },
+    "seat_changed": {
+      "title": "Ваше место изменилось",
+      "body": "Теперь: {seats}, {price} сомони"
+    },
+    "rider_booked": {
+      "window": "Вы записаны: {route}, {date}, выезд с {from} до {to}. Точное время пришлём.",
+      "exact": "Вы записаны: {route}, выезд {when}, приходите к {arrive}.",
+      "dispatcher": "Диспетчер: {phone}"
+    },
+    "seat_taken": {
+      "title": "Новый пассажир",
+      "body": "{seats}, выезд {when}"
+    },
+    "riders_found": {
+      "title": "Нашли пассажиров: {count}",
+      "body": "Посмотрите их в «Моей машине», выезд {when}"
+    },
+    "document_approve": {
+      "title": "Документы проверены",
+      "body": "Можно брать пассажиров"
+    },
+    "document_needs_photo": {
+      "title": "Нужен новый снимок",
+      "body": "{reason}"
+    },
+    "document_reject": {
+      "title": "Документы не приняты",
+      "body": "{reason}"
+    }
+  },
   "login": {
     "title": "Вход",
     "subtitle": "Пришлём код в Telegram",

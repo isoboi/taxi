@@ -56,6 +56,9 @@ export const settingsSchema = z.object({
   staff_lock_min: positive,
   staff_session_hours: positive.max(24),
   staff_login_ip_per_hour: positive,
+  riders_found_gap_min: whole,
+  quiet_from: timeOfDaySchema,
+  quiet_to: timeOfDaySchema,
   dispatcher_phone: z.string().nullable(),
   emergency_numbers: z.array(z.string()),
 });

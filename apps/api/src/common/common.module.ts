@@ -7,6 +7,7 @@ import { IpLimitService } from './ip-limit.service.js';
 import { LiveService } from './live.service.js';
 import { PrismaService } from './prisma.service.js';
 import { RedisService } from './redis.service.js';
+import { SmsService } from './sms.service.js';
 
 @Global()
 @Module({
@@ -19,6 +20,7 @@ import { RedisService } from './redis.service.js';
     IpLimitService,
     LiveService,
     AuditService,
+    SmsService,
   ],
   exports: [
     ENV,
@@ -29,6 +31,7 @@ import { RedisService } from './redis.service.js';
     IpLimitService,
     LiveService,
     AuditService,
+    SmsService,
   ],
 })
 export class CommonModule {}

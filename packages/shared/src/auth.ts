@@ -53,3 +53,19 @@ export const updateProfileSchema = z
   .object({ name: personNameSchema.optional(), language: languageSchema.optional() })
   .refine(({ name, language }) => name !== undefined || language !== undefined);
 export type UpdateProfile = z.infer<typeof updateProfileSchema>;
+
+/** PUT /me/device. Разрешения на уведомления нет: адреса тоже нет. */
+export const deviceSchema = z
+  .object({
+    pushToken: z
+      .string()
+      .max(200)
+      .regex(/^Expo(nent)?PushToken\[[^\]\s]+\]$/)
+      .nullable(),
+    platform: z.enum(['android', 'ios']),
+    pushEnabled: z.boolean(),
+  })
+  .refine(({ pushToken, pushEnabled }) => pushToken !== null || !pushEnabled, {
+    path: ['pushToken'],
+  });
+export type DeviceInput = z.infer<typeof deviceSchema>;

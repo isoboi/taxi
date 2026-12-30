@@ -2,100 +2,153 @@ import { Injectable } from '@nestjs/common';
 import { Clock } from '../../common/clock.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import type { Language } from '../../generated/prisma/enums.js';
+import type { NoticeName } from './types.js';
 
+type Tx = Prisma.TransactionClient;
 type NewNotification = Pick<
   Prisma.NotificationCreateManyInput,
-  'userId' | 'phone' | 'type' | 'channel' | 'language' | 'params' | 'dedupeKey'
->;
+  'userId' | 'phone' | 'channel' | 'language' | 'params' | 'dedupeKey'
+> & { type: NoticeName };
 
+export const riderSelect = {
+  id: true,
+  userId: true,
+  riderPhone: true,
+  isForOther: true,
+  user: { select: { language: true } },
+} satisfies Prisma.RequestSelect;
+export type NoticeRider = Prisma.RequestGetPayload<{ select: typeof riderSelect }>;
+
+/** Уходит и тому, кого записали: приложения у него может не быть (SEAT-11). */
+const FOR_OTHER = new Set<NoticeName>(['driver_found', 'time_changed', 'seat_changed']);
+
+/**
+ * Только запись в той же транзакции. Отправляет worker (docs/10, раздел 6): имя, машину и время
+ * он берёт из поездки в момент отправки, поэтому старое не уйдёт, а личного в params нет.
+ */
 @Injectable()
 export class NotificationsService {
   constructor(private readonly clock: Clock) {}
 
-  /** Только запись в той же транзакции. Отправляет worker (T-401): docs/10, раздел 6. */
-  private async add(tx: Prisma.TransactionClient, notification: NewNotification): Promise<void> {
+  private async add(tx: Tx, notifications: NewNotification[]): Promise<void> {
+    const now = this.clock.now();
     await tx.notification.createMany({
-      data: [{ ...notification, createdAt: this.clock.now() }],
+      data: notifications.map((one) => ({ ...one, createdAt: now, nextAttemptAt: now })),
       skipDuplicates: true,
     });
   }
 
-  /** Ответ модератора. Текст с причиной worker соберёт из анкеты, личного в params нет. */
+  /**
+   * Пассажиру: push тому, кто заказал, SMS тому, кто поедет. Заказавшему без приложения SMS
+   * отправит worker, когда увидит, что push некуда слать.
+   * mark: чем это событие отличается от прошлого такого же.
+   */
+  async toRiders(
+    tx: Tx,
+    type: 'driver_found' | 'time_changed' | 'trip_full' | 'seat_changed',
+    { tripId, mark }: { tripId: string; mark: string | number },
+    riders: NoticeRider[],
+  ): Promise<void> {
+    await this.add(
+      tx,
+      riders.flatMap(({ id: requestId, userId, riderPhone, isForOther, user }) => {
+        const base = { type, language: user?.language ?? 'ru', params: { tripId, requestId } };
+        const key = `${type}:${requestId}:${tripId}:${mark}`;
+        const hasSms = type === 'driver_found' || !userId || (isForOther && FOR_OTHER.has(type));
+        return [
+          ...(userId
+            ? [{ ...base, channel: 'push' as const, userId, dedupeKey: `${key}:push` }]
+            : []),
+          ...(hasSms
+            ? [{ ...base, channel: 'sms' as const, phone: riderPhone, dedupeKey: `${key}:sms` }]
+            : []),
+        ];
+      }),
+    );
+  }
+
+  /** Ответ модератора. Причину worker возьмёт из анкеты. */
   documentResult(
-    tx: Prisma.TransactionClient,
+    tx: Tx,
     result: { driverId: string; userId: string; language: Language; decision: string; at: Date },
   ): Promise<void> {
     const { driverId, userId, language, decision, at } = result;
-    return this.add(tx, {
-      type: 'document_result',
-      channel: 'push',
-      userId,
-      language,
-      params: { driverId, decision },
-      dedupeKey: `document_result:${driverId}:${at.getTime()}:push`,
-    });
-  }
-
-  /**
-   * Водитель найден: push и всегда SMS. SMS идёт тому, кто поедет (SEAT-11), push тому, кто
-   * заказал. Имя и машину worker возьмёт из поездки.
-   */
-  async driverFound(
-    tx: Prisma.TransactionClient,
-    found: {
-      tripId: string;
-      requestId: string;
-      userId: string | null;
-      phone: string;
-      language: Language;
-      at: Date;
-    },
-  ): Promise<void> {
-    const { tripId, requestId, userId, phone, language, at } = found;
-    const type = 'driver_found';
-    const base = { type, language, params: { tripId, requestId } };
-    const key = `${type}:${requestId}:${at.getTime()}`;
-    if (userId) await this.add(tx, { ...base, channel: 'push', userId, dedupeKey: `${key}:push` });
-    await this.add(tx, { ...base, channel: 'sms', phone, dedupeKey: `${key}:sms` });
-  }
-
-  /** TIME-4: водитель сдвинул выезд внутри промежутка пассажира, согласия не спрашиваем. */
-  async timeChanged(
-    tx: Prisma.TransactionClient,
-    changed: {
-      tripId: string;
-      version: number;
-      requestId: string;
-      userId: string | null;
-      phone: string;
-      language: Language;
-    },
-  ): Promise<void> {
-    const { tripId, version, requestId, userId, phone, language } = changed;
-    const type = 'time_changed';
-    // у заявки по звонку приложения нет
-    const to = userId ? { channel: 'push' as const, userId } : { channel: 'sms' as const, phone };
-    await this.add(tx, {
-      type,
-      language,
-      params: { tripId, requestId },
-      ...to,
-      dedupeKey: `${type}:${requestId}:${tripId}:${version}:${to.channel}`,
-    });
+    return this.add(tx, [
+      {
+        type: 'document_result',
+        channel: 'push',
+        userId,
+        language,
+        params: { driverId, decision },
+        dedupeKey: `document_result:${driverId}:${at.getTime()}:push`,
+      },
+    ]);
   }
 
   /** SEAT-11: у того, кого записали, приложения может не быть. */
   riderBooked(
-    tx: Prisma.TransactionClient,
+    tx: Tx,
     { requestId, phone, language }: { requestId: string; phone: string; language: Language },
   ): Promise<void> {
-    return this.add(tx, {
-      type: 'rider_booked',
-      channel: 'sms',
-      phone,
-      language,
-      params: { requestId },
-      dedupeKey: `rider_booked:${requestId}:sms`,
-    });
+    return this.add(tx, [
+      {
+        type: 'rider_booked',
+        channel: 'sms',
+        phone,
+        language,
+        params: { requestId },
+        dedupeKey: `rider_booked:${requestId}:sms`,
+      },
+    ]);
   }
+
+  /** DRV-5: пассажир сел в машину водителя сам. */
+  async seatTaken(tx: Tx, { tripId, version, driverId, requestIds }: SeatTaken): Promise<void> {
+    const { userId, user } = await tx.driver.findUniqueOrThrow({
+      where: { id: driverId },
+      select: { userId: true, user: { select: { language: true } } },
+    });
+    await this.add(
+      tx,
+      requestIds.map((requestId) => ({
+        type: 'seat_taken',
+        channel: 'push',
+        userId,
+        language: user.language,
+        params: { tripId, requestId },
+        dedupeKey: `seat_taken:${requestId}:${tripId}:${version}:push`,
+      })),
+    );
+  }
+
+  /** «Нашли ещё». requests: о ком уже сказали, второй раз о них не пишем. */
+  ridersFound(
+    tx: Tx,
+    found: {
+      tripId: string;
+      userId: string;
+      language: Language;
+      requests: string[];
+      count: number;
+    },
+  ): Promise<void> {
+    const { tripId, userId, language, requests, count } = found;
+    return this.add(tx, [
+      {
+        type: 'riders_found',
+        channel: 'push',
+        userId,
+        language,
+        params: { tripId, requests, count },
+        dedupeKey: `riders_found:${tripId}:${this.clock.now().getTime()}:push`,
+      },
+    ]);
+  }
+}
+
+interface SeatTaken {
+  tripId: string;
+  version: number;
+  driverId: string;
+  requestIds: string[];
 }

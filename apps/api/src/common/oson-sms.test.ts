@@ -2,10 +2,11 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { messages } from '@taxi/i18n';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { testEnv } from '../../../test/app.js';
-import { parseEnv } from '../../common/env.js';
+import { testEnv } from '../../test/app.js';
+import { parseEnv } from './env.js';
 import { OsonSms } from './oson-sms.js';
-import { OtpSender } from './otp-sender.js';
+import { OtpSender } from '../modules/auth/otp-sender.js';
+import { SmsService } from './sms.service.js';
 
 type Answer = { status: number; body: string } | 'обрыв' | 'молчит';
 const ok: Answer = { status: 201, body: '{"status":"ok","txn_id":"t-1","msg_id":"7"}' };
@@ -92,16 +93,15 @@ it('отказ и непонятный ответ это ошибка, без п
 
 describe('REG-2: код по SMS', () => {
   it.each(['ru', 'tg'] as const)('%s: на языке человека и в одну часть SMS', async (language) => {
-    const sender = new OtpSender(
-      parseEnv({
-        ...testEnv,
-        SMS_PROVIDER: 'osonsms',
-        SMS_API_URL: url,
-        SMS_API_KEY: 'key',
-        SMS_LOGIN: 'taxi',
-        SMS_SENDER: 'Taxi',
-      }),
-    );
+    const env = parseEnv({
+      ...testEnv,
+      SMS_PROVIDER: 'osonsms',
+      SMS_API_URL: url,
+      SMS_API_KEY: 'key',
+      SMS_LOGIN: 'taxi',
+      SMS_SENDER: 'Taxi',
+    });
+    const sender = new OtpSender(env, new SmsService(env));
     await sender.send({ phone: '+992000000001', channel: 'sms', language }, '0042', 300, 'id-1');
     const { msg = '', txn_id } = received[0]?.query ?? {};
     expect(txn_id).toBe('id-1');

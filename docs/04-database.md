@@ -164,6 +164,8 @@ enum NotificationStatus {
   sent
   delivered
   failed
+  /// Уже не нужно: выезд прошёл, поездка изменилась
+  skipped
 }
 
 enum CaseStatus {
@@ -220,6 +222,7 @@ model Session {
   expiresAt   DateTime  @db.Timestamptz(3)
   revokedAt   DateTime? @db.Timestamptz(3)
   user        User      @relation(fields: [userId], references: [id])
+  device          Device?
 
   @@index([userId])
 }
@@ -231,8 +234,11 @@ model Device {
   platform    String
   pushToken   String   @unique
   pushEnabled Boolean  @default(true)
+  /// Вышел из аккаунта или вход закрыт: push больше не шлём
+  sessionId   String   @unique @db.Uuid
   updatedAt   DateTime @updatedAt @db.Timestamptz(3)
   user        User     @relation(fields: [userId], references: [id])
+  session     Session  @relation(fields: [sessionId], references: [id])
 
   @@index([userId, app])
 }
@@ -692,11 +698,16 @@ model Notification {
   dedupeKey String              @unique
   attempts  Int                 @default(0)
   error     String?
+  /// Когда отправить, повторить или спросить квитанцию
+  nextAttemptAt DateTime @default(now()) @db.Timestamptz(3)
+  /// Номера push у Expo, пока ждём квитанцию
+  tickets   Json?
   createdAt DateTime            @default(now()) @db.Timestamptz(3)
   sentAt    DateTime?           @db.Timestamptz(3)
   user      User?               @relation(fields: [userId], references: [id])
 
-  @@index([status, createdAt])
+  @@index([status, nextAttemptAt])
+  @@index([createdAt])
   @@index([userId, createdAt])
 }
 

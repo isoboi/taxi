@@ -17,7 +17,7 @@ import { Clock } from '../../common/clock.js';
 import { PrismaService } from '../../common/prisma.service.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { DriversService } from '../drivers/drivers.service.js';
-import { NotificationsService } from '../notifications/notifications.service.js';
+import { NotificationsService, riderSelect } from '../notifications/notifications.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { commissionRate } from './commission.js';
 import { busyTimes, freeFrom, restOf } from './driver-schedule.js';
@@ -280,10 +280,7 @@ export class DriverCarService {
     if (!tripId) throw new Error('Нет поездки');
     // DRV-6: оставшемуся сразу ищем других попутчиков
     await this.matching.merge(tx, { routeId, day });
-    const result = await this.driverTrips.load(tx, tripId);
-    for (const rider of result.requests)
-      if (rider.id === requestId) await this.driverTrips.notifyFound(tx, rider);
-    return toDriverTrip(result, now, settings);
+    return toDriverTrip(await this.driverTrips.load(tx, tripId), now, settings);
   }
 
   /** DRV-11 */
@@ -328,15 +325,9 @@ export class DriverCarService {
         data: { from: trip.departsAt?.toISOString() ?? null, to: to.toISOString() },
       },
     });
-    for (const { id: requestId, userId: riderId, riderPhone, user } of trip.requests)
-      await this.notifications.timeChanged(tx, {
-        tripId,
-        version,
-        requestId,
-        userId: riderId,
-        phone: riderPhone,
-        language: user?.language ?? 'ru',
-      });
+    const where = { tripId, status: { in: [...ACTIVE] } };
+    const riders = await tx.request.findMany({ where, select: riderSelect });
+    await this.notifications.toRiders(tx, 'time_changed', { tripId, mark: version }, riders);
   }
 
   /** Чужая машина и взятая группа не отличаются от несуществующей. */

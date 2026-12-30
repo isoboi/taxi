@@ -7,6 +7,7 @@ import { LiveService } from '../../common/live.service.js';
 import type { PrismaService } from '../../common/prisma.service.js';
 import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
 import { RequestStatus, TripStatus } from '../../generated/prisma/enums.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { lockDay, lockDriver, lockSeats, lockTrip } from '../../common/locks.js';
 import { canMoveRequest, canMoveTrip } from './statuses.js';
@@ -35,6 +36,7 @@ beforeAll(async () => {
     clock,
     new SettingsService(prisma as PrismaService),
     new LiveService(prisma as PrismaService),
+    new NotificationsService(clock),
   );
 });
 afterAll(() => prisma.$disconnect());

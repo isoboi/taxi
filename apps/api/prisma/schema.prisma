@@ -139,6 +139,8 @@ enum NotificationStatus {
   sent
   delivered
   failed
+  /// Уже не нужно: выезд прошёл, поездка изменилась
+  skipped
 }
 
 enum CaseStatus {
@@ -195,6 +197,7 @@ model Session {
   expiresAt       DateTime  @db.Timestamptz(3)
   revokedAt       DateTime? @db.Timestamptz(3)
   user            User      @relation(fields: [userId], references: [id])
+  device          Device?
 
   @@index([userId])
 }
@@ -206,8 +209,11 @@ model Device {
   platform    String
   pushToken   String   @unique
   pushEnabled Boolean  @default(true)
+  /// Вышел из аккаунта или вход закрыт: push больше не шлём
+  sessionId   String   @unique @db.Uuid
   updatedAt   DateTime @updatedAt @db.Timestamptz(3)
   user        User     @relation(fields: [userId], references: [id])
+  session     Session  @relation(fields: [sessionId], references: [id])
 
   @@index([userId, app])
 }
@@ -450,9 +456,9 @@ model Request {
   cancelledAt      DateTime?     @db.Timestamptz(3)
   createdAt        DateTime      @default(now()) @db.Timestamptz(3)
 
-  user      User?      @relation(fields: [userId], references: [id])
-  route     Route      @relation(fields: [routeId], references: [id])
-  trip      Trip?      @relation(fields: [tripId], references: [id])
+  user      User?       @relation(fields: [userId], references: [id])
+  route     Route       @relation(fields: [routeId], references: [id])
+  trip      Trip?       @relation(fields: [tripId], references: [id])
   seats     TripSeat[]
   questions Question[]
   noShows   NoShow[]
@@ -656,22 +662,27 @@ model SosEvent {
 }
 
 model Notification {
-  id        String              @id @default(uuid(7)) @db.Uuid
-  userId    String?             @db.Uuid
-  phone     String?
-  type      String
-  channel   NotificationChannel
-  language  Language            @default(ru)
-  params    Json                @default("{}")
-  status    NotificationStatus  @default(pending)
-  dedupeKey String              @unique
-  attempts  Int                 @default(0)
-  error     String?
-  createdAt DateTime            @default(now()) @db.Timestamptz(3)
-  sentAt    DateTime?           @db.Timestamptz(3)
-  user      User?               @relation(fields: [userId], references: [id])
+  id            String              @id @default(uuid(7)) @db.Uuid
+  userId        String?             @db.Uuid
+  phone         String?
+  type          String
+  channel       NotificationChannel
+  language      Language            @default(ru)
+  params        Json                @default("{}")
+  status        NotificationStatus  @default(pending)
+  dedupeKey     String              @unique
+  attempts      Int                 @default(0)
+  error         String?
+  /// Когда отправить, повторить или спросить квитанцию
+  nextAttemptAt DateTime            @default(now()) @db.Timestamptz(3)
+  /// Номера push у Expo, пока ждём квитанцию
+  tickets       Json?
+  createdAt     DateTime            @default(now()) @db.Timestamptz(3)
+  sentAt        DateTime?           @db.Timestamptz(3)
+  user          User?               @relation(fields: [userId], references: [id])
 
-  @@index([status, createdAt])
+  @@index([status, nextAttemptAt])
+  @@index([createdAt])
   @@index([userId, createdAt])
 }
 

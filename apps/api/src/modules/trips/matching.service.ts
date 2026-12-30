@@ -11,6 +11,7 @@ import {
 } from '@taxi/shared';
 import { Clock } from '../../common/clock.js';
 import type { Prisma } from '../../generated/prisma/client.js';
+import { NotificationsService, riderSelect } from '../notifications/notifications.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { lockDay, lockDriver, lockSeats, lockTrips, lockUser } from '../../common/locks.js';
 import { dayOf, earliestDeparture, toMinute, toWindow } from './minutes.js';
@@ -41,6 +42,7 @@ export class MatchingService {
     private readonly clock: Clock,
     private readonly settings: SettingsService,
     private readonly trips: TripsService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /** Блокирует все поездки дня, куда можно сесть: состав и выбор мест больше не изменятся. */
@@ -103,8 +105,11 @@ export class MatchingService {
     await this.trips.settle(tx, tripId, { type: 'joined', actor, data });
   }
 
-  /** Объединяет неполные группы дня, пока есть что объединять. Перед этим нужен lock. */
-  async merge(tx: Tx, serviceDay: ServiceDay): Promise<void> {
+  /**
+   * Объединяет неполные группы дня, пока есть что объединять. Перед этим нужен lock.
+   * seen: чья это заявка, тот увидит своё место в ответе, сообщать ему незачем.
+   */
+  async merge(tx: Tx, serviceDay: ServiceDay, seen?: string): Promise<void> {
     const now = this.clock.now();
     const earliest = earliestDeparture(now, await this.settings.load(tx));
     for (;;) {
@@ -121,9 +126,7 @@ export class MatchingService {
         where: { id: { in: moved } },
         data: { tripId: target.id },
       });
-      const isChosen = ({ seats: own }: RequestRow) => own.some(({ isLocked }) => isLocked);
-      const chosen = source.requests.filter(isChosen).map(({ id }) => id);
-      await this.seat(tx, target.id, seats, chosen);
+      await this.seat(tx, target.id, seats, source.requests, seen);
       const event = { type: 'merged', actor: 'system' } as const;
       await this.trips.settle(tx, source.id, { ...event, data: { into: target.id } });
       await this.trips.settle(tx, target.id, {
@@ -143,10 +146,9 @@ export class MatchingService {
   ): Promise<void> {
     const { id: requestId, tripId: sourceId } = request;
     if (!sourceId) throw new Error(`Заявка ${requestId} без поездки`);
-    const chosen = request.seats.some(({ isLocked }) => isLocked) ? [requestId] : [];
     await tx.tripSeat.updateMany({ where: { requestId }, data: VACATED });
     await tx.request.update({ where: { id: requestId }, data: { tripId: targetId } });
-    await this.seat(tx, targetId, seats, chosen);
+    await this.seat(tx, targetId, seats, [request]);
     await this.trips.settle(tx, sourceId, {
       type: 'left',
       actor,
@@ -171,11 +173,29 @@ export class MatchingService {
 
   /**
    * Записывает рассадку. Меняются только те места, где человек действительно другой.
-   * chosen: кто выбрал место сам, на новом месте это тоже помним (SEAT-10).
+   * from: кто пришёл из другой поездки, с прежними местами. Выбрал место сам: на новом это
+   * тоже помним (SEAT-10).
+   * seen: см. merge().
    */
-  private async seat(tx: Tx, tripId: string, plan: SeatPlan, chosen: string[] = []): Promise<void> {
+  private async seat(
+    tx: Tx,
+    tripId: string,
+    plan: SeatPlan,
+    from: Pick<RequestRow, 'id' | 'seats'>[] = [],
+    seen?: string,
+  ): Promise<void> {
     const seats = await tx.tripSeat.findMany({ where: { tripId } });
-    const requests = await tx.request.findMany({ where: { id: { in: [...plan.keys()] } } });
+    const requests = await tx.request.findMany({
+      where: { id: { in: [...plan.keys()] } },
+      select: { ...riderSelect, priceFront: true, priceBack: true },
+    });
+    const chosen = from
+      .filter((one) => one.seats.some(({ isLocked }) => isLocked))
+      .map(({ id }) => id);
+    const before = new Map(from.map(({ id, seats: old }) => [id, sumOf(old)]));
+    const after = new Map<string, number>();
+    const add = (map: Map<string, number>, id: string, price: number) =>
+      map.set(id, (map.get(id) ?? 0) + price);
     const owners = new Map(
       requests.flatMap((request) =>
         (plan.get(request.id) ?? []).map((seatNo) => [seatNo, request]),
@@ -183,6 +203,11 @@ export class MatchingService {
     );
     for (const seat of seats) {
       const owner = owners.get(seat.seatNo as SeatNo);
+      // PRICE-2: цена из заявки, а не сегодняшняя
+      const price = owner && (seat.seatNo === 1 ? owner.priceFront : owner.priceBack);
+      const isSame = owner && seat.requestId === owner.id;
+      if (seat.requestId) add(before, seat.requestId, seat.price);
+      if (owner) add(after, owner.id, isSame ? seat.price : (price ?? 0));
       if (owner ? seat.requestId === owner.id : seat.status !== 'taken') continue;
       await tx.tripSeat.update({
         where: { id: seat.id },
@@ -191,15 +216,23 @@ export class MatchingService {
               ...FREE,
               status: 'taken',
               requestId: owner.id,
-              // PRICE-2: цена из заявки, а не сегодняшняя
-              price: seat.seatNo === 1 ? owner.priceFront : owner.priceBack,
+              price,
               isLocked: chosen.includes(owner.id),
             }
           : VACATED,
       });
     }
+    // SEAT-16: место и цена другие, человек должен узнать об этом сразу
+    const changed = requests.filter(({ id }) => {
+      const old = before.get(id);
+      return id !== seen && old !== undefined && old !== after.get(id);
+    });
+    const mark = this.clock.now().getTime();
+    await this.notifications.toRiders(tx, 'seat_changed', { tripId, mark }, changed);
   }
 }
+
+const sumOf = (seats: { price: number }[]) => seats.reduce((sum, { price }) => sum + price, 0);
 
 /** Куда сядет заявка в машине, которая едет в departsAt. null: не подходит время или места. */
 export function seatsIn(
