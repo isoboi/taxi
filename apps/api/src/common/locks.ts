@@ -3,7 +3,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 type Tx = Prisma.TransactionClient;
 
 /** docs/04-database.md, раздел 6. Номер это место в порядке блокировок. */
-const RANK = { day: 1, user: 2, driver: 3, trip: 4, seats: 5 } as const;
+const RANK = { day: 1, user: 2, driver: 3, trip: 4, seats: 5, question: 6 } as const;
 type Kind = keyof typeof RANK;
 interface Lock {
   kind: Kind;
@@ -98,5 +98,15 @@ export function lockSeats(tx: Tx, tripIds: string[]): Promise<void> {
     (ids) => tx.$queryRaw`
       SELECT id FROM "TripSeat" WHERE "tripId" = ANY(${ids}::uuid[])
        ORDER BY "tripId", "seatNo" FOR UPDATE`,
+  );
+}
+
+/** Последней: ответ на вопрос меняет поездку, а поездка закрывает вопросы. */
+export function lockQuestion(tx: Tx, id: string): Promise<void> {
+  return acquire(
+    tx,
+    'question',
+    [id],
+    () => tx.$queryRaw`SELECT id FROM "Question" WHERE id = ${id}::uuid FOR UPDATE`,
   );
 }

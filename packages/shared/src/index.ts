@@ -7,6 +7,7 @@ export * from './errors.js';
 export * from './live.js';
 export * from './matching.js';
 export * from './pricing.js';
+export * from './questions.js';
 export * from './requests.js';
 export * from './settings.js';
 export * from './staff.js';

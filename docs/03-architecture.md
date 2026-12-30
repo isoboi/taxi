@@ -16,7 +16,6 @@
 | Prisma | **7.10.1** | Не 8, см. [04-database.md](04-database.md) |
 | PostgreSQL | 17 | |
 | Redis | 8 | |
-| BullMQ | 6 | |
 | Zod | 4 | Схемы запросов |
 | Socket.IO | 4 | через `@nestjs/websockets` |
 | sharp | 0.35 | проверка и пересохранение снимков документов |
@@ -104,7 +103,7 @@ taxi/
                                             └ задача в очередь: отправить, разбудить таймер
 ```
 
-Внутри транзакции нет запросов наружу. Уведомление нельзя потерять: оно уже в базе, `sweeper` отправит.
+Внутри транзакции нет запросов наружу. Уведомление нельзя потерять: оно уже в базе, `worker` отправит.
 
 `api` и `worker` это один и тот же код с разными точками входа. WebSocket между ними связан через Redis-адаптер Socket.IO.
 
@@ -289,7 +288,7 @@ COPY --from=build /app/apps/admin/dist/admin/browser /usr/share/nginx/html
 - Сбросить вход сотруднику без админки (`STAFF-3`): `docker compose --profile full exec api node apps/api/dist/staff-reset.js admin`. На своём компьютере после сборки: `pnpm --filter @taxi/api staff:reset admin`.
 - Сервис `migrate` применяет миграции и завершается, `api` ждёт его. Начальные данные он не вносит: `docker compose --profile full run --rm migrate pnpm --filter @taxi/api db:seed`. Вымышленных людей он добавит, только если `NODE_ENV` не `production`.
 - Клиент Prisma (`apps/api/src/generated`) в git не хранится. `turbo` создаёт его сам, вручную: `pnpm --filter @taxi/api db:generate`.
-- `worker` (`node apps/api/dist/worker.js`) отправляет уведомления и раз в минуту ищет пассажиров для «Моей машины». Не запущен: сообщения копятся в базе и уйдут потом, кроме опоздавших. Таймеры добавит T-402.
+- `worker` (`node apps/api/dist/worker.js`) отправляет уведомления и делает всё, что происходит по времени: список в [06-matching-and-timers.md](06-matching-and-timers.md), раздел 5. Не запущен: сообщения и сроки ждут в базе, опоздавшие уведомления не уйдут. События на экраны он передаёт серверам через Redis.
 
 ## 8. Переменные окружения
 

@@ -4,12 +4,19 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { ConsoleLogger, Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
+import { ENV, type Env } from './common/env.js';
+import { LiveService } from './common/live.service.js';
 import { redact } from './common/redact.js';
+import { CleanupService } from './modules/cleanup/cleanup.service.js';
 import { NotificationSender } from './modules/notifications/sender.service.js';
+import { QuestionsService } from './modules/questions/questions.service.js';
+import { createLiveSender } from './modules/realtime/live.adapter.js';
 import { RidersFoundService } from './modules/trips/riders-found.service.js';
+import { TripTimersService } from './modules/trips/trip-timers.service.js';
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
+const HOUR = 60 * MINUTE;
 
 const app = await NestFactory.createApplicationContext(AppModule, {
   logger: new ConsoleLogger({ json: process.env.NODE_ENV === 'production' }),
@@ -17,6 +24,11 @@ const app = await NestFactory.createApplicationContext(AppModule, {
 const logger = new Logger('Worker');
 const sender = app.get(NotificationSender);
 const riders = app.get(RidersFoundService);
+const timers = app.get(TripTimersService);
+const questions = app.get(QuestionsService);
+const cleanup = app.get(CleanupService);
+const live = createLiveSender(app.get<Env>(ENV).REDIS_URL);
+app.get(LiveService).attach(live.server);
 const stop = new AbortController();
 
 /** Работы идут отдельно: застрявшая не держит остальные. Ошибка не останавливает процесс. */
@@ -37,10 +49,16 @@ const jobs = [
   }),
   every(MINUTE, 'квитанции', () => sender.checkReceipts()),
   every(MINUTE, 'нашли пассажиров', () => riders.check()),
+  every(2 * SECOND, 'удержания', () => timers.releaseHolds()),
+  every(MINUTE, 'объединение групп', () => timers.mergeAll()),
+  every(2 * SECOND, 'срок вопросов', () => questions.expireDue()),
+  every(2 * SECOND, 'напоминания', () => questions.remindDue()),
+  every(HOUR, 'уборка', () => cleanup.run()),
 ];
-logger.log('Отправка уведомлений работает');
+logger.log('Уведомления и таймеры работают');
 
 // начатую отправку доводим до конца, иначе после запуска она уйдёт второй раз
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => stop.abort());
 await Promise.all(jobs);
+live.close();
 await app.close();

@@ -11,6 +11,7 @@ import { RequestsService } from './requests.service.js';
 import { RidersFoundService } from './riders-found.service.js';
 import { SearchService } from './search.service.js';
 import { SeatsService } from './seats.service.js';
+import { TripTimersService } from './trip-timers.service.js';
 import { TripsController } from './trips.controller.js';
 import { TripsService } from './trips.service.js';
 
@@ -26,7 +27,8 @@ import { TripsService } from './trips.service.js';
     DriverCarService,
     DriverTripsService,
     RidersFoundService,
+    TripTimersService,
   ],
-  exports: [TripsService, SeatsService, RidersFoundService],
+  exports: [TripsService, SeatsService, RidersFoundService, TripTimersService],
 })
 export class TripsModule {}

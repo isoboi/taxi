@@ -7,7 +7,9 @@ import { HealthController } from './health.controller.js';
 import { AdminModule } from './modules/admin/admin.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { CatalogModule } from './modules/catalog/catalog.module.js';
+import { CleanupModule } from './modules/cleanup/cleanup.module.js';
 import { DriversModule } from './modules/drivers/drivers.module.js';
+import { QuestionsModule } from './modules/questions/questions.module.js';
 import { RealtimeModule } from './modules/realtime/realtime.module.js';
 import { SettingsModule } from './modules/settings/settings.module.js';
 import { TripsModule } from './modules/trips/trips.module.js';
@@ -23,6 +25,8 @@ import { UsersModule } from './modules/users/users.module.js';
     TripsModule,
     UsersModule,
     DriversModule,
+    QuestionsModule,
+    CleanupModule,
     RealtimeModule,
   ],
   controllers: [HealthController],

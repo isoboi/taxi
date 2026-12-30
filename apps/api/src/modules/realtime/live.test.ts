@@ -15,7 +15,10 @@ import { createDatabase } from '../../../test/database.js';
 import { call, createPeople, type Person } from '../../../test/people.js';
 import { redisUrl } from '../../../test/redis.js';
 import type { PrismaClient } from '../../generated/prisma/client.js';
+import { LiveService } from '../../common/live.service.js';
+import type { PrismaService } from '../../common/prisma.service.js';
 import { TokensService } from '../auth/tokens.service.js';
+import { createLiveSender } from './live.adapter.js';
 
 type Server = Awaited<ReturnType<typeof startApp>>;
 const NOON = new Date('2030-01-10T12:00:00+05:00');
@@ -325,4 +328,27 @@ describe('когда отправляем', () => {
     await sit(alone, people.next(), tripId, 4);
     await vi.waitFor(() => expect(one.events).toContainEqual(['request.changed', { requestId }]));
   });
+});
+
+it('SEAT-13: событие из worker доходит до телефона на любом сервере', async () => {
+  const { tripId } = await group();
+  const [a, b] = [await phone(first, people.next()), await phone(second, people.next())];
+  for (const one of [a, b]) expect(await one.watch({ kind: 'trip', tripId })).toBe(true);
+  const sender = createLiveSender(redisUrl());
+  try {
+    const live = new LiveService(prisma as PrismaService);
+    live.attach(sender.server);
+    await vi.waitFor(
+      async () => {
+        await live.transaction((tx) => {
+          live.toWatchers(tx, { kind: 'trip', tripId }, 'trip.changed', { tripId });
+          return Promise.resolve();
+        });
+        for (const one of [a, b]) expect(one.events).toContainEqual(['trip.changed', { tripId }]);
+      },
+      { timeout: 5000, interval: 100 },
+    );
+  } finally {
+    sender.close();
+  }
 });

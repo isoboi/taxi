@@ -8,8 +8,10 @@ import {
   type Rider,
   type SeatNo,
   type SeatPlan,
+  serviceDay,
 } from '@taxi/shared';
 import { Clock } from '../../common/clock.js';
+import { PrismaService } from '../../common/prisma.service.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { NotificationsService, riderSelect } from '../notifications/notifications.service.js';
 import { SettingsService } from '../settings/settings.service.js';
@@ -39,6 +41,7 @@ export type RequestRow = Row['requests'][number];
 @Injectable()
 export class MatchingService {
   constructor(
+    private readonly prisma: PrismaService,
     private readonly clock: Clock,
     private readonly settings: SettingsService,
     private readonly trips: TripsService,
@@ -49,12 +52,12 @@ export class MatchingService {
   async lock(
     tx: Tx,
     { routeId, day }: ServiceDay,
-    who: { userId: string } | { driverId: string },
+    who?: { userId: string } | { driverId: string },
     also?: Prisma.TripWhereInput,
   ): Promise<void> {
     await lockDay(tx, routeId, day);
-    if ('userId' in who) await lockUser(tx, who.userId);
-    else await lockDriver(tx, who.driverId);
+    if (who && 'userId' in who) await lockUser(tx, who.userId);
+    else if (who) await lockDriver(tx, who.driverId);
     const open = await tx.trip.findMany({
       where: {
         // also: поездка самой заявки или группа водителя нужна всегда, даже полная
@@ -109,15 +112,9 @@ export class MatchingService {
    * Объединяет неполные группы дня, пока есть что объединять. Перед этим нужен lock.
    * seen: чья это заявка, тот увидит своё место в ответе, сообщать ему незачем.
    */
-  async merge(tx: Tx, serviceDay: ServiceDay, seen?: string): Promise<void> {
-    const now = this.clock.now();
-    const earliest = earliestDeparture(now, await this.settings.load(tx));
+  async merge(tx: Tx, day: ServiceDay, seen?: string): Promise<void> {
     for (;;) {
-      const rows = (await this.load(tx, serviceDay)).filter(
-        // кто-то выбирает место прямо сейчас: не меняем схему у него на глазах
-        ({ seats, requests }) => requests.length > 0 && !seats.some((seat) => isHeld(seat, now)),
-      );
-      const pair = findPair(rows, now, earliest);
+      const pair = await this.findPair(tx, day);
       if (!pair) return;
       const { target, source, seats } = pair;
       const moved = source.requests.map(({ id }) => id);
@@ -156,10 +153,38 @@ export class MatchingService {
     });
   }
 
+  /** Есть ли что объединять. Без блокировки, поэтому ответ только подсказка. */
+  async canMerge(day: ServiceDay): Promise<boolean> {
+    return (await this.findPair(this.prisma, day)) !== undefined;
+  }
+
+  /** Дни, где есть хотя бы две открытые поездки. */
+  async openDays(): Promise<ServiceDay[]> {
+    const days = await this.prisma.trip.groupBy({
+      by: ['routeId', 'serviceDate'],
+      where: { ...this.joinable(), serviceDate: { gte: new Date(serviceDay(this.clock.now())) } },
+      having: { id: { _count: { gt: 1 } } },
+      orderBy: [{ serviceDate: 'asc' }, { routeId: 'asc' }],
+    });
+    return days.map((one) => ({ routeId: one.routeId, day: dayOf(one) }));
+  }
+
+  private async findPair(tx: Tx, day: ServiceDay) {
+    const now = this.clock.now();
+    const earliest = earliestDeparture(now, await this.settings.load(tx));
+    const rows = (await this.load(tx, day)).filter(
+      // кто-то выбирает место прямо сейчас: не меняем схему у него на глазах
+      ({ seats, requests }) => requests.length > 0 && !seats.some((seat) => isHeld(seat, now)),
+    );
+    return findPair(rows, now, earliest);
+  }
+
   private open({ routeId, day }: ServiceDay): Prisma.TripWhereInput {
+    return { ...this.joinable(), routeId, serviceDate: new Date(day) };
+  }
+
+  private joinable(): Prisma.TripWhereInput {
     return {
-      routeId,
-      serviceDate: new Date(day),
       status: { in: ['gathering', 'assigned', 'confirmed'] },
       OR: [{ departsAt: null }, { departsAt: { gt: this.clock.now() } }],
       // DRV-5: в машину, которую водитель собирает сам, людей берёт он
@@ -167,8 +192,8 @@ export class MatchingService {
     };
   }
 
-  private load(tx: Tx, serviceDay: ServiceDay): Promise<Row[]> {
-    return tx.trip.findMany({ where: this.open(serviceDay), include, orderBy: { id: 'asc' } });
+  private load(tx: Tx, day: ServiceDay): Promise<Row[]> {
+    return tx.trip.findMany({ where: this.open(day), include, orderBy: { id: 'asc' } });
   }
 
   /**
