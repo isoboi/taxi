@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import {
   type Candidate,
   chooseTrip,
+  intersect,
   planMerge,
   planSeats,
   type Rider,
@@ -30,8 +31,8 @@ const include = {
   requests: { where: { status: { in: [...ACTIVE] } }, include: { seats: true } },
   driver: { select: { userId: true } },
 } satisfies Prisma.TripInclude;
-type Row = Prisma.TripGetPayload<{ include: typeof include }>;
-type RequestRow = Row['requests'][number];
+export type Row = Prisma.TripGetPayload<{ include: typeof include }>;
+export type RequestRow = Row['requests'][number];
 
 /** Подбор поверх базы. Сами правила: packages/shared/src/matching.ts, docs/06. */
 @Injectable()
@@ -132,6 +133,27 @@ export class MatchingService {
     }
   }
 
+  /** DRV-5, DRV-6: одна заявка переходит в машину водителя, попутчики остаются. Нужен lock. */
+  async move(
+    tx: Tx,
+    request: Pick<RequestRow, 'id' | 'tripId' | 'seats'>,
+    targetId: string,
+    seats: SeatPlan,
+    actor: TripEventInput['actor'],
+  ): Promise<void> {
+    const { id: requestId, tripId: sourceId } = request;
+    if (!sourceId) throw new Error(`Заявка ${requestId} без поездки`);
+    const chosen = request.seats.some(({ isLocked }) => isLocked) ? [requestId] : [];
+    await tx.tripSeat.updateMany({ where: { requestId }, data: VACATED });
+    await tx.request.update({ where: { id: requestId }, data: { tripId: targetId } });
+    await this.seat(tx, targetId, seats, chosen);
+    await this.trips.settle(tx, sourceId, {
+      type: 'left',
+      actor,
+      data: { requestId, reason: 'driver_took', into: targetId },
+    });
+  }
+
   private open({ routeId, day }: ServiceDay): Prisma.TripWhereInput {
     return {
       routeId,
@@ -177,6 +199,29 @@ export class MatchingService {
       });
     }
   }
+}
+
+/** Куда сядет заявка в машине с назначенным временем. null: не подходит время или места. */
+export function seatsIn(
+  car: Row,
+  request: RequestRow,
+  source: Pick<Row, 'fromPlaceId' | 'toPlaceId'>,
+  now: Date,
+): SeatPlan | null {
+  if (!car.departsAt) return null;
+  const at = toMinute(car.departsAt);
+  if (!intersect(toWindow(request), { start: at, end: at })) return null;
+  // MEET-2: место встречи у человека не меняется
+  if (source.fromPlaceId !== car.fromPlaceId || source.toPlaceId !== car.toPlaceId) return null;
+  const { riders, blockedSeats } = toCandidate(car, now);
+  return planSeats([...riders, toRider(request, false)], blockedSeats);
+}
+
+/** Куда сядет заявка в пустой машине. */
+export function seatsAlone(request: RequestRow): SeatPlan {
+  const seats = planSeats([toRider(request, false)], []);
+  if (!seats) throw new Error(`Заявка ${request.id} не помещается в пустую машину`);
+  return seats;
 }
 
 function toRider(request: RequestRow, hasDriver: boolean): Rider {

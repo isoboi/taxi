@@ -59,6 +59,31 @@ export class NotificationsService {
     await this.add(tx, { ...base, channel: 'sms', phone, dedupeKey: `${key}:sms` });
   }
 
+  /** TIME-4: водитель сдвинул выезд внутри промежутка пассажира, согласия не спрашиваем. */
+  async timeChanged(
+    tx: Prisma.TransactionClient,
+    changed: {
+      tripId: string;
+      version: number;
+      requestId: string;
+      userId: string | null;
+      phone: string;
+      language: Language;
+    },
+  ): Promise<void> {
+    const { tripId, version, requestId, userId, phone, language } = changed;
+    const type = 'time_changed';
+    // у заявки по звонку приложения нет
+    const to = userId ? { channel: 'push' as const, userId } : { channel: 'sms' as const, phone };
+    await this.add(tx, {
+      type,
+      language,
+      params: { tripId, requestId },
+      ...to,
+      dedupeKey: `${type}:${requestId}:${tripId}:${version}:${to.channel}`,
+    });
+  }
+
   /** SEAT-11: у того, кого записали, приложения может не быть. */
   riderBooked(
     tx: Prisma.TransactionClient,

@@ -1,7 +1,11 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
 import {
   type AcceptGroup,
   acceptGroupSchema,
+  type AcceptRequest,
+  acceptRequestSchema,
+  type ChangeDeparture,
+  changeDepartureSchema,
   type DriverTrip,
   type DriverTripList,
   type DriverTripsQuery,
@@ -10,19 +14,22 @@ import {
   groupsQuerySchema,
   type GroupsResult,
   type GroupView,
+  type WaitingRiders,
 } from '@taxi/shared';
 import { z } from 'zod';
 import { IdempotencyService, OptionalIdempotencyKey } from '../../common/idempotency.js';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe.js';
 import { type AuthUser, CurrentUser } from '../auth/auth.guard.js';
+import { DriverCarService } from './driver-car.service.js';
 import { DriverTripsService } from './driver-trips.service.js';
 
-const tripId = new ZodValidationPipe(z.uuid().toLowerCase());
+const uuid = new ZodValidationPipe(z.uuid().toLowerCase());
 
 @Controller('driver')
 export class DriverTripsController {
   constructor(
     private readonly driverTrips: DriverTripsService,
+    private readonly driverCar: DriverCarService,
     private readonly idempotency: IdempotencyService,
   ) {}
 
@@ -35,7 +42,7 @@ export class DriverTripsController {
   }
 
   @Get('groups/:id')
-  group(@CurrentUser() user: AuthUser, @Param('id', tripId) id: string): Promise<GroupView> {
+  group(@CurrentUser() user: AuthUser, @Param('id', uuid) id: string): Promise<GroupView> {
     return this.driverTrips.group(user.id, id);
   }
 
@@ -43,12 +50,59 @@ export class DriverTripsController {
   @HttpCode(200)
   accept(
     @CurrentUser() user: AuthUser,
-    @Param('id', tripId) id: string,
+    @Param('id', uuid) id: string,
     @OptionalIdempotencyKey() key: string | undefined,
     @Body(new ZodValidationPipe(acceptGroupSchema)) body: AcceptGroup,
   ): Promise<DriverTrip> {
     const call = { key, actorId: user.id, operation: `POST /driver/groups/${id}/accept`, body };
     return this.idempotency.run(call, (tx) => this.driverTrips.accept(tx, user.id, id, body));
+  }
+
+  @Get('requests')
+  requests(
+    @CurrentUser() user: AuthUser,
+    @Query(new ZodValidationPipe(groupsQuerySchema)) query: GroupsQuery,
+  ): Promise<WaitingRiders> {
+    return this.driverCar.requests(user.id, query);
+  }
+
+  @Post('requests/:id/accept')
+  @HttpCode(200)
+  acceptRequest(
+    @CurrentUser() user: AuthUser,
+    @Param('id', uuid) id: string,
+    @OptionalIdempotencyKey() key: string | undefined,
+    @Body(new ZodValidationPipe(acceptRequestSchema)) body: AcceptRequest,
+  ): Promise<DriverTrip> {
+    const call = { key, actorId: user.id, operation: `POST /driver/requests/${id}/accept`, body };
+    return this.idempotency.run(call, (tx) => this.driverCar.accept(tx, user.id, id, body));
+  }
+
+  @Get('trips/:id/offers')
+  offers(@CurrentUser() user: AuthUser, @Param('id', uuid) id: string): Promise<WaitingRiders> {
+    return this.driverCar.offers(user.id, id);
+  }
+
+  @Post('trips/:id/offers/:requestId/skip')
+  @HttpCode(200)
+  skip(
+    @CurrentUser() user: AuthUser,
+    @Param('id', uuid) id: string,
+    @Param('requestId', uuid) requestId: string,
+  ): Promise<WaitingRiders> {
+    return this.driverCar.skip(user.id, id, requestId);
+  }
+
+  @Patch('trips/:id/time')
+  changeTime(
+    @CurrentUser() user: AuthUser,
+    @Param('id', uuid) id: string,
+    @OptionalIdempotencyKey() key: string | undefined,
+    @Body(new ZodValidationPipe(changeDepartureSchema)) body: ChangeDeparture,
+  ): Promise<DriverTrip> {
+    const call = { key, actorId: user.id, operation: `PATCH /driver/trips/${id}/time`, body };
+    const to = new Date(body.departsAt);
+    return this.idempotency.run(call, (tx) => this.driverCar.changeTime(tx, user.id, id, to));
   }
 
   @Get('trips')
@@ -60,7 +114,7 @@ export class DriverTripsController {
   }
 
   @Get('trips/:id')
-  one(@CurrentUser() user: AuthUser, @Param('id', tripId) id: string): Promise<DriverTrip> {
+  one(@CurrentUser() user: AuthUser, @Param('id', uuid) id: string): Promise<DriverTrip> {
     return this.driverTrips.one(user.id, id);
   }
 }

@@ -38,6 +38,7 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `TRIP_FULL` | 409 | Мест не осталось | «Мест больше нет», `details.seats` и `details.alternatives` (`SEAT-17`), карточки как в поиске |
 | `HOLD_EXPIRED` | 409 | Время удержания вышло | Вернуться к выбору места |
 | `GROUP_TAKEN` | 409 | Группу взял другой водитель | «Эту группу только что взяли», обновить список |
+| `REQUEST_TAKEN` | 409 | Заявки больше нет в списке | «Этого пассажира уже нет в заявках», обновить список |
 | `TRIP_CHANGED` | 409 | Состав изменился, пока водитель смотрел | Показать новый состав |
 | `TRIP_TIME_CHANGED` | 409 | `TIME-12` | Показать новое время, `details.window`, `details.departsAt`. Согласен: повторить с новым `seenTime` и новым ключом |
 | `TRIP_CLOSED` | 409 | `SEAT-15` | Другие машины |
@@ -163,14 +164,14 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `GET /driver/groups?routeId&date` | Вкладка «Группы» (`groupsResultSchema`), ближайшие сверху. Нет допуска: та же ошибка, что при взятии |
 | `GET /driver/groups/{tripId}` | Состав (`groupViewSchema`): места, цены, рейтинг, комиссия, сколько получит. Без имён и телефонов |
 | `POST /driver/groups/{tripId}/accept` | `{ version, departsAt }`, что было на экране → взятая поездка. Изменилось: `TRIP_CHANGED` (`DRV-14`). Людей мало или время вышло: `TRIP_CLOSED`. Сам в группе: `FORBIDDEN` |
-| `GET /driver/requests?routeId&date` | Вкладка «Заявки» |
-| `POST /driver/requests/{id}/accept` | `{ tripId? }`. Без `tripId` создаёт «Мою машину» |
+| `GET /driver/requests?routeId&date` | Вкладка «Заявки» (`waitingRidersSchema`), ближайшие сверху. `tripId`: своя машина, куда человек сядет, `null`: взятие создаст новую. `freeFrom`: взять нельзя, `DRV-9` |
+| `POST /driver/requests/{id}/accept` | `{ tripId, departsAt, price }`, что было на экране → `driverTripSchema`. Изменилось: `TRIP_CHANGED`. Взял другой, отменил или стало трое: `REQUEST_TAKEN`. Время вышло: `TRIP_CLOSED`. Своя заявка: `FORBIDDEN` |
 | `POST /driver/trips` | «Свои пассажиры»: `{ routeId, date, time, wait, ownSeats }` |
 | `GET /driver/trips?scope=active\|past&cursor&limit` | Свои поездки. Активные: ближайшие сверху, прошлые: последние сверху |
 | `GET /driver/trips/{id}` | После взятия (`driverTripSchema`): имена, телефоны, места, деньги |
-| `PATCH /driver/trips/{id}/time` | `DRV-11` |
-| `GET /driver/trips/{id}/offers` | «Нашли двоих» |
-| `POST /driver/trips/{id}/offers/{requestId}` | `{ action: "take" \| "skip" }` |
+| `PATCH /driver/trips/{id}/time` | `{ departsAt }` → поездка, `DRV-11`. Пределы и шаг в поле `timeRange`, `null`: менять нельзя. Вне пределов: `TRIP_CHANGED`. Другая поездка: `TIME_CONFLICT` |
+| `GET /driver/trips/{id}/offers` | «Нашли ещё»: кто из ждущих поместится в эту машину. Ответ как у «Заявок». Взять: `POST /driver/requests/{id}/accept` |
+| `POST /driver/trips/{id}/offers/{requestId}/skip` | Пропустить (`DRV-17`) → оставшиеся предложения |
 | `GET /driver/trips/{id}/cancel-preview` | Какая это отмена по счёту, что будет |
 | `POST /driver/trips/{id}/cancel` | `{ reason, comment? }` |
 | `POST /driver/trips/{id}/arrived` | «Подъехал» |

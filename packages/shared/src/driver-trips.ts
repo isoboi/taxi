@@ -1,10 +1,12 @@
 import { z } from 'zod';
 import { routeEndSchema } from './catalog.js';
+import { seatWishSchema } from './matching.js';
 import { timeOfDaySchema } from './time.js';
 import { requestStatusSchema, seatNoSchema, tripStatusSchema } from './trips.js';
 
 const instant = z.iso.datetime({ offset: true });
 const seats = z.array(seatNoSchema);
+const windowSchema = z.object({ start: instant, end: instant });
 
 /** Всё в дирамах. commissionRate в сотых долях процента: 800 это 8%. */
 const moneySchema = z.object({
@@ -66,6 +68,39 @@ export type GroupView = z.infer<typeof groupViewSchema>;
 export const acceptGroupSchema = z.object({ version: z.int().min(0), departsAt: instant });
 export type AcceptGroup = z.infer<typeof acceptGroupSchema>;
 
+/** Вкладка «Заявки» и «Нашли ещё». Имени и телефона здесь нет (DRV-10). */
+export const waitingRiderSchema = groupRiderSchema.extend({
+  requestId: z.uuid(),
+  /** Когда человеку подходит. */
+  window: windowSchema,
+  wish: seatWishSchema,
+  /** «Моя машина», куда он сядет. null: взятие создаст новую. */
+  tripId: z.uuid().nullable(),
+  /** Когда поедем, если взять сейчас. */
+  departsAt: instant,
+  isUrgent: z.boolean(),
+  /** Сколько он добавит. */
+  money: moneySchema,
+  /** DRV-9: у водителя другая поездка. С какого времени он свободен. null: взять можно. */
+  freeFrom: instant.nullable(),
+});
+export type WaitingRider = z.infer<typeof waitingRiderSchema>;
+/** GET /driver/requests и GET /driver/trips/{id}/offers */
+export const waitingRidersSchema = z.object({ now: instant, items: z.array(waitingRiderSchema) });
+export type WaitingRiders = z.infer<typeof waitingRidersSchema>;
+
+/** POST /driver/requests/{id}/accept. Что было на экране: другое молча не берём (DRV-14). */
+export const acceptRequestSchema = waitingRiderSchema.pick({
+  tripId: true,
+  departsAt: true,
+  price: true,
+});
+export type AcceptRequest = z.infer<typeof acceptRequestSchema>;
+
+/** PATCH /driver/trips/{id}/time (DRV-11) */
+export const changeDepartureSchema = z.object({ departsAt: instant });
+export type ChangeDeparture = z.infer<typeof changeDepartureSchema>;
+
 /** Взятая поездка, GET /driver/trips/{id}. */
 export const driverTripSchema = z.object({
   id: z.uuid(),
@@ -74,10 +109,15 @@ export const driverTripSchema = z.object({
   people: z.int(),
   money: moneySchema,
   ...placesShape,
+  /** «Моя машина»: водитель собирает её сам. */
+  isDriverCar: z.boolean(),
+  /** DRV-11: в каких пределах можно менять выезд и каким шагом. null: менять нельзя. */
+  timeRange: windowSchema.extend({ stepMin: z.int() }).nullable(),
   riders: z.array(
     groupRiderSchema.extend({
       requestId: z.uuid(),
       status: requestStatusSchema,
+      window: windowSchema,
       name: z.string(),
       phone: z.string(),
     }),

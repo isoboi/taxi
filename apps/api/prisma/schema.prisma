@@ -394,6 +394,7 @@ model Trip {
   complaints          Complaint[]
   sosEvents           SosEvent[]
   ledger              LedgerEntry[]
+  offerSkips          OfferSkip[]
 
   @@index([routeId, serviceDate, status])
   @@index([driverId, departsAt])
@@ -455,6 +456,7 @@ model Request {
   seats     TripSeat[]
   questions Question[]
   noShows   NoShow[]
+  skips     OfferSkip[]
 
   @@index([routeId, serviceDate, status])
   @@index([userId, status])
@@ -482,6 +484,18 @@ model Question {
 
   @@index([status, expiresAt])
   @@index([tripId, type])
+}
+
+/// Кого водитель пропустил в «Нашли ещё»: в эту машину больше не предлагаем
+model OfferSkip {
+  tripId    String   @db.Uuid
+  requestId String   @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  trip      Trip     @relation(fields: [tripId], references: [id])
+  request   Request  @relation(fields: [requestId], references: [id])
+
+  @@id([tripId, requestId])
+  @@index([requestId])
 }
 
 model TripEvent {

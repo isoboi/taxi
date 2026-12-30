@@ -1,5 +1,6 @@
 import {
   CAR_SEATS,
+  intersect,
   type DriverTrip,
   type DriverTripList,
   type GroupCard,
@@ -9,10 +10,11 @@ import {
   type Settings,
   splitPayment,
   toTime,
+  type Window,
 } from '@taxi/shared';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { toRouteEnd } from '../catalog/route-end.js';
-import { MINUTE_MS } from './minutes.js';
+import { dayOf, dayWindow, MINUTE_MS, toDate, toMinute, toWindow } from './minutes.js';
 import { isWithoutDriver } from './statuses.js';
 import { planDeparture } from './trips.service.js';
 
@@ -30,11 +32,12 @@ export const driverTripInclude = {
   },
 } satisfies Prisma.TripInclude;
 export type DriverTripRow = Prisma.TripGetPayload<{ include: typeof driverTripInclude }>;
-type Rider = DriverTripRow['requests'][number];
+export type RiderRow = DriverTripRow['requests'][number];
 
 const seatsOf = ({ requests }: DriverTripRow) => requests.flatMap(({ seats }) => seats);
 export const peopleOf = (trip: DriverTripRow) => seatsOf(trip).length;
-const priceOf = (seats: { price: number }[]) => seats.reduce((sum, { price }) => sum + price, 0);
+export const priceOf = (seats: { price: number }[]) =>
+  seats.reduce((sum, { price }) => sum + price, 0);
 
 /** Когда группа поедет, если взять её сейчас. null: эту группу взять уже нельзя. */
 export function groupDeparture(trip: DriverTripRow, now: Date, settings: Settings): Date | null {
@@ -68,7 +71,7 @@ export function toGroupCard(
 }
 
 /** DRV-10: поля перечислены по одному, чтобы имя и телефон сюда не попали. */
-function toGroupRider({ seats, wantedAt, user }: Rider, settings: Settings) {
+export function toGroupRider({ seats, wantedAt, user }: RiderRow, settings: Settings) {
   const isRated = user && user.passengerReviews >= settings.rating_min_reviews;
   return {
     seats: seats.map(({ seatNo }) => seatNo as SeatNo),
@@ -119,15 +122,48 @@ export function toDriverTripCard(trip: DriverTripRow): DriverTripList['items'][n
   };
 }
 
+/** Границы промежутка заявки для экрана. */
+export const toRiderWindow = ({ windowStart, windowEnd }: RiderRow) => ({
+  start: windowStart.toISOString(),
+  end: windowEnd.toISOString(),
+});
+
+/**
+ * DRV-11: когда может выехать «Моя машина». Удобно всем взятым, и до старого, и до нового
+ * выезда остаётся время на «Вы едете?». null: менять уже нельзя.
+ */
+export function timeRange(trip: DriverTripRow, now: Date, settings: Settings) {
+  const { departsAt, isDriverCar, status } = trip;
+  const { confirm_before_min, departure_round_min: stepMin } = settings;
+  const earliest = Math.ceil(now.getTime() / MINUTE_MS) + confirm_before_min;
+  if (!isDriverCar || status !== 'assigned' || !departsAt || toMinute(departsAt) < earliest)
+    return null;
+  const common = [
+    { start: earliest, end: Infinity },
+    ...trip.requests.map(toWindow),
+  ].reduce<Window | null>(
+    (all, window) => all && intersect(all, window),
+    dayWindow(dayOf(trip), settings),
+  );
+  if (!common) return null;
+  const start = Math.ceil(common.start / stepMin) * stepMin;
+  const end = Math.floor(common.end / stepMin) * stepMin;
+  if (start > end) return null;
+  return { start: toDate(start).toISOString(), end: toDate(end).toISOString(), stepMin };
+}
+
 /** Только для водителя этой поездки: здесь имена и телефоны. */
 export function toDriverTrip(trip: DriverTripRow, now: Date, settings: Settings): DriverTrip {
   return {
     ...toDriverTripCard(trip),
     ...places(trip, fixed(trip).departsAt, now),
+    isDriverCar: trip.isDriverCar,
+    timeRange: timeRange(trip, now, settings),
     riders: trip.requests.map((rider) => ({
       ...toGroupRider(rider, settings),
       requestId: rider.id,
       status: rider.status,
+      window: toRiderWindow(rider),
       name: rider.riderName,
       phone: rider.riderPhone,
     })),

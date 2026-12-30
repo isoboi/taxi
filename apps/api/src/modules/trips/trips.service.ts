@@ -43,6 +43,8 @@ export interface NewTrip {
   windowEnd: Date;
   isUrgent?: boolean;
   isDriverCar?: boolean;
+  /** MEET-2: люди уже знают место встречи. Без этого берём сегодняшнее. */
+  places?: { fromPlaceId: string; toPlaceId: string };
 }
 
 interface TripChange {
@@ -82,7 +84,7 @@ export class TripsService {
 
   /** Пустая поездка с четырьмя местами. Перед этим нужен lockDay. */
   async create(tx: Tx, input: NewTrip, event: TripEventInput): Promise<Trip> {
-    const { routeId, day, ...rest } = input;
+    const { routeId, day, places, ...rest } = input;
     if (!isLocked(tx, 'day', `${routeId}:${day}`)) throw new Error('Сначала lockDay');
     const now = this.clock.now();
     const city = { include: { places: currentPlace(now) } };
@@ -100,6 +102,7 @@ export class TripsService {
         serviceDate: new Date(day),
         fromPlaceId: from.id,
         toPlaceId: to.id,
+        ...places,
         createdAt: now,
         seats: {
           create: routeSeatPrices(route).map((price, i) => ({ seatNo: i + 1, price })),

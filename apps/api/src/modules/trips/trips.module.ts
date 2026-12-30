@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { NotificationsModule } from '../notifications/notifications.module.js';
 import { SettingsModule } from '../settings/settings.module.js';
 import { DriversModule } from '../drivers/drivers.module.js';
+import { DriverCarService } from './driver-car.service.js';
 import { DriverTripsController } from './driver-trips.controller.js';
 import { DriverTripsService } from './driver-trips.service.js';
 import { MatchingService } from './matching.service.js';
@@ -21,6 +22,7 @@ import { TripsService } from './trips.service.js';
     SearchService,
     MatchingService,
     RequestsService,
+    DriverCarService,
     DriverTripsService,
   ],
   exports: [TripsService, SeatsService],

@@ -82,6 +82,8 @@ const trip = (part: Partial<DriverTrip> = {}): DriverTrip => ({
   people: 1,
   money: money(17000),
   ...places,
+  isDriverCar: false,
+  timeRange: null,
   riders: [
     {
       seats: [1],
@@ -90,6 +92,7 @@ const trip = (part: Partial<DriverTrip> = {}): DriverTrip => ({
       rating: 4.8,
       requestId: id(70),
       status: 'driver_found',
+      window: { start: at('11:00'), end: at('13:00') },
       name: 'Мадина',
       phone: '+992900000001',
     },

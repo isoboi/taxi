@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import {
   addDays,
   apiErrorSchema,
-  DOCUMENT_TYPES,
   type DriverTrip,
   driverTripListSchema,
   driverTripSchema,
@@ -16,6 +15,7 @@ import { id, routes } from '../../../prisma/seed-data.js';
 import { seed } from '../../../prisma/seed-run.js';
 import { startApp } from '../../../test/app.js';
 import { createDatabase } from '../../../test/database.js';
+import { createDriver, type DriverExtra } from '../../../test/drivers.js';
 import { call, createPeople, type Person, type Reply } from '../../../test/people.js';
 import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
 import { commissionRate } from './commission.js';
@@ -78,31 +78,7 @@ const group = async (count = 3, extra: object = {}) => {
   return tripId;
 };
 
-let plates = 1000;
-const newDriver = async (
-  documents: Partial<Prisma.DriverDocumentCreateManyDriverInput> = {},
-  driver: Partial<Prisma.DriverUncheckedCreateInput> = {},
-) => {
-  const who = people.next();
-  const row = await prisma.driver.create({
-    data: {
-      userId: who.id,
-      status: 'approved',
-      approvedAt: NOON,
-      ...driver,
-      vehicles: { create: { plate: `${plates++}DT01`, model: 'Toyota Camry', color: 'белый' } },
-      documents: {
-        create: DOCUMENT_TYPES.map((type) => ({
-          type,
-          fileKey: 'нет',
-          status: 'approved' as const,
-          ...(type === 'taxi_license' && documents),
-        })),
-      },
-    },
-  });
-  return { ...who, driverId: row.id };
-};
+const newDriver = (...extra: DriverExtra) => createDriver(prisma, people.next(), NOON, ...extra);
 
 const list = async (who: Person) => {
   const reply = await call(server, who, 'GET', `/driver/groups?routeId=${routeId}&date=${date}`);

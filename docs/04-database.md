@@ -419,6 +419,7 @@ model Trip {
   complaints          Complaint[]
   sosEvents           SosEvent[]
   ledger              LedgerEntry[]
+  offerSkips          OfferSkip[]
 
   @@index([routeId, serviceDate, status])
   @@index([driverId, departsAt])
@@ -480,6 +481,7 @@ model Request {
   seats     TripSeat[]
   questions Question[]
   noShows   NoShow[]
+  skips     OfferSkip[]
 
   @@index([routeId, serviceDate, status])
   @@index([userId, status])
@@ -507,6 +509,18 @@ model Question {
 
   @@index([status, expiresAt])
   @@index([tripId, type])
+}
+
+/// Кого водитель пропустил в «Нашли ещё»: в эту машину больше не предлагаем
+model OfferSkip {
+  tripId    String   @db.Uuid
+  requestId String   @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  trip      Trip     @relation(fields: [tripId], references: [id])
+  request   Request  @relation(fields: [requestId], references: [id])
+
+  @@id([tripId, requestId])
+  @@index([requestId])
 }
 
 model TripEvent {
@@ -852,6 +866,14 @@ UPDATE "Trip"
 Это смысл, а в коде то же делают `DriverTripsService.accept` и `TripsService.change`: `MatchingService.lock` блокирует день, водителя и поездки дня, потом поездку читаем заново. У неё уже есть водитель: `GROUP_TAKEN`. Строка водителя заблокирована, поэтому две поездки сразу с двух телефонов он не возьмёт.
 
 После взятия в той же транзакции: `settle` (заявки `driver_found`), `merge` (свободное место тем, кто ждёт) и строки уведомлений.
+
+### Водитель берёт одного пассажира
+
+Код в `DriverCarService.accept`, блокировки те же, что у группы, и ещё «Моя машина».
+
+- Пассажир один в поездке: она сама становится машиной водителя (`isDriverCar`). Кто выбирает в ней место прямо сейчас, его не теряет.
+- Есть попутчик: создаём новую поездку с тем же местом встречи (`MEET-2`), заявка переходит в неё через `MatchingService.move`. Попутчик остаётся в поиске.
+- «Моя машина» уже есть и человек подходит: он переходит в неё, опустевшая поездка получает `cancelled`.
 
 **Просроченное удержание считается свободным сразу**, по `Clock`. Фоновая задача только чистит строки и рассылает обновление экранов.
 

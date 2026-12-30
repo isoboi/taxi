@@ -23,22 +23,19 @@ import {
   type DriverTripRow,
   groupDeparture,
   peopleOf,
+  type RiderRow,
   toDriverTrip,
   toDriverTripCard,
   toGroupCard,
   toGroupView,
 } from './driver-trip-view.js';
+import { busyTimes, freeFrom, restOf } from './driver-schedule.js';
 import { MatchingService } from './matching.service.js';
 import { dayOf, MINUTE_MS, requireBookable } from './minutes.js';
 import { isWithoutDriver } from './statuses.js';
 import { TripsService } from './trips.service.js';
 
 type Tx = Prisma.TransactionClient;
-/** Чужая поездка водителя: когда выезд и с какого времени он снова свободен. */
-interface Busy {
-  start: number;
-  end: number;
-}
 
 @Injectable()
 export class DriverTripsService {
@@ -63,7 +60,7 @@ export class DriverTripsService {
         where: { routeId, serviceDate: new Date(date), status: { in: ['gathering', 'full'] } },
         include: driverTripInclude,
       }),
-      this.busy(this.prisma, driver.id, settings),
+      busyTimes(this.prisma, driver.id, settings),
       commissionRate(this.prisma, driver, routeId, now),
     ]);
     const items = rows.flatMap((trip) => {
@@ -85,7 +82,7 @@ export class DriverTripsService {
     const driver = await this.drivers.requireOpen(this.prisma, userId, dayOf(trip));
     const departsAt = requireOpenGroup(trip, userId, now, settings);
     const [busy, rate] = await Promise.all([
-      this.busy(this.prisma, driver.id, settings),
+      busyTimes(this.prisma, driver.id, settings),
       commissionRate(this.prisma, driver, trip.routeId, now),
     ]);
     const free = freeFrom(departsAt, restOf(trip, settings), busy);
@@ -114,7 +111,7 @@ export class DriverTripsService {
     const free = freeFrom(
       departsAt,
       restOf(trip, settings),
-      await this.busy(tx, driverId, settings),
+      await busyTimes(tx, driverId, settings),
     );
     if (free) throw new AppError('TIME_CONFLICT', { freeFrom: free.toISOString() });
 
@@ -122,15 +119,7 @@ export class DriverTripsService {
     // DRV-2: свободное место сразу предлагаем тем, кто ещё ждёт
     await this.matching.merge(tx, { routeId, day });
     const taken = await this.load(tx, tripId);
-    for (const { id, userId: riderId, riderPhone, user } of taken.requests)
-      await this.notifications.driverFound(tx, {
-        tripId,
-        requestId: id,
-        userId: riderId,
-        phone: riderPhone,
-        language: user?.language ?? 'ru',
-        at: now,
-      });
+    for (const rider of taken.requests) await this.notifyFound(tx, rider);
     return toDriverTrip(taken, now, settings);
   }
 
@@ -168,12 +157,27 @@ export class DriverTripsService {
     return toDriverTrip(trip, this.clock.now(), await this.settings.load());
   }
 
-  private async assign(
+  /** Пассажиру: водитель найден. */
+  notifyFound(tx: Tx, { id, tripId, userId, riderPhone, user }: RiderRow): Promise<void> {
+    if (!tripId) throw new Error(`Заявка ${id} без поездки`);
+    return this.notifications.driverFound(tx, {
+      tripId,
+      requestId: id,
+      userId,
+      phone: riderPhone,
+      language: user?.language ?? 'ru',
+      at: this.clock.now(),
+    });
+  }
+
+  /** Закрепляет поездку за водителем. isDriverCar: дальше он собирает её сам (DRV-3). */
+  async assign(
     tx: Tx,
-    { id: tripId, routeId }: DriverTripRow,
+    { id: tripId, routeId }: Pick<DriverTripRow, 'id' | 'routeId'>,
     driver: DriverRow,
     departsAt: Date,
     settings: Settings,
+    isDriverCar = false,
   ): Promise<void> {
     const now = this.clock.now();
     const vehicleId = driver.vehicles[0]?.id;
@@ -185,6 +189,7 @@ export class DriverTripsService {
       set: {
         driverId: driver.id,
         vehicleId,
+        isDriverCar,
         departsAt,
         assignedAt: now,
         // COM-3: дальше ставка этой поездки не меняется
@@ -192,54 +197,38 @@ export class DriverTripsService {
       },
       event: { type: 'driver_took', actor },
     });
-    // CONF-5: «Успею, беру» это и взятие, и подтверждение
-    if (departsAt.getTime() - now.getTime() < settings.confirm_before_min * MINUTE_MS)
-      await this.trips.change(tx, {
-        tripId,
-        to: 'confirmed',
-        set: { driverConfirmedAt: now },
-        event: { type: 'driver_confirmed', actor },
-      });
+    await this.confirmIfSoon(tx, tripId, actor, settings);
     await this.trips.settle(tx, tripId, { type: 'driver_found', actor: 'system' });
   }
 
-  private async load(tx: Tx, id: string): Promise<DriverTripRow> {
+  /** CONF-5: «Успею, беру» это и взятие, и подтверждение. */
+  async confirmIfSoon(
+    tx: Tx,
+    tripId: string,
+    actor: `user:${string}`,
+    settings: Settings,
+  ): Promise<void> {
+    const now = this.clock.now();
+    const { status, departsAt } = await tx.trip.findUniqueOrThrow({ where: { id: tripId } });
+    if (status !== 'assigned' || !departsAt) return;
+    if (departsAt.getTime() - now.getTime() >= settings.confirm_before_min * MINUTE_MS) return;
+    await this.trips.change(tx, {
+      tripId,
+      to: 'confirmed',
+      set: { driverConfirmedAt: now },
+      event: { type: 'driver_confirmed', actor },
+    });
+  }
+
+  async load(tx: Tx, id: string): Promise<DriverTripRow> {
     const trip = await tx.trip.findUnique({ where: { id }, include: driverTripInclude });
     if (!trip) throw new AppError('NOT_FOUND');
     return trip;
   }
-
-  /** DRV-9: когда водитель занят. Прошлые поездки тоже: после них нужен отдых. */
-  private async busy(tx: Tx, driverId: string, settings: Settings): Promise<Busy[]> {
-    const rows = await tx.trip.findMany({
-      where: { driverId, status: { not: 'cancelled' }, departsAt: { not: null } },
-      select: { departsAt: true, route: { select: { durationMin: true } } },
-    });
-    return rows.flatMap((row) => {
-      if (!row.departsAt) return [];
-      const start = row.departsAt.getTime();
-      return [{ start, end: start + restOf(row, settings) }];
-    });
-  }
 }
 
-/** Дорога и отдых после неё. */
-const restOf = ({ route }: { route: { durationMin: number } }, settings: Settings) =>
-  (route.durationMin + settings.driver_rest_hours * 60) * MINUTE_MS;
-
-const isRider = ({ requests }: DriverTripRow, userId: string) =>
+export const isRider = ({ requests }: DriverTripRow, userId: string) =>
   requests.some((request) => request.userId === userId);
-
-/**
- * DRV-9: null, если выезд ни с чем не пересекается. Иначе ближайшее время после, когда поездка
- * такой же длины поместится: следующая поездка может быть близко.
- */
-function freeFrom(departsAt: Date, length: number, busy: Busy[]): Date | null {
-  let start = departsAt.getTime();
-  for (const one of [...busy].sort((a, b) => a.start - b.start))
-    if (start < one.end && one.start < start + length) start = one.end;
-  return start === departsAt.getTime() ? null : new Date(start);
-}
 
 /** Группу ещё можно взять. Ответ: когда она поедет. */
 function requireOpenGroup(
