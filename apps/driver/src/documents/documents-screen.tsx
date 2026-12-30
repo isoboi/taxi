@@ -109,7 +109,8 @@ export function DocumentsScreen({ onBack }: DocumentsScreenProps) {
 
 /** Что сейчас с анкетой и что делать дальше. */
 function State({ driver }: { driver: DriverView }) {
-  const { documents: t, errors } = useMessages();
+  const { documents: t, errors, driverBlocked } = useMessages();
+  const router = useRouter();
   const dateText = useDateText();
   const dispatcher = useConfig().data?.dispatcherPhone;
   switch (driver.status) {
@@ -141,6 +142,7 @@ function State({ driver }: { driver: DriverView }) {
             text={format(t.blockedUntil, {
               date: dateText(serviceDay(new Date(driver.blockedUntil))),
             })}
+            action={{ label: driverBlocked.more, onPress: () => router.push('/blocked') }}
           />
         );
       return driver.closedBy ? (

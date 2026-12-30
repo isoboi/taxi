@@ -27,6 +27,7 @@ import type { ReactNode } from 'react';
 import { z } from 'zod';
 import { CommissionRows, RiderLine, useSum } from '../groups/parts';
 import { codeOf } from '../groups/use-groups';
+import { useOpenQuestion } from '../question/use-question';
 import { CarSearch, CarSeats, CarTime, Withdraw } from './my-car';
 import { TONES } from './trips-screen';
 import { useTrip } from './use-trips';
@@ -86,7 +87,7 @@ interface DetailsProps {
 }
 
 function Details({ trip, banner, onRefresh, onBack }: DetailsProps) {
-  const { ride: t, car, groups, search, cars, driverCancel } = useMessages();
+  const { ride: t, car, groups, search, cars, driverCancel, driverQuestion } = useMessages();
   const router = useRouter();
   const { language } = useLanguage();
   const texts = useTexts();
@@ -96,6 +97,11 @@ function Details({ trip, banner, onRefresh, onBack }: DetailsProps) {
   // 3б: водитель собирает машину сам
   const isMine = trip.isDriverCar && isAhead;
   const isEmpty = trip.riders.length === 0;
+  const question = useOpenQuestion(trip.id, isAhead && !isEmpty);
+  const toQuestion = () =>
+    question && router.push({ pathname: '/question/[id]', params: { id: question.id } });
+  // CANC-13: там отказ без штрафа
+  const isShort = question?.type === 'short_trip';
   return (
     <Screen
       header={
@@ -110,6 +116,16 @@ function Details({ trip, banner, onRefresh, onBack }: DetailsProps) {
       }
       banner={banner}
     >
+      {question && (
+        <Card>
+          <Txt>
+            {format(isShort ? driverQuestion.askShort : driverQuestion.askConfirm, {
+              time: clock(question.expiresAt),
+            })}
+          </Txt>
+          <Button label={driverQuestion.submit} onPress={() => void toQuestion()} />
+        </Card>
+      )}
       {isMine && <CarSeats trip={trip} />}
       {isMine && <CarTime trip={trip} onRefresh={onRefresh} />}
       {isMine && <CarSearch trip={trip} />}
@@ -137,7 +153,11 @@ function Details({ trip, banner, onRefresh, onBack }: DetailsProps) {
         <Button
           variant="secondary"
           label={driverCancel.open}
-          onPress={() => router.push({ pathname: '/trip/[id]/cancel', params: { id: trip.id } })}
+          onPress={() =>
+            isShort
+              ? void toQuestion()
+              : router.push({ pathname: '/trip/[id]/cancel', params: { id: trip.id } })
+          }
         />
       )}
       {isMine && isEmpty && <Withdraw id={trip.id} onRefresh={onRefresh} />}

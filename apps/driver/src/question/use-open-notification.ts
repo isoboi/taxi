@@ -10,12 +10,16 @@ export function useOpenNotification(): OpenNotification {
     // вход устарел: сначала войти, открывать пока нечего
     if (!signedIn) return;
     if (type.startsWith('document_')) return router.push('/documents');
-    // почему новые поездки закрыты, видно на «Группах»
-    if (type === 'driver_blocked' || type === 'driver_unblocked') return router.dismissTo('/');
+    if (type === 'driver_blocked' || type === 'driver_unblocked') {
+      router.dismissTo('/');
+      if (type === 'driver_blocked') router.push('/blocked');
+      return;
+    }
     router.dismissTo('/trips');
     // потерянную поездку сервер уже не покажет
     if (!tripId || type === 'trip_lost') return;
-    if (type !== 'driver_confirm' || !questionId)
+    const isQuestion = type === 'driver_confirm' || type === 'short_trip';
+    if (!isQuestion || !questionId)
       return router.push({ pathname: '/trip/[id]', params: { id: tripId } });
     router.push({ pathname: '/question/[id]', params: { id: questionId } });
     // CANC-20: «Не смогу» ведёт сразу к причине, «Назад» возвращает к вопросу

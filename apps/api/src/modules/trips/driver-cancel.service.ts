@@ -38,7 +38,9 @@ export class DriverCancelService {
     const trip = await this.prisma.trip.findUnique({ where: { id: tripId }, include });
     if (!driver || trip?.driverId !== driver.id) throw new AppError('NOT_FOUND');
     this.requireOpen(trip);
-    if (trip.requests.length > 0) return this.blocks.preview(this.prisma, driver);
+    const isCounted =
+      trip.requests.length > 0 && !(await this.isAskedShort(this.prisma, userId, tripId));
+    if (isCounted) return this.blocks.preview(this.prisma, driver);
     return { ...(await this.blocks.current(this.prisma, driver)), number: null };
   }
 
@@ -58,11 +60,11 @@ export class DriverCancelService {
       if (!isDone) throw new AppError('NOT_FOUND');
       return this.blocks.current(tx, driver);
     }
-    const withoutRiders = async () => ({
+    const notCounted = async () => ({
       ...(await this.blocks.current(tx, driver)),
       number: null,
     });
-    if (trip.status === 'cancelled') return withoutRiders();
+    if (trip.status === 'cancelled') return notCounted();
     this.requireOpen(trip);
     const actor = `user:${userId}` as const;
     // DRV-19: последний пассажир ушёл, пока водитель выбирал причину
@@ -72,11 +74,26 @@ export class DriverCancelService {
         to: 'cancelled',
         event: { type: 'withdrawn', actor },
       });
-      return withoutRiders();
+      return notCounted();
     }
-    const result = await this.release(tx, tripId, { ...input, actor });
+    const isCounted = !(await this.isAskedShort(tx, userId, tripId));
+    const result = await this.release(tx, tripId, { ...input, actor, isCounted });
     await this.questions.close(tx, { tripId, type: 'ride_confirm', userId });
-    return result;
+    return isCounted ? result : notCounted();
+  }
+
+  /** CANC-13: пока «Ехать ли с тремя?» ждёт ответа, отказ бесплатный, где бы его ни нажали. */
+  private async isAskedShort(tx: Tx, userId: string, tripId: string): Promise<boolean> {
+    const count = await tx.question.count({
+      where: {
+        tripId,
+        userId,
+        type: 'short_trip',
+        status: 'open',
+        expiresAt: { gt: this.clock.now() },
+      },
+    });
+    return count > 0;
   }
 
   /** Перед этим нужен matching.lock с водителем. Места, время и цена у людей остаются. */
@@ -92,7 +109,7 @@ export class DriverCancelService {
       reason: CancelReason;
       comment?: string | undefined;
       actor: TripEventInput['actor'];
-      /** CANC-13: отказ на вопрос «Ехать ли с тремя» в счёт не идёт. */
+      /** CANC-13: отказ от неполной машины в счёт не идёт. */
       isCounted?: boolean;
     },
   ): Promise<TripCancel> {

@@ -1,28 +1,21 @@
 import { format } from '@taxi/i18n';
-import { clock, LoadFailed, MeetingPlace, useErrorText, useLanguage, useTexts } from '@taxi/mobile';
-import { type QuestionView, serviceDay } from '@taxi/shared';
+import { LoadFailed, useErrorText } from '@taxi/mobile';
 import {
   Banner,
   BottomBar,
   Button,
-  Card,
-  Countdown,
   EmptyState,
   Header,
-  Row,
   Screen,
   Skeleton,
-  Txt,
   useMessages,
 } from '@taxi/ui';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { z } from 'zod';
-import { CommissionRows, useSum } from '../groups/parts';
-import { useTrip } from '../trips/use-trips';
-import { useConfirm, useQuestion } from './use-question';
-
-const MINUTE_MS = 60_000;
+import { About, arriveBy, TimeLeft } from './about';
+import { ShortQuestion } from './short-question';
+import { useAnswer, useQuestion } from './use-question';
 
 export function QuestionScreen() {
   const id = z.uuid().safeParse(useLocalSearchParams().id);
@@ -30,12 +23,12 @@ export function QuestionScreen() {
   return <QuestionById key={id.data} id={id.data} />;
 }
 
-/** 4. Подтверждение (CONF-1). «Ехать ли с тремя» добавит T-410. */
+/** 4. Подтверждение (CONF-1) или «Ехать ли с тремя» (SHORT-1). */
 function QuestionById({ id }: { id: string }) {
-  const { question: t, notify, driverQuestion, driverCancel, ride } = useMessages();
+  const { question: t, notify, driverCancel, ride } = useMessages();
   const router = useRouter();
   const errorText = useErrorText();
-  const confirm = useConfirm();
+  const answer = useAnswer();
   const [failure, setFailure] = useState<unknown>(null);
   const { data, error, refetch } = useQuestion(id);
   const toTrips = () => router.dismissTo('/trips');
@@ -59,6 +52,8 @@ function QuestionById({ id }: { id: string }) {
 
   const { type, status, tripId } = data;
   const trip = tripId && { pathname: '/trip/[id]' as const, params: { id: tripId } };
+  if (type === 'short_trip' && tripId)
+    return <ShortQuestion question={data} tripId={tripId} onRefresh={refetch} />;
   if (type !== 'ride_confirm' || !tripId) return <Redirect href={trip || '/trips'} />;
 
   if (status !== 'open') {
@@ -96,7 +91,7 @@ function QuestionById({ id }: { id: string }) {
             label={notify.buttons.driver_confirm.yes}
             onPress={async () => {
               setFailure(null);
-              await confirm(id, tripId).catch(setFailure);
+              await answer(id, tripId, 'yes').catch(setFailure);
             }}
           />
           <Button
@@ -112,63 +107,8 @@ function QuestionById({ id }: { id: string }) {
         </BottomBar>
       }
     >
-      <Card>
-        <Txt variant="small" color="muted">
-          {t.left}
-        </Txt>
-        <Countdown
-          variant="title"
-          until={new Date(data.expiresAt)}
-          serverOffset={data.clockOffset}
-          onEnd={() => void refetch()}
-        />
-        <Txt variant="small" color="muted">
-          {driverQuestion.silence}
-        </Txt>
-      </Card>
+      <TimeLeft question={data} onEnd={() => void refetch()} />
       <About question={data} tripId={tripId} />
     </Screen>
   );
 }
-
-/** Чтобы решить, водителю нужно видеть, о какой поездке спрашивают. */
-function About({ question, tripId }: { question: QuestionView; tripId: string }) {
-  const { ride: t, groups, search } = useMessages();
-  const { language } = useLanguage();
-  const texts = useTexts();
-  const sum = useSum();
-  // людей и доход знает поездка. Не загрузилась: ответить можно и без них
-  const trip = useTrip(tripId).data;
-  const { from, to, departsAt } = question;
-  return (
-    <>
-      <Card>
-        <Txt variant="heading">
-          {format(search.route, { from: from.city[language], to: to.city[language] })}
-        </Txt>
-        {departsAt && (
-          <Row
-            label={t.departure}
-            value={format(groups.timeDay, {
-              time: clock(departsAt),
-              day: texts.date(serviceDay(new Date(departsAt))),
-            })}
-          />
-        )}
-        {trip && (
-          <>
-            <Txt>{format(t.people, { count: trip.people })}</Txt>
-            <CommissionRows money={trip.money} />
-            <Row label={groups.youGet} value={sum(trip.money.driver)} />
-          </>
-        )}
-      </Card>
-      <MeetingPlace from={from} hint={format(groups.arriveBy, { time: arriveBy(question) })} />
-    </>
-  );
-}
-
-const arriveBy = ({ departsAt, from }: QuestionView) =>
-  departsAt
-    ? clock(new Date(Date.parse(departsAt) - from.place.arriveBeforeMin * MINUTE_MS).toISOString())
-    : '';

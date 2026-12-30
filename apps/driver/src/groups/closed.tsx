@@ -8,7 +8,7 @@ const CLOSED = new Set(['DRIVER_NOT_APPROVED', 'DRIVER_BLOCKED', 'DOCUMENT_EXPIR
 export const isDriverClosed = (error: unknown) => CLOSED.has(codeOf(error) ?? '');
 
 export function DriverClosed({ error }: { error: unknown }) {
-  const { groups: t } = useMessages();
+  const { groups: t, driverBlocked } = useMessages();
   const router = useRouter();
   const errorText = useErrorText();
   // DOC-7: сегодня документ ещё действует, а в день поездки уже нет
@@ -17,7 +17,11 @@ export function DriverClosed({ error }: { error: unknown }) {
     <EmptyState
       title={t.closedTitle}
       text={isLater ? t.expiresBefore : errorText(error)}
-      action={{ label: t.toDocuments, onPress: () => router.push('/documents') }}
+      action={
+        codeOf(error) === 'DRIVER_BLOCKED'
+          ? { label: driverBlocked.more, onPress: () => router.push('/blocked') }
+          : { label: t.toDocuments, onPress: () => router.push('/documents') }
+      }
     />
   );
 }

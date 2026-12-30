@@ -196,6 +196,37 @@ describe('SHORT-1: вопрос водителю', () => {
     for (const { id } of riders) expect((await requestOf(id)).tripId).toBe(tripId);
   });
 
+  it('CANC-13: пока вопрос открыт, обычная отмена тоже не в счёт', async () => {
+    const { driver, tripId } = await three();
+    const path = `/driver/trips/${tripId}`;
+    const free = { number: null, blockedUntil: null };
+    const cancel = () =>
+      call(server, driver, 'POST', `${path}/cancel`, { reason: 'illness' }, randomUUID());
+    expect((await call(server, driver, 'GET', `${path}/cancel-preview`)).json).toEqual(free);
+    expect(await cancel()).toMatchObject({ status: 200, json: free });
+    expect((await tripOf(tripId)).driverId).toBeNull();
+    expect(await open('short_trip')).toEqual([]);
+    const where = { driverId: driver.driverId };
+    expect(await prisma.driverCancellation.findMany({ where })).toMatchObject([
+      { isCounted: false, reason: 'illness' },
+    ]);
+  });
+
+  it.each([
+    ['попросил доплату и не дождался', '12:01', 'surcharge'],
+    ['срок ответа вышел', '12:15', null],
+  ])('CANC-13: %s: обычная отмена', async (_, time, text) => {
+    const { driver, tripId } = await three();
+    if (text) await decide(driver, text);
+    server.clock.set(at(time));
+    const path = `/driver/trips/${tripId}`;
+    const counted = { number: 1, blockedUntil: null };
+    expect((await call(server, driver, 'GET', `${path}/cancel-preview`)).json).toEqual(counted);
+    const body = { reason: 'illness' };
+    const reply = await call(server, driver, 'POST', `${path}/cancel`, body, randomUUID());
+    expect(reply).toMatchObject({ status: 200, json: counted });
+  });
+
   it('CONF-3: молчит 15 минут: отмена засчитана, SMS через 10 минут', async () => {
     const { driver, tripId } = await three();
     server.clock.set(at('12:10'));

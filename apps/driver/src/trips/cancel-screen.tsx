@@ -26,7 +26,7 @@ import { useState } from 'react';
 import { z } from 'zod';
 import { useDateText } from '../documents/use-date-text';
 import { codeOf } from '../groups/use-groups';
-import { useConfirm } from '../question/use-question';
+import { useAnswer } from '../question/use-question';
 import { useCancel } from './use-cancel';
 
 const COMMENT_MAX = 300;
@@ -45,7 +45,7 @@ function Cancel({ id, question }: z.infer<typeof paramsSchema>) {
   const router = useRouter();
   const errorText = useErrorText();
   const dispatcher = useConfig().data?.dispatcherPhone;
-  const confirm = useConfirm();
+  const answer = useAnswer();
   const { preview, cancel } = useCancel(id);
   const [reason, setReason] = useState<CancelTrip['reason'] | null>(null);
   const [comment, setComment] = useState('');
@@ -89,7 +89,7 @@ function Cancel({ id, question }: z.infer<typeof paramsSchema>) {
     setFailure(null);
     try {
       // время на ответ идёт: «Всё-таки еду» это и есть ответ (CANC-20)
-      if (question) await confirm(question, id);
+      if (question) await answer(question, id, 'yes');
       back();
     } catch (error) {
       setFailure(error);
@@ -162,7 +162,8 @@ function Consequences({ result: { number, blockedUntil } }: { result: TripCancel
 }
 
 function Done({ result, onClose }: { result: TripCancel; onClose: () => void }) {
-  const { driverCancel: t, ride } = useMessages();
+  const { driverCancel: t, driverBlocked, ride } = useMessages();
+  const router = useRouter();
   const date = useBlockDate();
   const { number, blockedUntil } = result;
   return (
@@ -172,18 +173,28 @@ function Done({ result, onClose }: { result: TripCancel; onClose: () => void }) 
         {...(blockedUntil && { text: format(t.blocked, { date: date(blockedUntil) }) })}
         action={{ label: ride.toTrips, onPress: onClose }}
       />
+      {blockedUntil && (
+        <Button
+          variant="text"
+          label={driverBlocked.more}
+          onPress={() => {
+            onClose();
+            router.push('/blocked');
+          }}
+        />
+      )}
     </Screen>
   );
 }
 
-function CallDispatcher({ phone }: { phone: string | null | undefined }) {
+export function CallDispatcher({ phone }: { phone: string | null | undefined }) {
   const { documents: t } = useMessages();
   // номера в настройках нет: звонить некуда
   if (!phone) return null;
   return <Button variant="secondary" label={t.callDispatcher} onPress={() => callPhone(phone)} />;
 }
 
-function useBlockDate() {
+export function useBlockDate() {
   const dateText = useDateText();
   return (at: string) => dateText(serviceDay(new Date(at)));
 }

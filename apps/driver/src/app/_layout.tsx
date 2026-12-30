@@ -29,6 +29,7 @@ function Routes() {
         <Stack.Screen name="trip/[id]/offers" />
         <Stack.Screen name="trip/[id]/cancel" />
         <Stack.Screen name="question/[id]" />
+        <Stack.Screen name="blocked" />
         <Stack.Screen name="own" />
         <Stack.Screen name="documents/index" />
         <Stack.Screen name="documents/[type]" />

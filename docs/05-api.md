@@ -175,7 +175,7 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `PATCH /driver/trips/{id}/time` | `{ departsAt }` → поездка, `DRV-11`. Пределы и шаг в поле `timeRange`, `null`: менять нельзя. Вне пределов: `TRIP_CHANGED`. Другая поездка: `TIME_CONFLICT` |
 | `GET /driver/trips/{id}/offers` | «Нашли ещё»: кто из ждущих поместится в эту машину. Ответ как у «Заявок». Взять: `POST /driver/requests/{id}/accept` |
 | `POST /driver/trips/{id}/offers/{requestId}/skip` | Пропустить (`DRV-17`) → оставшиеся предложения |
-| `GET /driver/trips/{id}/cancel-preview` | `{ number, blockedUntil }`: какая это будет отмена по счёту и до какого времени закроются новые поездки. `number: null`: пассажиров нет, не отмена |
+| `GET /driver/trips/{id}/cancel-preview` | `{ number, blockedUntil }`: какая это будет отмена по счёту и до какого времени закроются новые поездки. `number: null`: в счёт не идёт: пассажиров нет или открыт вопрос «Ехать ли с тремя?» (`CANC-13`) |
 | `POST /driver/trips/{id}/cancel` | `{ reason, comment? }` → то же, что `cancel-preview`. Выезд прошёл: `TRIP_CLOSED` |
 | `GET /driver/cancellations` | Отмены, которые сейчас в счёте, с причинами. Для экрана блокировки |
 | `POST /driver/trips/{id}/arrived` | «Подъехал» |

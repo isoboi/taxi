@@ -14,7 +14,9 @@ import {
   show,
   startServer,
 } from '../../test/app';
+import { BlockedScreen } from '../blocked/blocked-screen';
 import { CancelScreen } from '../trips/cancel-screen';
+import { TripScreen } from '../trips/trip-screen';
 import { QuestionScreen } from './question-screen';
 import { useOpenNotification } from './use-open-notification';
 
@@ -133,12 +135,166 @@ describe('4. Подтверждение', () => {
     expect(server.sent(ANSWER)).toEqual([]);
     expect(mockRouter.push).toHaveBeenCalledWith(toCancel);
   });
+});
 
-  it('«Ехать ли с тремя»: пока открываем саму поездку', async () => {
-    server.answers[GET] = question({ type: 'short_trip' });
+describe('Ехать ли с тремя', () => {
+  const short = (part: Partial<QuestionView> = {}) =>
+    question({
+      type: 'short_trip',
+      options: ['go', 'surcharge', 'wait_30', 'wait_60', 'refuse'],
+      price: 47000,
+      surchargePrice: 62000,
+      ...part,
+    });
+  const people = (count: number) => {
+    server.answers[`GET /driver/trips/${TRIP}`] = { ...trip, people: count };
+  };
+  const pick = async (name: string) => fireEvent.press(await screen.findByRole('radio', { name }));
+  beforeEach(() => {
+    server.answers[GET] = short();
+    people(3);
+  });
+
+  it('SHORT-1, SHORT-2: варианты с настоящими суммами и временем', async () => {
     await show(<QuestionScreen />);
+    expect(await screen.findByText('Ехать ли с тремя?')).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'Еду с тремя, 470 сомони' })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'Подождать до 10:30' })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'Подождать до 11:00' })).toBeTruthy();
+    expect(screen.getByText(/посчитаем отменой/)).toBeTruthy();
+    expect(isDisabled('Ответить')).toBe(true);
+    await pick('Еду, если доплатят, 620 сомони');
+    expect(screen.getByText(/50 сомони с места/)).toBeTruthy();
+    server.answers[GET] = short({ status: 'answered', answer: 'surcharge' });
+    await press('Ответить');
+    expect(server.sent(ANSWER)[0]?.body).toEqual({ answer: 'surcharge' });
+    expect(await screen.findByText('Спросили пассажиров о доплате')).toBeTruthy();
+    await press('К поездке');
+    expect(mockRouter.replace).toHaveBeenCalledWith(toTrip);
+  });
+
+  it('SHORT-6: один пассажир: доплаты нет, число другое', async () => {
+    people(1);
+    server.answers[GET] = short({ options: ['go', 'refuse'], surchargePrice: null });
+    await show(<QuestionScreen />);
+    expect(await screen.findByText('Ехать ли с одним?')).toBeTruthy();
+    expect(screen.getAllByRole('radio')).toHaveLength(1);
+  });
+
+  it('SHORT-8: подождать: видно новое время и когда быть на месте', async () => {
+    await show(<QuestionScreen />);
+    await pick('Подождать до 10:30');
+    server.answers[GET] = short({ status: 'answered', answer: 'wait_30' });
+    await press('Ответить');
+    expect(server.sent(ANSWER)[0]?.body).toEqual({ answer: 'wait_30' });
+    expect(await screen.findByText('Выезд теперь в 10:30')).toBeTruthy();
+    expect(screen.getByText('Будьте на месте к 10:20.')).toBeTruthy();
+  });
+
+  it('DRV-9: пока думал, взял другую поездку: ждать нельзя, остальное можно', async () => {
+    await show(<QuestionScreen />);
+    await pick('Подождать до 11:00');
+    server.answers[ANSWER] = new Refusal('TIME_CONFLICT');
+    await press('Ответить');
+    expect(await screen.findByText('На это время у вас уже есть поездка')).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'Еду с тремя, 470 сомони' })).toBeTruthy();
+  });
+
+  it('CANC-13: отказ переспрашиваем и говорим, что он не в счёт', async () => {
+    await show(<QuestionScreen />);
+    await press('Отказаться');
+    expect(await screen.findByText(/Отменой не считаем/)).toBeTruthy();
+    expect(server.sent(ANSWER)).toEqual([]);
+    server.answers[GET] = short({ status: 'answered', answer: 'refuse' });
+    const buttons = screen.getAllByRole('button', { name: 'Отказаться' });
+    await fireEvent.press(buttons[0]!);
     await settle();
-    expect(mockRedirect).toHaveBeenCalledWith(toTrip);
+    expect(server.sent(ANSWER)[0]?.body).toEqual({ answer: 'refuse' });
+    expect(await screen.findByText('Вы отказались от поездки')).toBeTruthy();
+    await press('К моим поездкам');
+    expect(mockRouter.dismissTo).toHaveBeenCalledWith('/trips');
+  });
+
+  it('SHORT-4: нашёлся четвёртый: отвечать уже не нужно', async () => {
+    await show(<QuestionScreen />);
+    await pick('Еду с тремя, 470 сомони');
+    server.answers[ANSWER] = new Refusal('QUESTION_CLOSED');
+    server.answers[GET] = short({ status: 'closed' });
+    await press('Ответить');
+    expect(await screen.findByText('Поездка изменилась, отвечать уже не нужно')).toBeTruthy();
+  });
+
+  it('поездка не загрузилась: ответить можно', async () => {
+    server.answers[`GET /driver/trips/${TRIP}`] = new Refusal('NOT_FOUND');
+    await show(<QuestionScreen />);
+    expect(await screen.findByText('Машина неполная')).toBeTruthy();
+    await pick('Еду, 470 сомони');
+    expect(isDisabled('Ответить')).toBe(false);
+  });
+
+  it('CANC-13: из поездки «Не смогу поехать» ведёт на вопрос, а не на отмену', async () => {
+    const rider = {
+      seats: [1],
+      price: 17000,
+      wantedTime: '12:00',
+      rating: 4.8,
+      requestId: id(71),
+      status: 'driver_found',
+      window: { start: DEPARTS, end: DEPARTS },
+      name: 'Мадина',
+      phone: '+992900000001',
+    };
+    server.answers[`GET /driver/trips/${TRIP}`] = { ...trip, people: 3, riders: [rider] };
+    server.answers['GET /questions'] = { items: [short()] };
+    mockParams = { id: TRIP };
+    await show(<TripScreen />);
+    expect(await screen.findByText(/Решите до 08:15/)).toBeTruthy();
+    await press('Ответить');
+    await press('Не смогу поехать');
+    expect(mockRouter.push.mock.calls).toEqual([[toQuestion], [toQuestion]]);
+  });
+});
+
+describe('Водитель заблокирован', () => {
+  const HISTORY = 'GET /driver/cancellations';
+  const me = (blockedUntil: string | null) => ({
+    status: 'approved',
+    reason: null,
+    documents: [],
+    vehicle: null,
+    hasQr: false,
+    blockedUntil,
+    closedBy: blockedUntil && 'DRIVER_BLOCKED',
+  });
+  const past = (reason: string, day: number, comment: string | null = null) => ({
+    reason,
+    comment,
+    createdAt: `2030-01-0${day}T08:00:00+05:00`,
+    from: khujand,
+    to: dushanbe,
+    departsAt: null,
+  });
+
+  it('CANC-8, CANC-10: до какого дня и за что, взятые поездки остаются', async () => {
+    server.answers['GET /config'] = { ...config, dispatcherPhone: '+992900000000' };
+    server.answers['GET /driver/me'] = me('2030-01-24T08:00:00+05:00');
+    server.answers[HISTORY] = { items: [past('no_answer', 9), past('other', 8, 'ДТП')] };
+    await show(<BlockedScreen />);
+    expect(await screen.findByText('Новые поездки закрыты до 24 января 2030')).toBeTruthy();
+    expect(await screen.findByText('Не ответили на вопрос')).toBeTruthy();
+    expect(screen.getByText('9 января 2030')).toBeTruthy();
+    expect(screen.getByText('ДТП')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Позвонить диспетчеру' })).toBeTruthy();
+    await press('К моим поездкам');
+    expect(mockRouter.dismissTo).toHaveBeenCalledWith('/trips');
+  });
+
+  it('CANC-11: блокировку сняли: возвращаем к группам', async () => {
+    server.answers['GET /driver/me'] = me(null);
+    server.answers[HISTORY] = { items: [] };
+    await show(<BlockedScreen />);
+    await settle();
+    expect(mockRedirect).toHaveBeenCalledWith('/');
   });
 });
 
@@ -171,6 +327,8 @@ describe('Водитель отменяет', () => {
     await press('Отменить поездку');
     expect(server.sent(CANCEL)[0]?.body).toEqual({ reason: 'other', comment: 'ДТП' });
     expect(await screen.findByText(/Новые поездки закрыты до 24 января 2030/)).toBeTruthy();
+    await press('Почему закрыто');
+    expect(mockRouter.push).toHaveBeenCalledWith('/blocked');
   });
 
   it('обрыв связи: повтор с тем же ключом', async () => {
@@ -228,11 +386,12 @@ it('нажатие на уведомление открывает то, о чё�
   expect(opened(confirm, null)).toEqual([toQuestion]);
   expect(opened(confirm, 'no')).toEqual([toQuestion, toCancel]);
   expect(opened({ type: 'short_trip', questionId: QUESTION, tripId: TRIP }, null)).toEqual([
-    toTrip,
+    toQuestion,
   ]);
   expect(opened({ type: 'seat_taken', tripId: TRIP }, null)).toEqual([toTrip]);
   expect(opened({ type: 'document_result' }, null)).toEqual(['/documents']);
   expect(opened({ type: 'trip_lost', tripId: TRIP }, null)).toEqual([]);
-  expect(opened({ type: 'driver_blocked' }, null)).toEqual([]);
+  expect(opened({ type: 'driver_blocked' }, null)).toEqual(['/blocked']);
+  expect(opened({ type: 'driver_unblocked' }, null)).toEqual([]);
   expect(mockRouter.dismissTo).toHaveBeenLastCalledWith('/');
 });
