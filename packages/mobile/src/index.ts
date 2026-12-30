@@ -13,6 +13,7 @@ export * from './clock';
 export * from './live-query';
 export * from './meeting-place';
 export * from './phone';
+export * from './plan';
 export * from './route-card';
 export * from './seat-names';
 export * from './tab-look';

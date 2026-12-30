@@ -1,5 +1,8 @@
 import {
+  type Choice,
   LoadFailed,
+  type Plan,
+  planFor,
   RouteCard,
   useCalendar,
   useCatalog,
@@ -24,7 +27,6 @@ import {
 } from '@taxi/ui';
 import { useRouter } from 'expo-router';
 import type { ReactNode } from 'react';
-import { type Choice, type Plan, planFor } from './plan';
 import { TimePicker } from './time-picker';
 import { useChoice } from './use-choice';
 

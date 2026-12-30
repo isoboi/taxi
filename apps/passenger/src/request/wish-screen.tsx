@@ -2,6 +2,7 @@ import { format } from '@taxi/i18n';
 import {
   ApiFailure,
   LoadFailed,
+  planFor,
   useApi,
   useCatalog,
   useConfig,
@@ -44,7 +45,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { z } from 'zod';
-import { planFor } from '../search/plan';
 import { useTimeText } from '../search/trip-time';
 import { RiderCard, useRider } from './rider-card';
 import { useOpenRequest } from './use-open-request';

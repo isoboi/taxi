@@ -52,3 +52,15 @@ it('дата из календаря: не раньше сегодня и не �
 it('день считаем по Душанбе', () => {
   expect(plan({}, '2026-12-28T19:30:00Z').date).toBe('2026-12-29');
 });
+
+it('DRV-18: выложить машину можно не позже чем за min_lead_min', () => {
+  const at = (time: string) =>
+    planFor(
+      { day: 'today', time: 0, shift: 'exact', seats: 1 },
+      limits,
+      new Date(`2026-12-29T${time}:00+05:00`),
+      30,
+    );
+  expect(toTime(at('08:10').first)).toBe('09:00');
+  expect(at('19:40')).toMatchObject({ hasToday: false, date: '2026-12-30' });
+});

@@ -36,14 +36,22 @@ export interface Plan {
   lastDate: string;
 }
 
-/** Выбор приводим к тому, что возможно сейчас: время идёт, а сохранённая дата могла пройти. */
-export function planFor(choice: Omit<Choice, 'routeId'>, limits: Limits, now: Date): Plan {
+/**
+ * leadMin: за сколько минут до выезда ещё можно.
+ * Выбор приводим к тому, что возможно сейчас: время идёт, а сохранённая дата могла пройти.
+ */
+export function planFor(
+  choice: Omit<Choice, 'routeId'>,
+  limits: Limits,
+  now: Date,
+  leadMin = 0,
+): Plan {
   const { timeStepMin: step } = limits;
   const dayStart = toMinutes(limits.dayStart);
   const dayEnd = toMinutes(limits.dayEnd);
   const last = dayStart + Math.floor((dayEnd - dayStart) / step) * step;
   // первый шаг строго позже, чем сейчас
-  const passed = Math.floor((serviceMinutes(now) - dayStart) / step) + 1;
+  const passed = Math.floor((serviceMinutes(now) + leadMin - dayStart) / step) + 1;
   const firstToday = dayStart + Math.max(0, passed) * step;
   const hasToday = firstToday <= last;
 

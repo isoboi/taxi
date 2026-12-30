@@ -1,9 +1,8 @@
-import { useSession } from '@taxi/mobile';
+import { type Choice, choiceSchema, useSession } from '@taxi/mobile';
 import { toMinutes } from '@taxi/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as SecureStore from 'expo-secure-store';
 import { z } from 'zod';
-import { type Choice, choiceSchema } from './plan';
 
 const KEY = 'search';
 const savedSchema = z.object({ userId: z.string(), choice: choiceSchema });

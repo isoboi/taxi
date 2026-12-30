@@ -103,24 +103,28 @@ export function TripsScreen() {
 }
 
 function TripItem({ trip, onPress }: { trip: Item; onPress: () => void }) {
-  const { ride: t, search, cars, trip: texts } = useMessages();
+  const { ride: t, car, search, cars, trip: texts } = useMessages();
   const { language } = useLanguage();
   const { date } = useTexts();
   const sum = useSum();
-  const { from, to, departsAt, people, money, status } = trip;
+  const { from, to, departsAt, people, ownSeats, money, status } = trip;
   const title = format(cars.routeDay, {
     route: format(search.route, { from: from.city[language], to: to.city[language] }),
     day: date(serviceDay(new Date(departsAt))),
   });
+  // DRV-7: машина только со своими людьми ещё никого не взяла
+  const isSearching = people === 0 && (status === 'assigned' || status === 'confirmed');
+  const label = isSearching ? car.search : t[status];
   const details = [
     format(texts.departAt, { time: clock(departsAt) }),
     format(t.people, { count: people }),
+    ...(ownSeats.length > 0 ? [format(car.ownCount, { count: ownSeats.length })] : []),
     sum(money.driver),
   ];
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={[title, ...details, t[status]].join(', ')}
+      accessibilityLabel={[title, ...details, label].join(', ')}
       onPress={onPress}
       style={({ pressed }) => pressed && styles.pressed}
     >
@@ -131,7 +135,7 @@ function TripItem({ trip, onPress }: { trip: Item; onPress: () => void }) {
             <Txt key={text}>{text}</Txt>
           ))}
         </View>
-        <Tag label={t[status]} tone={TONES[status]} />
+        <Tag label={label} tone={TONES[status]} />
       </Card>
     </Pressable>
   );

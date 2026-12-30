@@ -1,7 +1,7 @@
 import { format } from '@taxi/i18n';
 import { type AppConfig, type Shift, toTime } from '@taxi/shared';
 import { fontStyle, Segmented, Stepper, TimeScale, Txt, useMessages } from '@taxi/ui';
-import type { Plan } from './plan';
+import type { Plan } from '@taxi/mobile';
 
 interface TimePickerProps {
   plan: Plan;

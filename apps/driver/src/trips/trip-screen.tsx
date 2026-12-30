@@ -28,6 +28,7 @@ import type { ReactNode } from 'react';
 import { z } from 'zod';
 import { CommissionRows, RiderLine, useSum } from '../groups/parts';
 import { codeOf } from '../groups/use-groups';
+import { CarSearch, CarSeats, CarTime, Withdraw } from './my-car';
 import { TONES } from './trips-screen';
 import { useTrip } from './use-trips';
 
@@ -55,6 +56,7 @@ function Trip({ id }: { id: string }) {
       <Details
         trip={data}
         banner={error ? <Banner text={errorText(error)} /> : undefined}
+        onRefresh={refetch}
         onBack={back}
       />
     );
@@ -80,22 +82,26 @@ function Trip({ id }: { id: string }) {
 interface DetailsProps {
   trip: DriverTrip;
   banner: ReactNode;
+  onRefresh: () => Promise<unknown>;
   onBack: () => void;
 }
 
-function Details({ trip, banner, onBack }: DetailsProps) {
-  const { ride: t, groups, search, cars, documents } = useMessages();
+function Details({ trip, banner, onRefresh, onBack }: DetailsProps) {
+  const { ride: t, car, groups, search, cars, documents } = useMessages();
   const { language } = useLanguage();
   const texts = useTexts();
   const sum = useSum();
   const dispatcher = useConfig().data?.dispatcherPhone;
-  const { from, to, departsAt, arriveBy, status, money } = trip;
+  const { from, to, departsAt, arriveBy, status, money, ownSeats } = trip;
   const isAhead = status === 'assigned' || status === 'confirmed';
+  // 3б: водитель собирает машину сам
+  const isMine = trip.isDriverCar && isAhead;
+  const isEmpty = trip.riders.length === 0;
   return (
     <Screen
       header={
         <Header
-          title={t.title}
+          title={isMine ? car.title : t.title}
           subtitle={format(cars.routeDay, {
             route: format(search.route, { from: from.city[language], to: to.city[language] }),
             day: texts.date(serviceDay(new Date(departsAt))),
@@ -105,9 +111,14 @@ function Details({ trip, banner, onBack }: DetailsProps) {
       }
       banner={banner}
     >
+      {isMine && <CarSeats trip={trip} />}
+      {isMine && <CarTime trip={trip} onRefresh={onRefresh} />}
+      {isMine && <CarSearch trip={trip} />}
       <Card>
-        <Tag label={t[status]} tone={TONES[status]} />
-        <Row label={t.departure} value={clock(departsAt)} />
+        {/* пассажиров ещё нет: «Взята» было бы неправдой */}
+        {!(isMine && isEmpty) && <Tag label={t[status]} tone={TONES[status]} />}
+        {!isMine && <Row label={t.departure} value={clock(departsAt)} />}
+        {ownSeats.length > 0 && <Txt>{format(car.ownCount, { count: ownSeats.length })}</Txt>}
         <CommissionRows money={money} />
         <Row label={groups.youGet} value={sum(money.driver)} />
       </Card>
@@ -124,7 +135,7 @@ function Details({ trip, banner, onBack }: DetailsProps) {
         </Card>
       ))}
       {/* отмены водителем ещё нет (T-404). Номера в настройках нет: звонить некуда */}
-      {isAhead && dispatcher && (
+      {isAhead && dispatcher && !(isMine && isEmpty) && (
         <Card>
           <Txt>{t.cannotGo}</Txt>
           <Button
@@ -134,6 +145,8 @@ function Details({ trip, banner, onBack }: DetailsProps) {
           />
         </Card>
       )}
+      {isMine && isEmpty && <Withdraw id={trip.id} onRefresh={onRefresh} />}
+      {isMine && <Button variant="secondary" label={search.done} onPress={onBack} />}
     </Screen>
   );
 }

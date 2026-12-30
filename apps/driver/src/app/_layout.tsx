@@ -23,6 +23,8 @@ function Routes() {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="group/[id]" />
         <Stack.Screen name="trip/[id]" />
+        <Stack.Screen name="trip/[id]/offers" />
+        <Stack.Screen name="own" />
         <Stack.Screen name="documents/index" />
         <Stack.Screen name="documents/[type]" />
         <Stack.Screen name="documents/vehicle" />
