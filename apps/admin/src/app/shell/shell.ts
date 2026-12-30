@@ -15,7 +15,7 @@ import { sectionsFor } from '../sections';
       <nav>
         @for (section of sections(); track section.path) {
           <a
-            [routerLink]="['/', section.path]"
+            [routerLink]="'/' + section.path"
             routerLinkActive="active"
             ariaCurrentWhenActive="page"
             >{{ section.title }}</a

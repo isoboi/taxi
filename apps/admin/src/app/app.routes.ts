@@ -3,7 +3,7 @@ import { adminTexts } from '@taxi/i18n/admin';
 import { forRoles, signedIn, signedOut } from './core/session';
 import { LoginPage } from './login/login-page';
 import { SECTIONS } from './sections';
-import { Home, toFirstSection } from './shell/home';
+import { toFirstSection } from './shell/home';
 import { Shell } from './shell/shell';
 
 const titled = (title: string) => `${title} · ${adminTexts.title}`;
@@ -23,9 +23,8 @@ export const routes: Routes = [
       {
         path: '',
         pathMatch: 'full',
-        component: Home,
         canActivate: [toFirstSection],
-        title: adminTexts.title,
+        children: [],
       },
       {
         path: 'password',

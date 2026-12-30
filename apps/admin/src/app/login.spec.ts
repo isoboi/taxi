@@ -5,6 +5,8 @@ import { fakeServer, openAdmin, session, worker } from '../testing/fake-server';
 const admin = worker('admin', { name: 'Фаррух' });
 const staff = { 'GET /staff': [admin] };
 
+const drivers = { 'GET /drivers': { items: [], nextCursor: null } };
+
 it('STAFF-2: первый вход: пароль, свой пароль, QR, код, и открылся раздел', async () => {
   const server = fakeServer({
     ...staff,
@@ -76,13 +78,14 @@ it('код не подошёл: поле пустое, можно ввести �
 it('ссылка на чужой сайт после входа не уводит с админки', async () => {
   const server = fakeServer({
     ...staff,
+    ...drivers,
     'GET /auth/me': session(admin, 'totp'),
     'POST /auth/totp': session(admin),
   });
   const page = await openAdmin(server, '/login?next=//evil.example');
   await page.type('code', '123456');
   await page.click(t.totp.submit);
-  expect(page.router.url).toBe('/staff');
+  expect(page.router.url).toBe('/drivers/review');
 });
 
 it('сервер не отвечает: «Повторить» открывает ту же страницу', async () => {
@@ -98,10 +101,10 @@ it('сервер не отвечает: «Повторить» открывае�
 it.each(['moderator', 'dispatcher'] as const)(
   '%s: чужого раздела нет ни в меню, ни по адресу',
   async (role) => {
-    const server = fakeServer({ 'GET /auth/me': session(worker(role)) });
+    const server = fakeServer({ ...drivers, 'GET /auth/me': session(worker(role)) });
     const page = await openAdmin(server, '/staff');
-    expect(page.router.url).toBe('/');
-    expect(page.text()).toContain(t.home.soon);
+    expect(page.router.url).toBe('/drivers/review');
+    expect(page.has(t.drivers.title)).toBe(true);
     expect(page.text()).toContain(t.roles[role]);
     expect(page.has(t.staff.title)).toBe(false);
     expect(server.sent.map(({ path }) => path)).not.toContain('/staff');
@@ -114,7 +117,7 @@ it('выход: сервер не ответил, человек это види
     'GET /auth/me': session(admin),
     'POST /auth/logout': 'DOWN',
   });
-  const page = await openAdmin(server, '/');
+  const page = await openAdmin(server, '/staff');
   await page.click(t.logout);
   expect(page.text()).toContain(t.noConnection);
   expect(page.router.url).toBe('/staff');

@@ -12,6 +12,8 @@ export interface Sent {
   method: string;
   path: string;
   body: unknown;
+  /** Idempotency-Key */
+  key?: string | null;
 }
 type Answer = object | null | ErrorCode | 'DOWN' | { code: ErrorCode; details: object };
 
@@ -26,9 +28,14 @@ export function fakeServer(answers: Record<string, Answer | ((sent: Sent) => Ans
           error: { code, message: 'для журнала', details },
         }),
     );
-  const interceptor: HttpInterceptorFn = ({ method, url, body }) =>
+  const interceptor: HttpInterceptorFn = ({ method, url, body, headers }) =>
     defer(() => {
-      const request = { method, path: url.replace('/v1/admin', ''), body };
+      const request = {
+        method,
+        path: url.replace('/v1/admin', ''),
+        body,
+        key: headers.get('Idempotency-Key'),
+      };
       sent.push(request);
       const found = answers[`${method} ${request.path}`];
       const answer = typeof found === 'function' ? found(request) : found;

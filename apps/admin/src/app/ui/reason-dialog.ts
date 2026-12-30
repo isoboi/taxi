@@ -12,6 +12,7 @@ import { MatInput } from '@angular/material/input';
 import { adminTexts } from '@taxi/i18n/admin';
 import { firstValueFrom } from 'rxjs';
 import { Action } from '../core/action';
+import { type Phrase, Phrases } from './phrases';
 
 export interface ReasonRequest<Result> {
   title: string;
@@ -21,6 +22,9 @@ export interface ReasonRequest<Result> {
   action: string;
   /** Окно ждёт ответ. Ошибка видна в нём же, и причину не нужно писать заново. */
   run: (reason: string) => Promise<Result>;
+  /** Подпись под полем вместо обычной. */
+  hint?: string;
+  phrases?: Phrase[];
 }
 
 /** Опасное действие (docs/09-admin.md): что произойдёт и почему. undefined: передумал. */
@@ -36,7 +40,7 @@ export function askReason<Result>(
 }
 
 @Component({
-  imports: [FormsModule, MatButton, MatDialogModule, MatFormFieldModule, MatInput],
+  imports: [FormsModule, MatButton, MatDialogModule, MatFormFieldModule, MatInput, Phrases],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h2 mat-dialog-title>{{ data.title }}</h2>
@@ -53,8 +57,11 @@ export function askReason<Result>(
             cdkFocusInitial
             [(ngModel)]="reason"
           ></textarea>
-          <mat-hint>{{ t.reason.hint }}</mat-hint>
+          <mat-hint>{{ data.hint ?? t.reason.hint }}</mat-hint>
         </mat-form-field>
+        @if (data.phrases; as phrases) {
+          <app-phrases [phrases]="phrases" (choose)="reason.set($event)" />
+        }
         @if (action.error(); as text) {
           <p class="error" role="alert">{{ text }}</p>
         }

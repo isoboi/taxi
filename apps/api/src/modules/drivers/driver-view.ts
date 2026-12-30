@@ -113,6 +113,7 @@ export function toAdminCard(driver: AdminDriverRow, now: Date): AdminDriverCard 
     id: driver.id,
     name: driver.user.name,
     phone: driver.user.phone,
+    language: driver.user.language,
     status,
     reason,
     vehicle,

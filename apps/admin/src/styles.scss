@@ -82,6 +82,31 @@ h1 {
   color: var(--errorText);
 }
 
+.tag {
+  padding: 4px 10px;
+  border-radius: 9px;
+  background: var(--soft);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 400;
+  white-space: nowrap;
+
+  &.approved {
+    background: var(--okBg);
+    color: var(--okText);
+  }
+  &.pending,
+  &.needs_photo {
+    background: var(--waitBg);
+    color: var(--waitText);
+  }
+  &.rejected,
+  &.expired {
+    background: var(--errorBg);
+    color: var(--errorText);
+  }
+}
+
 .form {
   display: flex;
   flex-direction: column;

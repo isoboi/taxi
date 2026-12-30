@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { languageSchema } from './auth.js';
 
 const instant = z.iso.datetime({ offset: true });
 const reasonSchema = z.string().trim().min(1).max(300);
@@ -144,6 +145,8 @@ export const adminDriverCardSchema = z.object({
   id: z.uuid(),
   name: z.string(),
   phone: z.string().nullable(),
+  /** На нём водитель читает причину отказа. */
+  language: languageSchema,
   status: verificationStatusSchema,
   reason: z.string().nullable(),
   vehicle: driverViewSchema.shape.vehicle,

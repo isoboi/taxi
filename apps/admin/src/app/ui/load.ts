@@ -16,8 +16,8 @@ import { errorText } from '../core/action';
         <button matButton="outlined" (click)="retry()">{{ t.retry }}</button>
       </div>
     } @else {
-      <!-- при обновлении прежние строки остаются: таблица не прыгает -->
-      @if (source().isLoading()) {
+      <!-- обновление на месте не показываем: очередь обновляется сама каждые полминуты -->
+      @if (source().status() === 'loading') {
         <mat-progress-bar mode="indeterminate" [attr.aria-label]="t.loading" />
       }
       @if (source().hasValue()) {

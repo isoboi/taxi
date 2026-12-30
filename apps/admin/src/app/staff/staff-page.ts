@@ -102,7 +102,7 @@ const stateOf = ({ isActive, hasTotp }: StaffView): z.infer<typeof stateSchema> 
             {{ roleNames[row.role] }}
           </ng-template>
           <ng-template appColumn="state" [title]="t.state" [rows]="rows()" let-row>
-            <span class="tag" [class]="stateOf(row)">{{ t.states[stateOf(row)] }}</span>
+            <span class="tag" [class]="tags[stateOf(row)]">{{ t.states[stateOf(row)] }}</span>
           </ng-template>
           <ng-template appColumn="actions" [rows]="rows()" let-row>
             <div class="actions">
@@ -152,21 +152,6 @@ const stateOf = ({ isActive, hasTotp }: StaffView): z.infer<typeof stateSchema> 
       display: flex;
       justify-content: flex-end;
     }
-    .tag {
-      padding: 4px 10px;
-      border-radius: 9px;
-      background: var(--soft);
-      font-size: 14px;
-      white-space: nowrap;
-    }
-    .active {
-      background: var(--okBg);
-      color: var(--okText);
-    }
-    .new {
-      background: var(--waitBg);
-      color: var(--waitText);
-    }
   `,
 })
 export class StaffPage {
@@ -179,6 +164,7 @@ export class StaffPage {
   protected readonly roleNames = adminTexts.roles;
   protected readonly states = stateSchema.options;
   protected readonly stateOf = stateOf;
+  protected readonly tags = { active: 'approved', new: 'pending', off: '' };
   protected readonly action = new Action();
   protected readonly filters = urlFilters(filtersSchema);
   protected readonly list = resource({

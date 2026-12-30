@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { decisionReasons } from './admin.js';
 import { format, messages } from './index.js';
 
 function keys(node: object, prefix = ''): string[] {
@@ -26,6 +27,10 @@ it('в переводе те же подстановки, что в русско
             .map(([key, value]) => [key, slots(value)]),
         );
   expect(slots(messages.tg)).toEqual(slots(messages.ru));
+});
+
+it('готовые причины модератора есть на обоих языках', () => {
+  expect(keys(decisionReasons.tg)).toEqual(keys(decisionReasons.ru));
 });
 
 it('format подставляет значения', () => {
