@@ -35,7 +35,7 @@ const PLACE_ZOOM = 15;
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (isBroken()) {
-      <p class="muted">{{ t.unavailable }}</p>
+      <p class="muted">{{ unavailable() }}</p>
     } @else {
       <div #box class="map" [class.pick]="canPick()"></div>
     }
@@ -69,6 +69,9 @@ export class PointMap {
   /** Куда смотреть, пока точку не поставили. */
   readonly near = input<Point | null>(null);
   readonly canPick = input(false);
+  /** Что за точка: услышит тот, кто не видит карту. */
+  readonly label = input<string>(adminTexts.map.locale['Marker.Title']);
+  readonly unavailable = input<string>(adminTexts.map.unavailable);
   readonly pick = output<Point>();
 
   protected readonly t = adminTexts.map;
@@ -114,7 +117,7 @@ export class PointMap {
     const map = new LibreMap({
       container,
       style,
-      locale: this.t.locale,
+      locale: { ...this.t.locale, 'Marker.Title': this.label() },
       dragRotate: false,
       ...(point
         ? { center: point, zoom: PLACE_ZOOM }

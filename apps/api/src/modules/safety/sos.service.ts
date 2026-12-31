@@ -4,6 +4,7 @@ import { AppError } from '../../common/app-error.js';
 import { Clock } from '../../common/clock.js';
 import { DutyService } from '../../common/duty.service.js';
 import { alertDuty } from '../../common/error-reports.js';
+import { LiveService } from '../../common/live.service.js';
 import { lockUser } from '../../common/locks.js';
 import { PrismaService } from '../../common/prisma.service.js';
 import type { Prisma, Staff } from '../../generated/prisma/client.js';
@@ -42,6 +43,7 @@ export class SosService implements OnModuleInit {
     private readonly clock: Clock,
     private readonly settings: SettingsService,
     private readonly duty: DutyService,
+    private readonly live: LiveService,
   ) {}
 
   onModuleInit(): void {
@@ -60,6 +62,9 @@ export class SosService implements OnModuleInit {
     const { id } = open
       ? await tx.sosEvent.update({ where: { id: open.id }, data })
       : await tx.sosEvent.create({ data: { ...data, userId, createdAt: this.clock.now() } });
+    // SAFE-1: диспетчер узнаёт сразу. Нажали ещё раз: место могло измениться
+    if (open) this.live.toStaff(tx, 'attention.changed', {});
+    else this.live.toStaff(tx, 'sos.created', { id });
     return { id };
   }
 
@@ -103,6 +108,7 @@ export class SosService implements OnModuleInit {
     resolution: string,
   ): Promise<{ entry: SosEntry; isNew: boolean }> {
     const isNew = await resolveCase(tx.sosEvent, id, staffId, resolution);
+    if (isNew) this.live.toStaff(tx, 'attention.changed', {});
     const row = await tx.sosEvent.findUnique({ where: { id }, include });
     const [entry] = row ? await this.toEntries([row], tx) : [];
     if (!entry) throw new AppError('NOT_FOUND');

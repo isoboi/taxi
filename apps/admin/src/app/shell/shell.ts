@@ -2,12 +2,13 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { messages } from '@taxi/i18n';
 import { adminTexts } from '@taxi/i18n/admin';
+import { SosAlert } from '../cases/sos-alert';
 import { Action } from '../core/action';
 import { Session } from '../core/session';
 import { sectionsFor } from '../sections';
 
 @Component({
-  imports: [RouterLink, RouterLinkActive, RouterOutlet],
+  imports: [RouterLink, RouterLinkActive, RouterOutlet, SosAlert],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <aside>
@@ -37,7 +38,12 @@ import { sectionsFor } from '../sections';
         </div>
       }
     </aside>
-    <main><router-outlet /></main>
+    <main>
+      @if (session.canHelp()) {
+        <app-sos-alert />
+      }
+      <router-outlet />
+    </main>
   `,
   styles: `
     :host {

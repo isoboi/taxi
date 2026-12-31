@@ -12,6 +12,19 @@ export const liveEvents = {
 export type LiveEventName = keyof typeof liveEvents;
 export type LiveEventData<Name extends LiveEventName> = z.infer<(typeof liveEvents)[Name]>;
 
+/** События для сотрудников. В приложения не уходят. */
+export const staffEvents = {
+  'sos.created': z.object({ id: z.uuid() }),
+  /** Случай появился, его взяли, отпустили или решили. */
+  'attention.changed': z.object({}),
+};
+export type StaffEventName = keyof typeof staffEvents;
+export type StaffEventData<Name extends StaffEventName> = z.infer<(typeof staffEvents)[Name]>;
+
+/** POST /admin/live: пропуск в WebSocket на минуту. Cookie админки туда не доходит. */
+export const liveTicketSchema = z.object({ token: z.string() });
+export type LiveTicket = z.infer<typeof liveTicketSchema>;
+
 /** О чём просит сообщать экран. Свои заявки приходят сами, просить о них не нужно. */
 export const watchSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('trip'), tripId: z.uuid().toLowerCase() }),

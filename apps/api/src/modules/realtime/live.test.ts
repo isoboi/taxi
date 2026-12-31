@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
+  liveTicketSchema,
   requestViewSchema,
   type TakeResult,
   takeResultSchema,
@@ -13,6 +14,7 @@ import { seed } from '../../../prisma/seed-run.js';
 import { startApp } from '../../../test/app.js';
 import { createDatabase } from '../../../test/database.js';
 import { call, createPeople, type Person } from '../../../test/people.js';
+import { askAdmin, signInStaff, type Worker } from '../../../test/staff.js';
 import { redisUrl } from '../../../test/redis.js';
 import type { PrismaClient } from '../../generated/prisma/client.js';
 import { LiveService } from '../../common/live.service.js';
@@ -281,6 +283,77 @@ describe('кто что слышит', () => {
     await hold(first, people.next(), tripId, [4]);
     await one.flush();
     expect(one.events).toEqual([]);
+  });
+});
+
+describe('сотрудники', () => {
+  const ticket = async (server: Server, { cookie }: Worker) =>
+    liveTicketSchema.parse((await askAdmin(server, cookie, 'POST', '/live')).json).token;
+  async function desk(server: Server, who: Worker) {
+    const socket = await connect(server, await ticket(server, who));
+    const events: [string, unknown][] = [];
+    socket.onAny((name: string, data: unknown) => events.push([name, data]));
+    return { socket, events };
+  }
+
+  it('A-16: SOS приходит в админку сразу, и с другого сервера. Внутри только номер', async () => {
+    const zarina = await signInStaff(first, prisma, 'dispatcher');
+    const [here, there] = [await desk(first, zarina), await desk(second, zarina)];
+    const rider = people.next();
+    const passenger = await phone(first, rider);
+    const sent = await call(first, rider, 'POST', '/sos', { lat: 39.5, lng: 69 });
+    const id = (sent.json as { id: string }).id;
+    for (const { events } of [here, there])
+      await vi.waitFor(() => expect(events).toEqual([['sos.created', { id }]]));
+
+    // взяли и решили: у остальных случай тоже обновится
+    await askAdmin(first, zarina.cookie, 'POST', `/attention/sos/${id}/take`);
+    await askAdmin(first, zarina.cookie, 'PATCH', `/sos/${id}`, { resolution: 'помогли' });
+    await vi.waitFor(() =>
+      expect(there.events.slice(1)).toEqual([
+        ['attention.changed', {}],
+        ['attention.changed', {}],
+      ]),
+    );
+    await passenger.flush();
+    expect(passenger.events).toEqual([]);
+  });
+
+  it('пропуск действует минуту, для запросов не подходит, чужие поездки с ним не слышно', async () => {
+    const zarina = await signInStaff(first, prisma, 'moderator');
+    const token = await ticket(first, zarina);
+    const asUser = await first.fetch('/v1/me', { headers: { Authorization: `Bearer ${token}` } });
+    expect(asUser.status).toBe(401);
+    const { tripId } = await group();
+    const { socket } = await desk(first, zarina);
+    const answer: unknown = await socket.emitWithAck('watch', { kind: 'trip', tripId });
+    expect(answer).toBe(false);
+    first.clock.set(new Date(NOON.getTime() + 61_000));
+    await expect(connect(first, token)).rejects.toThrow('UNAUTHORIZED');
+    first.clock.set(NOON);
+  });
+
+  it('STAFF-4: вышел, сбросили вход или выключили: связь рвётся сразу', async () => {
+    const admin = await signInStaff(first, prisma, 'admin');
+    const ends: ((who: Worker) => Promise<{ status: number }>)[] = [
+      (who) => askAdmin(first, who.cookie, 'POST', '/auth/logout'),
+      (who) =>
+        askAdmin(first, admin.cookie, 'POST', `/staff/${who.id}/reset`, { reason: 'телефон' }),
+      (who) =>
+        askAdmin(first, admin.cookie, 'PATCH', `/staff/${who.id}`, {
+          isActive: false,
+          reason: 'уволен',
+        }),
+    ];
+    for (const end of ends) {
+      const who = await signInStaff(first, prisma, 'dispatcher');
+      const token = await ticket(second, who);
+      const { socket } = await desk(second, who);
+      const closed = new Promise((resolve) => socket.once('disconnect', resolve));
+      expect((await end(who)).status).toBeLessThan(300);
+      expect(await closed).toBe('io server disconnect');
+      await expect(connect(second, token)).rejects.toThrow('UNAUTHORIZED');
+    }
   });
 });
 

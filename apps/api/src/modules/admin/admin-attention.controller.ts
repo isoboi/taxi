@@ -12,6 +12,7 @@ import {
 import { z } from 'zod';
 import { AuditService } from '../../common/audit.service.js';
 import { IdempotencyService, OptionalIdempotencyKey } from '../../common/idempotency.js';
+import { LiveService } from '../../common/live.service.js';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { CurrentStaff, Roles } from '../auth/auth.guard.js';
@@ -29,6 +30,7 @@ export class AdminAttentionController {
     private readonly questions: QuestionsService,
     private readonly idempotency: IdempotencyService,
     private readonly audit: AuditService,
+    private readonly live: LiveService,
   ) {}
 
   @Get('attention')
@@ -97,6 +99,7 @@ export class AdminAttentionController {
         // человек мог ответить сам раньше: пишем то, что действует
         after: { answer: result.answer },
       });
+      this.live.toStaff(tx, 'attention.changed', {});
       return result;
     });
   }
@@ -108,6 +111,7 @@ export class AdminAttentionController {
     type: AttentionType,
     id: string,
   ): Promise<void> {
+    this.live.toStaff(tx, 'attention.changed', {});
     const entityId = `${type}:${id}`;
     return this.audit.write(tx, { staffId, action, entity: 'Attention', entityId });
   }

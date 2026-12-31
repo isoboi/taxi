@@ -211,6 +211,7 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `POST /admin/auth/totp` | `{ code }`. Подключает код и завершает вход |
 | `GET /admin/auth/me` | Кто вошёл и что осталось |
 | `POST /admin/auth/logout` | |
+| `POST /admin/live` | все. `{ token }`: пропуск в WebSocket на минуту, раздел 6 |
 
 `next` говорит, какой экран показать: `password`, `totp_setup`, `totp` или `null` (вошёл). До `null` остальные методы отвечают `UNAUTHORIZED`. На каждый шаг до кода есть полчаса.
 
@@ -239,9 +240,9 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `GET,POST /admin/meeting-places`, `PATCH /admin/meeting-places/{id}` | читают все, меняет админ. В списке и прежние места, действующее отмечено `isCurrent`. Новое закрывает прежнее (`MEET-2`). `PATCH` меняет только `name` (`MEET-3`) |
 | `GET,POST /admin/commission-rules` | админ |
 | `GET /admin/ledger`, `POST /admin/ledger/correction` | админ |
-| `GET /admin/sos?status=&cursor=&limit=` | диспетчер, админ. Новые сверху, `status`: `open`, `in_work`, `resolved`. Взять и отпустить: `/admin/attention/sos/{id}/take` |
+| `GET /admin/sos?status=&cursor=&limit=` | все. Новые сверху, `status`: `open`, `in_work`, `resolved`. Взять и отпустить: `/admin/attention/sos/{id}/take` |
 | `PATCH /admin/sos/{id}` | диспетчер, админ. `{ resolution }`: решён, текст обязателен. Уже решён: в ответе первое решение |
-| `GET /admin/complaints?status=&cursor=&limit=` | диспетчер, админ. Как у SOS |
+| `GET /admin/complaints?status=&cursor=&limit=` | все. Как у SOS |
 | `PATCH /admin/complaints/{id}` | диспетчер, админ. `{ status: 'in_work' }` взять, `{ status: 'open' }` отпустить (`ATT-2`), `{ status: 'resolved', resolution }` решить |
 | `GET,PATCH /admin/settings` | админ |
 | `GET,POST,PATCH /admin/staff`, `POST /admin/staff/{id}/reset` | админ. Для выключения и сброса обязательна `reason`, она в журнале. Временный пароль приходит один раз, `Idempotency-Key` не принимаем: он сохранил бы пароль |
@@ -261,11 +262,15 @@ Socket.IO, путь `/socket.io`, только транспорт `websocket`. �
 | `trip:{id}` | `{ kind: "trip", tripId }` | те, кому поездку отдаёт `GET /trips/{id}`: участники, а пока в машину можно сесть, любой вошедший |
 | `cars:{routeId}:{date}` | `{ kind: "cars", routeId, date }` | любой вошедший |
 
+**Сотрудники.** Cookie админки сюда не доходит, поэтому перед каждым подключением админка берёт пропуск: `POST /admin/live`. Дальше так же: `auth: { token }`. `watch` сотруднику недоступен, в комнату `staff` он входит сам. Вышел, сменил пароль, вход сбросили или выключили: сервер рвёт связь, с действующим входом админка подключается снова.
+
 | Событие | Данные | Куда | Когда |
 |---|---|---|---|
 | `trip.changed` | `{ tripId }` | `trip` | место держат, отпустили, заняли, изменилась группа, время или статус |
 | `cars.changed` | `{ routeId, date }` | `cars` | то же самое с любой поездкой этого дня |
 | `request.changed` | `{ requestId }` | `user` | то же самое с поездкой, где едет эта заявка |
+| `sos.created` | `{ id }` | `staff` | нажали SOS (`SAFE-1`) |
+| `attention.changed` | `{}` | `staff` | SOS нажали ещё раз, пришла жалоба, случай взяли, отпустили или решили, сотрудник записал ответ. Остальные случаи находит опрос |
 
 - Событие уходит после сохранения. Действие не удалось: события нет.
 - После подключения и после каждого ответа `true` приложение запрашивает данные заново: пока связи не было, перемены прошли мимо.
@@ -273,7 +278,7 @@ Socket.IO, путь `/socket.io`, только транспорт `websocket`. �
 - Сервера передают события друг другу через Redis. Redis не отвечает: события получают те, кто подключён к тому же серверу, остальные обновятся опросом.
 - Новый код, который меняет поездку, открывает транзакцию через `LiveService.transaction` или `IdempotencyService.run`. Из обычной `$transaction` события не уйдут.
 
-Добавим вместе с экранами, которые их слушают: `question.asked`, `question.closed`, лента водителей `feed`, `location` (отдельная комната только для участников: в `trip` могут остаться посторонние, которые открыли её до выезда), `attention.changed`, `sos.created` для сотрудников.
+Добавим вместе с экранами, которые их слушают: `question.asked`, `question.closed`, лента водителей `feed`, `location` (отдельная комната только для участников: в `trip` могут остаться посторонние, которые открыли её до выезда).
 
 ## 7. Страница для близких
 

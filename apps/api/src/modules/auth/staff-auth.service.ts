@@ -5,6 +5,7 @@ import { AppError } from '../../common/app-error.js';
 import { AuditService } from '../../common/audit.service.js';
 import { Clock } from '../../common/clock.js';
 import { IpLimitService } from '../../common/ip-limit.service.js';
+import { LiveService, workerRoom } from '../../common/live.service.js';
 import { hashPassword, verifyPassword } from '../../common/password.js';
 import { PrismaService } from '../../common/prisma.service.js';
 import type { Prisma, Staff } from '../../generated/prisma/client.js';
@@ -45,6 +46,7 @@ export class StaffAuthService {
     private readonly secrets: StaffSecrets,
     private readonly ipLimit: IpLimitService,
     private readonly audit: AuditService,
+    private readonly live: LiveService,
   ) {}
 
   async login({ login, password }: StaffLogin, ip: string): Promise<LoginResult> {
@@ -91,7 +93,7 @@ export class StaffAuthService {
       throw new AppError('VALIDATION', { fields: [{ path: 'newPassword', code: 'same' }] });
 
     const fresh = await hashPassword(newPassword);
-    return this.prisma.$transaction(async (tx) => {
+    const view = await this.prisma.$transaction(async (tx) => {
       const before = await lockStaff(tx, id);
       if (before.passwordHash !== passwordHash) throw new AppError('UNAUTHORIZED');
       const staff = await tx.staff.update({
@@ -105,6 +107,9 @@ export class StaffAuthService {
       await this.audit.write(tx, own(id, 'auth.password'));
       return toSessionView(staff, next === null ? this.clock.now() : null, expiresAt);
     });
+    // этот вход остался, он подключится снова сам
+    this.live.disconnect(workerRoom(id));
+    return view;
   }
 
   /** Каждый раз новый секрет: подойдёт только последний показанный QR. */
@@ -168,10 +173,11 @@ export class StaffAuthService {
   /** Повторный выход не ошибка. */
   async logout(token: string | undefined): Promise<void> {
     if (!token) return;
-    await this.prisma.staffSession.updateMany({
+    const closed = await this.prisma.staffSession.updateManyAndReturn({
       where: { tokenHash: this.secrets.hashToken(token), revokedAt: null },
       data: { revokedAt: this.clock.now() },
     });
+    for (const { staffId } of closed) this.live.disconnect(workerRoom(staffId));
   }
 
   /**

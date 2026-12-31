@@ -1,5 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { type LiveEventData, type LiveEventName, roomOf, type Watch } from '@taxi/shared';
+import {
+  type LiveEventData,
+  type LiveEventName,
+  roomOf,
+  type StaffEventData,
+  type StaffEventName,
+  type Watch,
+} from '@taxi/shared';
 import type { Server } from 'socket.io';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from './prisma.service.js';
@@ -7,12 +14,15 @@ import { PrismaService } from './prisma.service.js';
 type Tx = Prisma.TransactionClient;
 interface LiveEvent {
   room: string;
-  name: LiveEventName;
+  name: LiveEventName | StaffEventName;
   data: object;
 }
 
 export const userRoom = (userId: string) => `user:${userId}`;
 export const sessionRoom = (sessionId: string) => `session:${sessionId}`;
+/** Все сотрудники сразу, один сотрудник и один его вход. */
+export const STAFF_ROOM = 'staff';
+export const workerRoom = (staffId: string) => `staff:${staffId}`;
 
 /** События для открытых экранов. Уходят только после сохранения: отменённое никто не увидит. */
 @Injectable()
@@ -55,6 +65,10 @@ export class LiveService {
     data: LiveEventData<Name>,
   ): void {
     this.add(tx, { room: userRoom(userId), name, data });
+  }
+
+  toStaff<Name extends StaffEventName>(tx: Tx, name: Name, data: StaffEventData<Name>): void {
+    this.add(tx, { room: STAFF_ROOM, name, data });
   }
 
   /** Вход закрыт: связь рвём сразу, иначе события шли бы до закрытия приложения. */

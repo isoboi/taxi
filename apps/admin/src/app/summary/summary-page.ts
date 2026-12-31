@@ -7,23 +7,26 @@ import {
   signal,
 } from '@angular/core';
 import { MatButton } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
 import { format } from '@taxi/i18n';
 import { adminTexts } from '@taxi/i18n/admin';
 import {
   answeredSchema,
   attentionSchema,
   attentionTakenSchema,
+  sosEntrySchema,
   type StaffAnswer,
   summarySchema,
 } from '@taxi/shared';
 import { z } from 'zod';
+import { resolveCase, showOnMap, type SosCase } from '../cases/case-actions';
 import { Action } from '../core/action';
 import { Api } from '../core/api';
 import { Session } from '../core/session';
 import { dayText } from '../drivers/driver-texts';
 import { Column, DataTable } from '../ui/data-table';
 import { Load } from '../ui/load';
-import { refreshEvery } from '../ui/refresh';
+import { refreshLive } from '../ui/refresh';
 import { type Case, caseDetails, caseRoute, caseTime, caseTitle, contacts } from './case-texts';
 
 /** Первая страница: числа на сегодня и завтра и то, что требует внимания (ATT-1…ATT-3). */
@@ -100,6 +103,16 @@ import { type Case, caseDetails, caseRoute, caseTime, caseTitle, contacts } from
               }
             </ng-template>
             <ng-template appColumn="answer" [rows]="cases()" let-one>
+              @if (one.type === 'sos') {
+                @if (one.position) {
+                  <button matButton (click)="map(one)">{{ common.cases.map }}</button>
+                }
+                @if (canAct()) {
+                  <button matButton="outlined" [disabled]="action.busy()" (click)="resolve(one)">
+                    {{ common.cases.resolve }}
+                  </button>
+                }
+              }
               @if (canAct() && one.type === 'passenger_silent') {
                 @if (leaving() === one.id) {
                   <p>{{ leaveText(one.riderName) }}</p>
@@ -209,6 +222,7 @@ import { type Case, caseDetails, caseRoute, caseTime, caseTitle, contacts } from
 })
 export class SummaryPage {
   private readonly api = inject(Api);
+  private readonly dialog = inject(MatDialog);
   private readonly session = inject(Session);
 
   protected readonly t = adminTexts.summary;
@@ -232,18 +246,14 @@ export class SummaryPage {
   });
   protected readonly cases = computed(() => (this.list.hasValue() ? this.list.value().items : []));
 
-  /** Модератор только смотрит. */
-  protected readonly canAct = computed(() => {
-    const role = this.session.staff()?.role;
-    return role === 'dispatcher' || role === 'admin';
-  });
+  protected readonly canAct = this.session.canHelp;
   protected readonly action = new Action();
   protected readonly notice = signal<string | null>(null);
   /** У кого спрашиваем «Освободить место?»: одно случайное нажатие не должно снять человека. */
   protected readonly leaving = signal<string | null>(null);
 
   constructor() {
-    refreshEvery(() => {
+    refreshLive(() => {
       if (!this.action.busy()) this.reload();
     });
   }
@@ -265,6 +275,14 @@ export class SummaryPage {
 
   protected release(one: Case): Promise<void> {
     return this.change(() => this.api.call('DELETE', this.path(one), { result: z.null() }));
+  }
+
+  protected map = (one: SosCase): void => showOnMap(this.dialog, one);
+
+  protected async resolve({ id }: SosCase): Promise<void> {
+    this.action.error.set(null);
+    const request = { path: `/sos/${id}`, result: sosEntrySchema };
+    if (await resolveCase(this.dialog, this.api, request)) this.reload();
   }
 
   /** CONF-7, BOARD-4. Человек мог успеть ответить сам: тогда действует его ответ. */

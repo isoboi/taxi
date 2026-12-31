@@ -3,6 +3,7 @@ import type { CreateStaff, StaffAccess, StaffView, UpdateStaff } from '@taxi/sha
 import { AppError } from '../../common/app-error.js';
 import { AuditService } from '../../common/audit.service.js';
 import { Clock } from '../../common/clock.js';
+import { LiveService, workerRoom } from '../../common/live.service.js';
 import { hashPassword } from '../../common/password.js';
 import { PrismaService } from '../../common/prisma.service.js';
 import type { Prisma } from '../../generated/prisma/client.js';
@@ -19,6 +20,7 @@ export class StaffService {
     private readonly clock: Clock,
     private readonly secrets: StaffSecrets,
     private readonly audit: AuditService,
+    private readonly live: LiveService,
   ) {}
 
   async list(): Promise<StaffView[]> {
@@ -48,8 +50,8 @@ export class StaffService {
   }
 
   /** STAFF-4: себя не выключить и роль с себя не снять, поэтому администратор всегда есть. */
-  update(actorId: string, id: string, input: UpdateStaff): Promise<StaffView> {
-    return this.change(actorId, async (tx) => {
+  async update(actorId: string, id: string, input: UpdateStaff): Promise<StaffView> {
+    const view = await this.change(actorId, async (tx) => {
       const old = await lockStaff(tx, id);
       if (id === actorId && (input.isActive === false || (input.role ?? old.role) !== old.role))
         throw new AppError('FORBIDDEN');
@@ -75,12 +77,16 @@ export class StaffService {
       });
       return toStaffView(staff);
     });
+    if (!view.isActive) this.live.disconnect(workerRoom(id));
+    return view;
   }
 
   /** STAFF-3: потерял телефон или забыл пароль. */
   async reset(actorId: string, id: string, reason: string): Promise<StaffAccess> {
     const fresh = await this.temporary();
-    return this.change(actorId, (tx) => this.resetIn(tx, actorId, id, fresh, reason));
+    const access = await this.change(actorId, (tx) => this.resetIn(tx, actorId, id, fresh, reason));
+    this.live.disconnect(workerRoom(id));
+    return access;
   }
 
   /** Команда на сервере: единственный администратор сам себе в админке не поможет. */

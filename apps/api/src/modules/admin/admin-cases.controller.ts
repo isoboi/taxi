@@ -37,7 +37,7 @@ export class AdminCasesController {
   ) {}
 
   @Get('sos')
-  @Roles('dispatcher', 'admin')
+  @Roles('dispatcher', 'moderator', 'admin')
   list(@Query(new ZodValidationPipe(caseQuerySchema)) query: CaseQuery): Promise<SosPage> {
     return this.sos.list(query);
   }
@@ -66,7 +66,7 @@ export class AdminCasesController {
   }
 
   @Get('complaints')
-  @Roles('dispatcher', 'admin')
+  @Roles('dispatcher', 'moderator', 'admin')
   complaintList(
     @Query(new ZodValidationPipe(caseQuerySchema)) query: CaseQuery,
   ): Promise<ComplaintPage> {

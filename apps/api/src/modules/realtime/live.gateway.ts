@@ -9,13 +9,22 @@ import { Logger } from '@nestjs/common';
 import { roomOf, type Watch, watchSchema } from '@taxi/shared';
 import type { DefaultEventsMap, Server, Socket } from 'socket.io';
 import { z } from 'zod';
-import { LiveService, sessionRoom, userRoom } from '../../common/live.service.js';
+import {
+  LiveService,
+  sessionRoom,
+  STAFF_ROOM,
+  userRoom,
+  workerRoom,
+} from '../../common/live.service.js';
 import { Public } from '../auth/auth.guard.js';
 import { SessionsService } from '../auth/sessions.service.js';
+import { StaffSessionsService } from '../auth/staff-sessions.service.js';
+import { TokensService } from '../auth/tokens.service.js';
 import { SeatsService } from '../trips/seats.service.js';
 
 interface SocketData {
-  userId: string;
+  /** null: сотрудник. Он только слушает, подписок у него нет. */
+  userId: string | null;
   /** Просьбы одного телефона идут по очереди: «не слушать» не обгонит «слушать». */
   queue: Promise<unknown>;
 }
@@ -40,6 +49,8 @@ export class LiveGateway implements OnGatewayInit<Server> {
     private readonly live: LiveService,
     private readonly sessions: SessionsService,
     private readonly seats: SeatsService,
+    private readonly tokens: TokensService,
+    private readonly staffSessions: StaffSessionsService,
   ) {}
 
   afterInit(server: Server): void {
@@ -80,6 +91,8 @@ export class LiveGateway implements OnGatewayInit<Server> {
     const auth = authSchema.safeParse(socket.handshake.auth);
     if (!auth.success) return false;
     const { token } = auth.data;
+    const staffSessionId = await this.tokens.verifyLive(token);
+    if (staffSessionId) return this.enterStaff(socket, staffSessionId);
     const claims = await this.sessions.check(token);
     if (!claims) return false;
     socket.data = { userId: claims.userId, queue: Promise.resolve() };
@@ -88,8 +101,22 @@ export class LiveGateway implements OnGatewayInit<Server> {
     return (await this.sessions.check(token)) !== null;
   }
 
+  private async enterStaff(socket: LiveSocket, id: string): Promise<boolean> {
+    const find = async () => {
+      const current = await this.staffSessions.find({ id });
+      return current?.next === null ? current.staff : null;
+    };
+    const staff = await find();
+    if (!staff) return false;
+    socket.data = { userId: null, queue: Promise.resolve() };
+    await socket.join([STAFF_ROOM, workerRoom(staff.id)]);
+    // вышли, пока мы проверяли
+    return (await find()) !== null;
+  }
+
   /** Список машин видит любой вошедший, поездку те же, кому её отдаёт GET /trips/:id. */
-  private async canWatch(watch: Watch, userId: string): Promise<boolean> {
+  private async canWatch(watch: Watch, userId: string | null): Promise<boolean> {
+    if (userId === null) return false;
     return watch.kind === 'cars' || this.seats.canView(watch.tripId, userId);
   }
 

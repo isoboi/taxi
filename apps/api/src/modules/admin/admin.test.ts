@@ -151,9 +151,10 @@ describe('роли', () => {
     ['POST', '/blocks/:id/lift', ['admin'], { reason: 'ошибка' }],
     ['POST', '/no-shows/:id/remove', ['dispatcher', 'admin'], { reason: 'ошибка' }],
     ['POST', '/questions/:id/answer', ['dispatcher', 'admin'], { answer: 'yes' }],
-    ['GET', '/complaints', ['dispatcher', 'admin']],
+    ['GET', '/complaints', ALL],
     ['PATCH', '/complaints/:id', ['dispatcher', 'admin'], { status: 'open' }],
-    ['GET', '/sos', ['dispatcher', 'admin']],
+    ['POST', '/live', ALL],
+    ['GET', '/sos', ALL],
     ['PATCH', '/sos/:id', ['dispatcher', 'admin'], { resolution: 'помогли' }],
   ];
 

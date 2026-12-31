@@ -8,6 +8,7 @@ import type {
 } from '@taxi/shared';
 import { AppError } from '../../common/app-error.js';
 import { Clock } from '../../common/clock.js';
+import { LiveService } from '../../common/live.service.js';
 import { lockUser } from '../../common/locks.js';
 import { PrismaService } from '../../common/prisma.service.js';
 import type { Prisma, Staff } from '../../generated/prisma/client.js';
@@ -36,6 +37,7 @@ export class ComplaintsService {
     private readonly prisma: PrismaService,
     private readonly clock: Clock,
     private readonly settings: SettingsService,
+    private readonly live: LiveService,
   ) {}
 
   async send(tx: Tx, authorId: string, tripId: string, text: string): Promise<ComplaintSent> {
@@ -61,6 +63,7 @@ export class ComplaintsService {
       (await tx.complaint.create({
         data: { tripId, authorId, text, createdAt: this.clock.now() },
       }));
+    this.live.toStaff(tx, 'attention.changed', {});
     return { id };
   }
 
@@ -88,6 +91,7 @@ export class ComplaintsService {
         : change.status === 'open'
           ? await releaseCase(tx.complaint, id, staff)
           : await resolveCase(tx.complaint, id, staff.id, change.resolution);
+    if (isNew) this.live.toStaff(tx, 'attention.changed', {});
     const row = await tx.complaint.findUnique({ where: { id }, include });
     const [entry] = row ? await this.toEntries([row], tx) : [];
     if (!entry) throw new AppError('NOT_FOUND');

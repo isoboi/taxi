@@ -18,6 +18,11 @@ export class Session {
   /** null: не вошёл. next внутри говорит, какой шаг входа остался. */
   readonly view = signal<StaffSessionView | null>(null);
   readonly staff = computed(() => (this.view()?.next === null ? this.view()?.staff : undefined));
+  /** Модератор случаи только смотрит. */
+  readonly canHelp = computed(() => {
+    const role = this.staff()?.role;
+    return role === 'dispatcher' || role === 'admin';
+  });
   readonly isAdmin = computed(() => this.staff()?.role === 'admin');
   /** Сервер не ответил при открытии страницы: куда вернуться после «Повторить». */
   readonly problem = signal<{ text: string; url: string } | null>(null);

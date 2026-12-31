@@ -4,7 +4,7 @@ import { Clock } from '../../common/clock.js';
 import { ENV, type Env } from '../../common/env.js';
 import type { HttpRequest, HttpResponse } from '../../common/http.js';
 import { PrismaService } from '../../common/prisma.service.js';
-import type { Staff } from '../../generated/prisma/client.js';
+import type { Prisma, Staff } from '../../generated/prisma/client.js';
 import { StaffSecrets } from './staff-secrets.js';
 
 const COOKIE = 'taxi_staff';
@@ -51,10 +51,13 @@ export class StaffSessionsService {
   /** Каждый запрос сверяем с базой: выключение и смена роли действуют сразу. */
   async check(request: HttpRequest): Promise<AuthStaff | null> {
     const token = this.tokenOf(request);
-    if (!token) return null;
+    return token ? this.find({ tokenHash: this.secrets.hashToken(token) }) : null;
+  }
+
+  async find(which: Prisma.StaffSessionWhereInput): Promise<AuthStaff | null> {
     const session = await this.prisma.staffSession.findFirst({
       where: {
-        tokenHash: this.secrets.hashToken(token),
+        ...which,
         revokedAt: null,
         expiresAt: { gt: this.clock.now() },
         staff: { isActive: true },

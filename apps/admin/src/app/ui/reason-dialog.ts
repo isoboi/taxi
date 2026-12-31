@@ -25,6 +25,11 @@ export interface ReasonRequest<Result> {
   /** Подпись под полем вместо обычной. */
   hint?: string;
   phrases?: Phrase[];
+  /** Название поля вместо «Причина». */
+  label?: string;
+  maxLength?: number;
+  /** Действие не опасное: кнопка обычная. */
+  isSafe?: boolean;
 }
 
 /** Опасное действие (docs/09-admin.md): что произойдёт и почему. undefined: передумал. */
@@ -48,12 +53,12 @@ export function askReason<Result>(
       <mat-dialog-content class="form">
         <p>{{ data.text }}</p>
         <mat-form-field>
-          <mat-label>{{ t.reason.label }}</mat-label>
+          <mat-label>{{ data.label ?? t.reason.label }}</mat-label>
           <textarea
             matInput
             name="reason"
             rows="3"
-            maxlength="300"
+            [maxlength]="data.maxLength ?? 300"
             cdkFocusInitial
             [(ngModel)]="reason"
           ></textarea>
@@ -72,7 +77,7 @@ export function askReason<Result>(
         </button>
         <button
           matButton="filled"
-          class="danger"
+          [class.danger]="!data.isSafe"
           type="submit"
           [disabled]="!reason().trim() || action.busy()"
         >

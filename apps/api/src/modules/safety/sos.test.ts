@@ -192,7 +192,7 @@ it('ATT-2: взять, отпустить и решить', async () => {
   expect(log.at(-1)?.reason).toBe('Вызвали 103');
 });
 
-it('список: порции, новые сверху, модератору закрыт', async () => {
+it('список: порции, новые сверху, модератор только смотрит', async () => {
   const ids: string[] = [];
   for (let i = 0; i < 3; i++) ids.unshift(await press(people.next()));
   const first = await page('?limit=2');
@@ -200,7 +200,7 @@ it('список: порции, новые сверху, модератору з
   const next = await page(`?limit=2&cursor=${first.nextCursor}`);
   expect(next).toMatchObject({ items: [{ id: ids[2] }], nextCursor: null });
   const moderator = await signInStaff(server, prisma, 'moderator');
-  expect((await ask(moderator, 'GET', '/sos')).status).toBe(403);
+  expect((await ask(moderator, 'GET', '/sos')).status).toBe(200);
   expect((await ask(moderator, 'PATCH', `/sos/${ids[0]}`, { resolution: 'x' })).status).toBe(403);
   expect((await ask(zarina, 'PATCH', `/sos/${randomUUID()}`, { resolution: 'x' })).status).toBe(
     404,

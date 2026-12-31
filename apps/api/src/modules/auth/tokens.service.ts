@@ -8,6 +8,9 @@ import { ENV, type Env } from '../../common/env.js';
 const ISSUER = 'taxi';
 /** Токен сотрудника (T-102) подписан другим ключом и сюда не подойдёт. */
 const AUDIENCE = 'user';
+const LIVE_AUDIENCE = 'staff-live';
+/** Пропуск берут прямо перед подключением. */
+const LIVE_TTL_SEC = 60;
 
 const claimsSchema = z.object({ sub: z.uuid(), sid: z.uuid() });
 const refreshFormat = /^([0-9a-f-]{36})\.([\w-]{43})$/;
@@ -52,6 +55,33 @@ export class TokensService {
       });
       const { sub, sid } = claimsSchema.parse(payload);
       return { userId: sub, sessionId: sid };
+    } catch {
+      return null;
+    }
+  }
+
+  /** Пропуск сотрудника в WebSocket. Для запросов он не подходит. */
+  signLive(staffSessionId: string): Promise<string> {
+    const now = Math.floor(this.clock.now().getTime() / 1000);
+    return new SignJWT({})
+      .setProtectedHeader({ alg: 'HS256' })
+      .setIssuer(ISSUER)
+      .setAudience(LIVE_AUDIENCE)
+      .setSubject(staffSessionId)
+      .setIssuedAt(now)
+      .setExpirationTime(now + LIVE_TTL_SEC)
+      .sign(this.accessKey);
+  }
+
+  async verifyLive(token: string): Promise<string | null> {
+    try {
+      const { payload } = await jwtVerify(token, this.accessKey, {
+        algorithms: ['HS256'],
+        issuer: ISSUER,
+        audience: LIVE_AUDIENCE,
+        currentDate: this.clock.now(),
+      });
+      return z.uuid().parse(payload.sub);
     } catch {
       return null;
     }

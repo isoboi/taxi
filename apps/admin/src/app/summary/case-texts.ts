@@ -23,7 +23,7 @@ export const caseTitle = (one: Case): string =>
 export const caseRoute = ({ from, to }: Case): string =>
   from && to ? `${from.city.ru} → ${to.city.ru}` : t.sosNoTrip;
 
-/** Что ещё нужно знать, кроме телефонов. У SOS это машина и место, карта будет в T-506. */
+/** Что ещё нужно знать, кроме телефонов. У SOS это машина и место. */
 export function caseDetails(one: Case): string[] {
   if (one.type !== 'sos') return [];
   const { plate, position } = one;

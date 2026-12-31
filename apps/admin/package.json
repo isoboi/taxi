@@ -26,6 +26,7 @@
     "@taxi/tokens": "workspace:*",
     "maplibre-gl": "6.23.1",
     "rxjs": "7.8.2",
+    "socket.io-client": "4.8.4",
     "tslib": "2.9.1",
     "uqr": "0.1.3",
     "zod": "4.6.7"

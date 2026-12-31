@@ -7,6 +7,7 @@ import { ERROR_STATUS, type ErrorCode, type StaffRole, type StaffStep } from '@t
 import { defer, of, throwError } from 'rxjs';
 import { App } from '../app/app';
 import { appConfig } from '../app/app.config';
+import { CONNECT } from '../app/core/staff-live';
 
 export interface Sent {
   method: string;
@@ -28,6 +29,8 @@ export function fakeServer(answers: Record<string, Answer | ((sent: Sent) => Ans
           error: { code, message: 'для журнала', details },
         }),
     );
+  /** Спрашивает каждая страница. Тесту это неважно, пока он сам не дал ответ. */
+  const quiet: Record<string, Answer> = { 'GET /sos': { items: [], nextCursor: null } };
   const interceptor: HttpInterceptorFn = ({ method, url, body, headers }) =>
     defer(() => {
       const request = {
@@ -36,8 +39,9 @@ export function fakeServer(answers: Record<string, Answer | ((sent: Sent) => Ans
         body,
         key: headers.get('Idempotency-Key'),
       };
-      sent.push(request);
-      const found = answers[`${method} ${request.path}`];
+      const name = `${method} ${request.path}`;
+      const found = name in answers ? answers[name] : quiet[name];
+      if (name in answers || !(name in quiet)) sent.push(request);
       const answer = typeof found === 'function' ? found(request) : found;
       if (answer === undefined) throw new Error(`Нет ответа на ${method} ${request.path}`);
       if (answer === 'DOWN') return throwError(() => new HttpErrorResponse({ status: 0 }));
@@ -46,7 +50,27 @@ export function fakeServer(answers: Record<string, Answer | ((sent: Sent) => Ans
         return refuse(answer.code as ErrorCode, answer.details as object);
       return of(new HttpResponse({ status: 200, body: answer }));
     });
-  return { answers, sent, interceptor };
+  return { answers, sent, interceptor, socket: fakeSocket() };
+}
+
+/** Связь понарошку: событие отправляет сам тест. */
+function fakeSocket() {
+  const listeners = new Map<string, (data?: unknown) => void>();
+  return {
+    active: true,
+    connects: 0,
+    options: {} as { auth?: (done: (data: object) => void) => void },
+    on(name: string, listener: (data?: unknown) => void) {
+      listeners.set(name, listener);
+    },
+    connect() {
+      this.connects++;
+    },
+    disconnect: () => undefined,
+    removeAllListeners: () => listeners.clear(),
+    fire: (name: string, data?: unknown) => listeners.get(name)?.(data),
+    isOpen: () => listeners.size > 0,
+  };
 }
 export type FakeServer = ReturnType<typeof fakeServer>;
 
@@ -74,6 +98,10 @@ export async function openAdmin(server: FakeServer, url: string) {
       ...appConfig.providers,
       { provide: MATERIAL_ANIMATIONS, useValue: { animationsDisabled: true } },
       provideHttpClient(withInterceptors([server.interceptor])),
+      {
+        provide: CONNECT,
+        useValue: (_: string, options: object) => Object.assign(server.socket, { options }),
+      },
     ],
   });
   const fixture = TestBed.createComponent(App);
