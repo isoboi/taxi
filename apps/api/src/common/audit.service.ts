@@ -14,6 +14,7 @@ export interface AuditRecord {
     | 'Attention'
     | 'NoShow'
     | 'Request'
+    | 'Trip'
     | 'SosEvent'
     | 'Complaint'
     | 'City'

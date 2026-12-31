@@ -241,12 +241,14 @@ export class RequestsService {
     { id, tripId }: { id: string; tripId: string },
     to: 'cancelled_by_passenger' | 'cancelled_by_service',
     actor: TripEventInput['actor'],
+    /** Почему освободил сотрудник. */
+    reason = 'cancelled',
   ): Promise<void> {
     await tx.tripSeat.updateMany({ where: { requestId: id }, data: VACATED });
     const trip = await this.trips.settle(
       tx,
       tripId,
-      { type: 'left', actor, data: { requestId: id, reason: 'cancelled' } },
+      { type: 'left', actor, data: { requestId: id, reason } },
       { closed: [{ id, to }] },
     );
     await this.toldDriver(tx, trip);

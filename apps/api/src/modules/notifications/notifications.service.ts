@@ -28,9 +28,10 @@ const FOR_OTHER = new Set<NoticeName>([
   'driver_arrived',
   'request_released',
   'request_closed',
+  'cancelled_by_staff',
 ]);
 /** docs/10, раздел 2: SMS всегда, даже если push дошёл. */
-const ALWAYS_SMS = new Set<NoticeName>(['driver_found', 'driver_cancelled']);
+const ALWAYS_SMS = new Set<NoticeName>(['driver_found', 'driver_cancelled', 'cancelled_by_staff']);
 
 /**
  * Только запись в той же транзакции. Отправляет worker (docs/10, раздел 6): имя, машину и время
@@ -64,7 +65,8 @@ export class NotificationsService {
       | 'driver_arrived'
       | 'request_released'
       | 'no_driver_alert'
-      | 'request_closed',
+      | 'request_closed'
+      | 'cancelled_by_staff',
     { tripId, mark }: { tripId: string; mark: string | number },
     riders: NoticeRider[],
   ): Promise<void> {
@@ -113,7 +115,15 @@ export class NotificationsService {
   /** О поездке или о самом водителе. withSms: SMS в любом случае. */
   async toDriver(
     tx: Tx,
-    type: 'trip_lost' | 'passenger_left' | 'short_agreed' | 'driver_blocked' | 'driver_unblocked',
+    type:
+      | 'trip_lost'
+      | 'passenger_left'
+      | 'short_agreed'
+      | 'driver_blocked'
+      | 'driver_unblocked'
+      | 'trip_assigned'
+      | 'trip_reassigned'
+      | 'trip_closed',
     { tripId, driverId, mark }: { tripId?: string; driverId: string; mark: string | number },
     withSms: boolean,
   ): Promise<void> {

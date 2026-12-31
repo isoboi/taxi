@@ -16,8 +16,8 @@ export function useOpenNotification(): OpenNotification {
       return;
     }
     router.dismissTo('/trips');
-    // потерянную поездку сервер уже не покажет
-    if (!tripId || type === 'trip_lost') return;
+    // потерянную и переданную другому поездку сервер уже не покажет
+    if (!tripId || type === 'trip_lost' || type === 'trip_reassigned') return;
     const isQuestion = type === 'driver_confirm' || type === 'short_trip';
     if (!isQuestion || !questionId)
       return router.push({ pathname: '/trip/[id]', params: { id: tripId } });

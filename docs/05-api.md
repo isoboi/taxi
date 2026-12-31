@@ -223,10 +223,12 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `POST /admin/requests/search` | диспетчер, админ. `staffSearchSchema`: маршрут, день, время, сдвиг, места, можно телефон. Ответ: `items` на это время, `later` позже (`TIME-16`), с именами пассажиров. `passenger`: имя в аккаунте и `restrictedUntil` (`CALL-2`) |
 | `POST /admin/requests` | диспетчер, админ. `Idempotency-Key` обязателен. `car: 'trip'`: места уже держит этот сотрудник, ошибки как у `take`. `car: 'new'`: как `POST /requests` (`CALL-5`). Ответ: места, сумма, время, сколько людей в машине. SMS уходит сама |
 | `POST /admin/trips/{id}/hold`, `DELETE /admin/trips/{id}/hold` | диспетчер, админ. Место держит сотрудник, ответы как у `/trips/{id}/hold` |
-| `GET /admin/trips`, `GET /admin/trips/{id}` | диспетчер, админ |
-| `POST /admin/trips/{id}/assign-driver`, `/cancel` | диспетчер, админ |
+| `POST /admin/trips/search` | все. `{ search?, date?, routeId?, status?, cursor?, limit? }`. `search`: телефон пассажира или водителя (от трёх цифр) или номер машины. POST, чтобы телефон не попал в адрес. Поздние дни сверху |
+| `GET /admin/trips/{id}` | все. Карточка: `adminTripSchema`. Состав вместе с отменившими, история, вопросы, уведомления и дошли ли они. Что ещё можно сделать, говорят `canAssign`, `canCancel` и `canRelease` у человека. `plannedAt`: когда поедет, если назначить водителя сейчас |
+| `POST /admin/trips/{id}/assign-driver` | диспетчер, админ. `{ driverId, currentDriverId, reason? }` → 204 (`NODRV-6`). `currentDriverId`: кто за рулём на экране, `null`: никого. Успел смениться: `TRIP_CHANGED`. Ошибки как у взятия группы, `FORBIDDEN`: водитель сам записан в эту поездку |
+| `POST /admin/trips/{id}/cancel` | диспетчер, админ. `{ reason }` → 204 (`CANC-22`). Уже едут: `TRIP_CLOSED` |
 | `POST /admin/questions/{id}/answer` | диспетчер, админ. `{ answer: yes \| no \| keep }`, `CONF-7`. `keep`: не дозвонились, место оставляем. Можно и после срока. У «не вижу машину» другие ответы: `no` неявка, `excused` не засчитывать (`BOARD-12`) |
-| `POST /admin/requests/{id}/release` | диспетчер, админ |
+| `POST /admin/requests/{id}/release` | диспетчер, админ. `{ reason }` → 204: освободить место (`CANC-22`). Уже едут: `TRIP_CLOSED` |
 | `POST /admin/no-shows/{id}/remove` | диспетчер, админ. `{ reason }` → 204, `CANC-14`. `id` покажет карточка поездки |
 | `GET /admin/drivers?status=&search=`, `GET /admin/drivers/{id}` | все. `status=waiting`: есть что решать, давние сверху. `status=low_rating`: рейтинг ниже порога (`REV-3`). Диспетчеру `documents: null` |
 | `POST /admin/drivers/{id}/decision` | модератор, админ. `driverDecisionSchema`: `approve`, `needs_photo` или `reject`, плюс что было на экране |

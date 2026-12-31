@@ -132,7 +132,8 @@ export class NoticeComposer {
         })
       : null;
     // об ушедшем сообщаем как раз потому, что заявки больше нет
-    const isGone = type === 'request_released' || type === 'request_closed';
+    const isGone =
+      type === 'request_released' || type === 'request_closed' || type === 'cancelled_by_staff';
     // об этих пишем, только пока стоит отметка «Не пришёл»
     const isMissed = type === 'in_car' || type === 'passenger_waiting';
     const isActual = (status: string) => (isMissed ? status === 'no_show' : isActive(status));
@@ -211,8 +212,8 @@ export class NoticeComposer {
       const text = format(body, values);
       return { title, body: text, sms: withDispatcher(`${title}. ${text}`), until };
     }
-    if (type === 'request_closed') {
-      const { title, body } = push.request_closed;
+    if (type === 'request_closed' || type === 'cancelled_by_staff') {
+      const { title, body } = push[type];
       const text = format(body, { route });
       // срок заявки уже вышел, а сообщить всё равно нужно
       const until = new Date(now.getTime() + DAY_MS);
@@ -272,6 +273,14 @@ export class NoticeComposer {
       const text = format(body, { when: when(departsAt) });
       return { title, body: text, sms: withDispatcher(`${title}. ${text}`), until };
     }
+    if (type === 'trip_reassigned' || type === 'trip_closed') {
+      if (type === 'trip_reassigned' && driver?.id === params.driverId) return 'поездка снова его';
+      const { title, body } = push[type];
+      const text = format(body, { route, when: when(departsAt) });
+      // отменить могли и после времени выезда, пока шла посадка
+      const until = new Date(now.getTime() + DAY_MS);
+      return { title, body: text, sms: withDispatcher(`${title}. ${text}`), until };
+    }
     if (type === 'passenger_left') {
       const { title, some, all } = push.passenger_left;
       const body = format(trip.status === 'cancelled' ? all : some, { when: when(departsAt) });
@@ -314,6 +323,18 @@ export class NoticeComposer {
         };
         const { title, body, sms } = push.driver_found;
         return { title, body: format(body, values), sms: format(sms, values), until };
+      }
+      case 'trip_assigned': {
+        if (driver.id !== params.driverId) return 'поездку передали другому';
+        const taken = trip.requests.flatMap((one) => one.seats);
+        const values = {
+          route,
+          when: when(departsAt),
+          count: taken.length,
+          price: somoni(taken.reduce((sum, one) => sum + one.price + trip.surcharge, 0)),
+        };
+        const { title, body } = push.trip_assigned;
+        return { title, body: format(body, values), until };
       }
       case 'short_agreed': {
         const taken = trip.requests.flatMap((one) => one.seats);

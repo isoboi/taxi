@@ -116,12 +116,15 @@ export const auditActionSchema = z.enum([
   'place.update',
   'question.answer',
   'request.create',
+  'request.release',
   'route.create',
   'route.update',
   'sos.resolve',
   'staff.create',
   'staff.update',
   'staff.reset',
+  'trip.assign',
+  'trip.cancel',
 ]);
 export type AuditAction = z.infer<typeof auditActionSchema>;
 

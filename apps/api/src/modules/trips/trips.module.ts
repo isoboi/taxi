@@ -23,6 +23,8 @@ import { RidersFoundService } from './riders-found.service.js';
 import { SearchService } from './search.service.js';
 import { SeatsService } from './seats.service.js';
 import { ShortTripService } from './short-trip.service.js';
+import { StaffTripViewsService } from './staff-trip-views.service.js';
+import { StaffTripsService } from './staff-trips.service.js';
 import { TimeOffersService } from './time-offers.service.js';
 import { TripTimersService } from './trip-timers.service.js';
 import { TripsController } from './trips.controller.js';
@@ -52,8 +54,12 @@ import { TripsService } from './trips.service.js';
     QuestionDetailsService,
     TripTimersService,
     AttentionService,
+    StaffTripsService,
+    StaffTripViewsService,
   ],
   exports: [
+    StaffTripsService,
+    StaffTripViewsService,
     BoardingService,
     AttentionService,
     PhoneRequestsService,

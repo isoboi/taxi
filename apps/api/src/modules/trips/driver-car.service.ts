@@ -177,7 +177,9 @@ export class DriverCarService {
       where: { tripId, seatNo: { in: ownSeats } },
       data: { status: 'own' },
     });
-    await this.driverTrips.assign(tx, { id: tripId, routeId }, driver, departsAt, settings, true);
+    await this.driverTrips.assign(tx, { id: tripId, routeId }, driver, departsAt, settings, {
+      isDriverCar: true,
+    });
     return toDriverTrip(await this.driverTrips.load(tx, tripId), now, settings);
   }
 
@@ -275,7 +277,9 @@ export class DriverCarService {
         tripId = (await this.trips.create(tx, input, { type: 'created', actor })).id;
         await this.matching.move(tx, request, tripId, seats, actor);
       }
-      await this.driverTrips.assign(tx, { id: tripId, routeId }, driver, departsAt, settings, true);
+      await this.driverTrips.assign(tx, { id: tripId, routeId }, driver, departsAt, settings, {
+        isDriverCar: true,
+      });
     }
     if (!tripId) throw new Error('Нет поездки');
     // DRV-6: оставшемуся сразу ищем других попутчиков

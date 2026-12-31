@@ -159,12 +159,19 @@ export class DriverTripsService {
     driver: DriverRow,
     departsAt: Date,
     settings: Settings,
-    isDriverCar = false,
+    {
+      isDriverCar = false,
+      staffId,
+    }: {
+      isDriverCar?: boolean;
+      /** Назначил сотрудник: водитель согласился по телефону (NODRV-6). */
+      staffId?: string;
+    } = {},
   ): Promise<void> {
     const now = this.clock.now();
     const vehicleId = driver.vehicles[0]?.id;
     if (!vehicleId) throw new AppError('DRIVER_NOT_APPROVED');
-    const actor = `user:${driver.userId}` as const;
+    const actor = staffId ? (`staff:${staffId}` as const) : (`user:${driver.userId}` as const);
     await this.trips.change(tx, {
       tripId,
       to: 'assigned',
@@ -177,7 +184,11 @@ export class DriverTripsService {
         // COM-3: дальше ставка этой поездки не меняется
         commissionRate: await commissionRate(tx, driver, routeId, now),
       },
-      event: { type: 'driver_took', actor },
+      event: {
+        type: staffId ? 'driver_assigned' : 'driver_took',
+        actor,
+        data: { driverId: driver.id },
+      },
     });
     await this.confirmIfSoon(tx, tripId, actor, settings);
     await this.trips.settle(tx, tripId, { type: 'driver_found', actor: 'system' });
@@ -187,7 +198,7 @@ export class DriverTripsService {
   async confirmIfSoon(
     tx: Tx,
     tripId: string,
-    actor: `user:${string}`,
+    actor: `user:${string}` | `staff:${string}`,
     settings: Settings,
   ): Promise<void> {
     const now = this.clock.now();
