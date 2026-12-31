@@ -2,12 +2,18 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { apiErrorSchema, appConfigSchema } from '@taxi/shared';
 import { firstValueFrom, Subject, timeout } from 'rxjs';
-import { type ZodType } from 'zod';
+import type { z, ZodType } from 'zod';
 import { ApiFailure } from './api-failure';
 import { reportError } from './error-reports';
 
 const WAIT_MS = 30_000;
 const mapSchema = appConfigSchema.pick({ mapStyleUrl: true });
+const rulesSchema = appConfigSchema.pick({
+  dayStart: true,
+  dayEnd: true,
+  timeStepMin: true,
+  bookingDaysAhead: true,
+});
 
 export interface ApiCall<Result> {
   /** Ответ проверяем: сервер и админка могли разойтись версиями. */
@@ -32,6 +38,11 @@ export class Api {
   /** Адрес карты лежит в общих настройках, вместе с настройками приложений. */
   async mapStyleUrl(): Promise<string | null> {
     return (await this.send('GET', '/v1/config', { result: mapSchema })).mapStyleUrl;
+  }
+
+  /** На какие дни и часы записываем. */
+  bookingRules(): Promise<z.infer<typeof rulesSchema>> {
+    return this.send('GET', '/v1/config', { result: rulesSchema });
   }
 
   private async send<Result>(method: string, url: string, call: ApiCall<Result>): Promise<Result> {

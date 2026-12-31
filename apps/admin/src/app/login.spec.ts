@@ -85,7 +85,7 @@ it('ссылка на чужой сайт после входа не уводи�
   const page = await openAdmin(server, '/login?next=//evil.example');
   await page.type('code', '123456');
   await page.click(t.totp.submit);
-  expect(page.router.url).toBe('/drivers/review');
+  expect(page.router.url).toBe('/dispatcher');
 });
 
 it('сервер не отвечает: «Повторить» открывает ту же страницу', async () => {
@@ -98,18 +98,19 @@ it('сервер не отвечает: «Повторить» открывае�
   expect(page.text()).not.toContain(t.noConnection);
 });
 
-it.each(['moderator', 'dispatcher'] as const)(
-  '%s: чужого раздела нет ни в меню, ни по адресу',
-  async (role) => {
-    const server = fakeServer({ ...drivers, 'GET /auth/me': session(worker(role)) });
-    const page = await openAdmin(server, '/staff');
-    expect(page.router.url).toBe('/drivers/review');
-    expect(page.has(t.drivers.title)).toBe(true);
-    expect(page.text()).toContain(t.roles[role]);
-    expect(page.has(t.staff.title)).toBe(false);
-    expect(server.sent.map(({ path }) => path)).not.toContain('/staff');
-  },
-);
+it.each([
+  ['moderator', '/drivers/review'],
+  ['dispatcher', '/dispatcher'],
+] as const)('%s: чужого раздела нет ни в меню, ни по адресу', async (role, first) => {
+  const server = fakeServer({ ...drivers, 'GET /auth/me': session(worker(role)) });
+  const page = await openAdmin(server, '/staff');
+  expect(page.router.url).toBe(first);
+  expect(page.has(t.dispatcher.title)).toBe(role === 'dispatcher');
+  expect(page.has(t.drivers.title)).toBe(true);
+  expect(page.text()).toContain(t.roles[role]);
+  expect(page.has(t.staff.title)).toBe(false);
+  expect(server.sent.map(({ path }) => path)).not.toContain('/staff');
+});
 
 it('выход: сервер не ответил, человек это видит и остаётся внутри', async () => {
   const server = fakeServer({
