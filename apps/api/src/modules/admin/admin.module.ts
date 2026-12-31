@@ -8,6 +8,7 @@ import { QuestionsModule } from '../questions/questions.module.js';
 import { ReviewsModule } from '../reviews/reviews.module.js';
 import { SafetyModule } from '../safety/safety.module.js';
 import { TripsModule } from '../trips/trips.module.js';
+import { UsersModule } from '../users/users.module.js';
 import { AdminAttentionController } from './admin-attention.controller.js';
 import { AdminAuditController } from './admin-audit.controller.js';
 import { AdminCasesController } from './admin-cases.controller.js';
@@ -19,6 +20,7 @@ import { AdminPenaltiesController } from './admin-penalties.controller.js';
 import { AdminRequestsController } from './admin-requests.controller.js';
 import { AdminStaffController } from './admin-staff.controller.js';
 import { AdminTripsController } from './admin-trips.controller.js';
+import { AdminUsersController } from './admin-users.controller.js';
 
 /** Правил здесь нет: только права, журнал и вызов тех же сервисов, что у приложений. */
 @Module({
@@ -32,6 +34,7 @@ import { AdminTripsController } from './admin-trips.controller.js';
     SafetyModule,
     TripsModule,
     QuestionsModule,
+    UsersModule,
   ],
   controllers: [
     AdminAttentionController,
@@ -45,6 +48,7 @@ import { AdminTripsController } from './admin-trips.controller.js';
     AdminRequestsController,
     AdminStaffController,
     AdminTripsController,
+    AdminUsersController,
   ],
 })
 export class AdminModule {}

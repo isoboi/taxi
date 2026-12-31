@@ -10,7 +10,7 @@ REST для действий, WebSocket для обновлений. Схемы 
 - Время: ISO 8601 с поясом (`2026-12-26T10:00:00+05:00`). День: `2026-12-26`.
 - Деньги: целые дирамы.
 - Вход: `Authorization: Bearer <access>`. Access живёт `access_ttl_min`, refresh `refresh_ttl_days` и меняется при каждом обновлении. Вход нужен всем методам, кроме помеченных «без входа».
-- Заголовок `X-App: passenger` или `driver` и `X-App-Version`. Слишком старая версия получает `426 UPDATE_REQUIRED`.
+- Заголовок `X-App: passenger` или `driver` и `X-App-Version`. Слишком старая версия получает `426 UPDATE_REQUIRED`, нужная в `details.minVersion`. `GET /config` и `POST /sos` работают у любой. Без `X-App` версию не проверяем.
 - `Accept-Language: ru` или `tg`.
 - Все методы, которые что-то меняют, принимают `Idempotency-Key` (UUID). Ключ повторяют, только пока ответ не получен: после ответа то же действие идёт с новым ключом. Для занятия места, взятия поездки, посадки, выезда, завершения и пополнения он **обязателен**. Повтор с тем же ключом возвращает прежний ответ, с тем же ключом и другим телом `409 IDEMPOTENCY_MISMATCH`. После ошибки ключ свободен, запрос можно повторить. Методы до входа ключ не принимают: там работает ограничение частоты.
 - В каждом ответе есть `X-Request-Id`, по нему запрос ищут в журнале.
@@ -51,6 +51,7 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `DRIVER_BLOCKED` | 403 | `CANC-8` | Экран блокировки, `details.until` |
 | `DOCUMENT_EXPIRED` | 403 | `DOC-1`, `DOC-7` (тогда `details.date`) | Экран документов |
 | `DOCUMENTS_CHANGED` | 409 | Водитель прислал другое, пока модератор смотрел, или решать уже нечего | Админка: загрузить анкету заново |
+| `ACCOUNT_IN_USE` | 409 | `REG-5` | Почему нельзя удалить, `details.reason`: `trip`, `sos`, `debt`, `balance` |
 | `LOW_BALANCE` | 409 | `COM-7` | Экран баланса, `details.need`, `details.balance` |
 | `TOO_EARLY` | 409 | `BOARD-1`, `BOARD-3` | `details.minutes`: через сколько минут можно |
 | `IDEMPOTENCY_MISMATCH` | 409 | Ключ уже использован для другого запроса | «Попробуйте ещё раз» с новым ключом |
@@ -70,9 +71,9 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `POST /auth/refresh` | Без входа. `{ refresh }` → `{ access, refresh }`. Повтор прежнего токена в течение `refresh_grace_sec` вернёт тот же новый, позже закроет все входы человека |
 | `POST /auth/logout` | Без входа. `{ refresh }` → `204`. Доступ пропадает сразу |
 | `GET /me`, `PATCH /me` | Имя, язык |
-| `DELETE /me` | Удаление аккаунта, `REG-5` |
+| `DELETE /me` | → `204`. Удаление аккаунта сразу в обоих приложениях, `REG-5`. Нельзя: `ACCOUNT_IN_USE`. Без `Idempotency-Key`: повтор получит `UNAUTHORIZED`, значит уже удалён |
 | `PUT /me/device` | `{ pushToken, platform, pushEnabled }` → `204`. Адрес Expo этого телефона, один на вход. Нет разрешения: `pushToken: null`, `pushEnabled: false`. После выхода адрес удаляется |
-| `GET /config` | Без входа. Настройки для экранов, телефон диспетчера, экстренные номера. Поля в `packages/shared/src/settings.ts`. `mapStyleUrl`: адрес карты из `MAP_STYLE_URL` или `null`. Версию приложения добавит T-610 |
+| `GET /config` | Без входа. Настройки для экранов, телефон диспетчера, экстренные номера. Поля в `packages/shared/src/settings.ts`. `mapStyleUrl`: адрес карты из `MAP_STYLE_URL` или `null`. `minVersionPassenger`, `minVersionDriver`: с какой версии приложение работает |
 
 ## 3. Пассажир
 
@@ -236,7 +237,8 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `POST /admin/drivers/{id}/decision` | модератор, админ. `driverDecisionSchema`: `approve`, `needs_photo` или `reject`, плюс что было на экране |
 | `POST /admin/drivers/{id}/reopen` | диспетчер, админ. Разрешить подать документы снова (`DOC-5`) |
 | `GET /admin/files/{key}` | модератор, админ. Каждый просмотр в журнал |
-| `DELETE /admin/users/{id}` | диспетчер, админ. Удаление аккаунта по звонку, `REG-5`. Запись в журнал |
+| `POST /admin/users/search` | диспетчер, админ. `{ phone }` → `{ user }` или `null`. `keepReason`: почему удалить пока нельзя |
+| `DELETE /admin/users/{id}` | диспетчер, админ. `{ reason }` → 204. Удаление аккаунта по звонку, `REG-5`. Запись в журнал |
 | `GET /admin/blocks` | все. `blocksSchema`: заблокированные и те, у кого осталась одна отмена, с историей |
 | `POST /admin/blocks/{id}/lift` | админ, `{ reason }` → 204. Счёт отмен начинается заново |
 | `GET,POST /admin/cities`, `PATCH /admin/cities/{id}` | читают все, меняет админ. `{ name: { ru, tg } }`, при изменении ещё `isActive`. Для выключения обязательна `reason` (`MEET-4`) |

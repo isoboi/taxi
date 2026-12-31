@@ -25,6 +25,9 @@ export async function checkLimits(
   },
 ): Promise<void> {
   const { userId, phone = '' } = input;
+  // пока ждали блокировку, аккаунт удалили: новая заявка вернула бы его имя и телефон
+  if (userId && (await tx.user.count({ where: { id: userId, deletedAt: null } })) === 0)
+    throw new AppError('UNAUTHORIZED');
   if (!input.exceptId && !input.isByStaff && userId) {
     const until = await restrictedUntil(tx, settings, userId, input.now);
     if (until) throw new AppError('PASSENGER_RESTRICTED', { until: until.toISOString() });

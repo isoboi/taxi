@@ -168,6 +168,8 @@ describe('роли', () => {
     ['POST', '/commission-rules', ['admin'], { scope: 'general' }],
     ['GET', '/ledger', ['admin']],
     ['POST', '/ledger/correction', ['admin'], { driverId: NOBODY, amount: 0 }],
+    ['POST', '/users/search', ['dispatcher', 'admin'], { phone: '1' }],
+    ['DELETE', '/users/:id', ['dispatcher', 'admin'], { reason: 'просил по телефону' }],
     ['GET', '/sos', ALL],
     ['PATCH', '/sos/:id', ['dispatcher', 'admin'], { resolution: 'помогли' }],
   ];

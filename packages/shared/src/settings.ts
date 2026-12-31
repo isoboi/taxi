@@ -4,6 +4,19 @@ import { timeOfDaySchema } from './time.js';
 const whole = z.int().nonnegative();
 const positive = z.int().positive();
 
+const version = z.string().regex(/^\d{1,5}\.\d{1,5}\.\d{1,5}$/);
+
+/** Старая ли версия приложения. Непонятная считается самой старой. */
+export function isOlder(current: string | undefined, min: string): boolean {
+  const parts = (value: string) => value.split('.').map(Number);
+  const have = parts(version.safeParse(current).data ?? '0.0.0');
+  for (const [i, need] of parts(min).entries()) {
+    const one = have[i] ?? 0;
+    if (one !== need) return one < need;
+  }
+  return false;
+}
+
 /** Все ключи таблицы Setting. Сами числа только в базе: docs/02-business-rules.md, раздел 1. */
 export const settingsSchema = z.object({
   seat_hold_sec: positive,
@@ -69,6 +82,8 @@ export const settingsSchema = z.object({
   quiet_to: timeOfDaySchema,
   dispatcher_phone: z.string().nullable(),
   emergency_numbers: z.array(z.string()),
+  min_version_passenger: version,
+  min_version_driver: version,
 });
 export type Settings = z.infer<typeof settingsSchema>;
 
@@ -104,6 +119,8 @@ export const PUBLIC_SETTINGS = {
   otpResendSec: 'otp_resend_sec',
   dispatcherPhone: 'dispatcher_phone',
   emergencyNumbers: 'emergency_numbers',
+  minVersionPassenger: 'min_version_passenger',
+  minVersionDriver: 'min_version_driver',
 } as const satisfies Record<string, keyof Settings>;
 
 type Public = typeof PUBLIC_SETTINGS;

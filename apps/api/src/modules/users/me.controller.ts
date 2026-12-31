@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Patch, Put } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Patch, Put } from '@nestjs/common';
 import {
   type DeviceInput,
   deviceSchema,
@@ -10,6 +10,7 @@ import { IdempotencyService, OptionalIdempotencyKey } from '../../common/idempot
 import { PrismaService } from '../../common/prisma.service.js';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe.js';
 import { type AuthUser, CurrentUser } from '../auth/auth.guard.js';
+import { AccountsService } from './accounts.service.js';
 import { toProfile } from './profile.js';
 
 @Controller('me')
@@ -17,11 +18,22 @@ export class MeController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly idempotency: IdempotencyService,
+    private readonly accounts: AccountsService,
   ) {}
 
   @Get()
   async get(@CurrentUser() { id }: AuthUser): Promise<Profile> {
     return toProfile(await this.prisma.user.findUniqueOrThrow({ where: { id } }));
+  }
+
+  /**
+   * REG-5. Без Idempotency-Key: ответ потерялся, и повтор получит UNAUTHORIZED, то есть аккаунта
+   * уже нет.
+   */
+  @Delete()
+  @HttpCode(204)
+  remove(@CurrentUser() { id }: AuthUser): Promise<void> {
+    return this.accounts.remove(id);
   }
 
   /** Куда слать push. Один вход это один телефон, приложение известно из входа. */

@@ -72,6 +72,8 @@ export const settings: Record<string, Prisma.InputJsonValue | null> = {
   quiet_to: '07:00',
   dispatcher_phone: null,
   emergency_numbers: ['112', '102', '103'],
+  min_version_passenger: '0.0.0',
+  min_version_driver: '0.0.0',
 };
 
 export const cities = [

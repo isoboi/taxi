@@ -52,6 +52,8 @@ const config = {
   contactsVisibleHours: 1,
   reviewDays: 1,
   ratingMinReviews: 1,
+  minVersionPassenger: '0.0.0',
+  minVersionDriver: '0.0.0',
   dayStart: '04:00',
   dayEnd: '20:00',
   timeStepMin: 1,

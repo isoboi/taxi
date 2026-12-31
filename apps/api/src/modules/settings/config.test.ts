@@ -34,6 +34,32 @@ it('GET /v1/config отдаёт настройки экранов без вхо�
   expect((await get()).seatHoldSec).toBe(240);
 });
 
+it('старое приложение: UPDATE_REQUIRED везде, кроме настроек и SOS', async () => {
+  const ask = async (path: string, headers: Record<string, string>, method = 'GET') => {
+    const response = await server.fetch(`/v1${path}`, { method, headers });
+    return { status: response.status, json: (await response.json()) as unknown };
+  };
+  const old = { 'X-App': 'driver', 'X-App-Version': '1.9.0' };
+  // 401: версия подошла, дальше проверка входа. Сначала никого не отключаем, даже без версии
+  expect((await ask('/catalog/routes', { 'X-App': 'driver' })).status).toBe(401);
+  await prisma.setting.update({ where: { key: 'min_version_driver' }, data: { value: '1.10.0' } });
+  expect(await ask('/catalog/routes', old)).toMatchObject({
+    status: 426,
+    json: { code: 'UPDATE_REQUIRED', details: { minVersion: '1.10.0' } },
+  });
+  expect((await ask('/auth/refresh', old, 'POST')).status).toBe(426);
+  expect((await ask('/catalog/routes', { ...old, 'X-App-Version': '1.10.0' })).status).toBe(401);
+  // у другого приложения своя версия, у сайта и админки её нет
+  expect((await ask('/catalog/routes', { ...old, 'X-App': 'passenger' })).status).toBe(401);
+  expect((await ask('/catalog/routes', {})).status).toBe(401);
+  expect(await ask('/config', old)).toMatchObject({
+    status: 200,
+    json: { minVersionDriver: '1.10.0', minVersionPassenger: '0.0.0' },
+  });
+  // до проверки входа дошёл
+  expect((await ask('/sos', old, 'POST')).status).toBe(401);
+});
+
 it('пропавшая настройка: ошибка с её именем в журнале, числа из кода не подставляются', async () => {
   await prisma.setting.delete({ where: { key: 'block_days' } });
   const response = await server.fetch('/v1/config');

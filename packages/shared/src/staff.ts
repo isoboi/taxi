@@ -127,6 +127,7 @@ export const auditActionSchema = z.enum([
   'staff.reset',
   'trip.assign',
   'trip.cancel',
+  'user.delete',
 ]);
 export type AuditAction = z.infer<typeof auditActionSchema>;
 

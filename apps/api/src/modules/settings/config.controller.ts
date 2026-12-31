@@ -3,8 +3,10 @@ import { type AppConfig, toAppConfig } from '@taxi/shared';
 import { ENV, type Env } from '../../common/env.js';
 import { Public } from '../auth/auth.guard.js';
 import { SettingsService } from './settings.service.js';
+import { AnyVersion } from './version.guard.js';
 
 @Public()
+@AnyVersion()
 @Controller('config')
 export class ConfigController {
   constructor(

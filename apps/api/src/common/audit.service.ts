@@ -19,6 +19,7 @@ export interface AuditRecord {
     | 'Complaint'
     | 'CommissionRule'
     | 'LedgerEntry'
+    | 'User'
     | 'City'
     | 'Route'
     | 'MeetingPlace';

@@ -5,8 +5,11 @@ import { alertDuty } from '../../common/error-reports.js';
 import { IdempotencyService, OptionalIdempotencyKey } from '../../common/idempotency.js';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe.js';
 import { type AuthUser, CurrentUser } from '../auth/auth.guard.js';
+import { AnyVersion } from '../settings/version.guard.js';
 import { SosService } from './sos.service.js';
 
+/** Помощь зовут и из старого приложения. */
+@AnyVersion()
 @Controller('sos')
 export class SosController {
   constructor(

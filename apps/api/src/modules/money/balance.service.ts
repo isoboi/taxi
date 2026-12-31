@@ -70,6 +70,10 @@ export class BalanceService {
     if (balance < need) throw new AppError('LOW_BALANCE', { need, balance });
   }
 
+  of(tx: Tx, driverId: string): Promise<number> {
+    return balanceOf(tx, driverId);
+  }
+
   async ofDriver(userId: string, { cursor, limit }: BalanceQuery): Promise<DriverBalance> {
     const driver = await this.prisma.driver.findUnique({ where: { userId } });
     if (!driver || !(await this.isPaying(driver))) return { enabled: false };

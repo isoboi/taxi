@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { SettingsModule } from '../settings/settings.module.js';
+import { VersionGuard } from '../settings/version.guard.js';
 import { AuthController } from './auth.controller.js';
 import { AuthGuard } from './auth.guard.js';
 import { AuthService } from './auth.service.js';
@@ -25,6 +26,8 @@ import { TokensService } from './tokens.service.js';
     StaffSecrets,
     StaffService,
     StaffSessionsService,
+    // порядок важен: старому приложению сначала «обновите», а не «войдите»
+    { provide: APP_GUARD, useClass: VersionGuard },
     { provide: APP_GUARD, useClass: AuthGuard },
   ],
   exports: [TokensService, SessionsService, StaffService, StaffSessionsService],

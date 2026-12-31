@@ -13,6 +13,8 @@ export const config = {
   dispatcherPhone: null,
   mapStyleUrl: null,
   emergencyNumbers: [],
+  minVersionPassenger: '0.0.0',
+  minVersionDriver: '0.0.0',
 } as unknown as AppConfig;
 
 const end = (n: number, ru: string, tg: string) => ({
