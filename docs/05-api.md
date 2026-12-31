@@ -228,7 +228,9 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `DELETE /admin/users/{id}` | диспетчер, админ. Удаление аккаунта по звонку, `REG-5`. Запись в журнал |
 | `GET /admin/blocks` | все. `blocksSchema`: заблокированные и те, у кого осталась одна отмена, с историей |
 | `POST /admin/blocks/{id}/lift` | админ, `{ reason }` → 204. Счёт отмен начинается заново |
-| `GET,POST,PATCH /admin/cities`, `/routes`, `/meeting-places` | читают все, меняет админ |
+| `GET,POST /admin/cities`, `PATCH /admin/cities/{id}` | читают все, меняет админ. `{ name: { ru, tg } }`, при изменении ещё `isActive`. Для выключения обязательна `reason` (`MEET-4`) |
+| `GET,POST /admin/routes`, `PATCH /admin/routes/{id}` | читают все, меняет админ. Города, `priceBack`, `priceFront`, `surcharge` в дирамах, `distanceKm`, `durationMin`, `polyline`. Города потом не меняются. Такой маршрут уже есть: `VALIDATION`, поле `toCityId`, код `taken`. Выключить только с `reason` |
+| `GET,POST /admin/meeting-places`, `PATCH /admin/meeting-places/{id}` | читают все, меняет админ. В списке и прежние места, действующее отмечено `isCurrent`. Новое закрывает прежнее (`MEET-2`). `PATCH` меняет только `name` (`MEET-3`) |
 | `GET,POST /admin/commission-rules` | админ |
 | `GET /admin/ledger`, `POST /admin/ledger/correction` | админ |
 | `GET,PATCH /admin/complaints`, `/sos` | диспетчер, админ |
