@@ -1,19 +1,12 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { apiErrorSchema, type ErrorCode } from '@taxi/shared';
+import { apiErrorSchema } from '@taxi/shared';
 import { firstValueFrom, Subject, timeout } from 'rxjs';
 import { type ZodType } from 'zod';
+import { ApiFailure } from './api-failure';
+import { reportError } from './error-reports';
 
 const WAIT_MS = 30_000;
-
-export class ApiFailure extends Error {
-  constructor(
-    readonly code: ErrorCode | 'NO_CONNECTION',
-    readonly details: Record<string, unknown> = {},
-  ) {
-    super(code);
-  }
-}
 
 export interface ApiCall<Result> {
   /** Ответ проверяем: сервер и админка могли разойтись версиями. */
@@ -51,7 +44,13 @@ export class Api {
     } catch (error) {
       throw this.failed(toFailure(error));
     }
-    return call.result.parse(answer);
+    try {
+      return call.result.parse(answer);
+    } catch (error) {
+      // экран покажет общий текст, а нам важно знать, что версии разошлись
+      reportError(error);
+      throw error;
+    }
   }
 
   /** Снимок. Каждый вызов это запись в журнале просмотров, поэтому ответ храни у себя. */

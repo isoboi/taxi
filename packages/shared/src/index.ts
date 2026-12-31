@@ -4,6 +4,7 @@ export * from './cancellations.js';
 export * from './catalog.js';
 export * from './driver-trips.js';
 export * from './drivers.js';
+export * from './error-report.js';
 export * from './errors.js';
 export * from './live.js';
 export * from './matching.js';

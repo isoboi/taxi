@@ -1,7 +1,8 @@
 import { signal } from '@angular/core';
 import { messages, format } from '@taxi/i18n';
 import { adminTexts } from '@taxi/i18n/admin';
-import { ApiFailure } from './api';
+import { ApiFailure } from './api-failure';
+import { reportError } from './error-reports';
 
 type Texts = Partial<Record<ApiFailure['code'], string>>;
 
@@ -31,7 +32,7 @@ export class Action {
     try {
       await work();
     } catch (error) {
-      if (!(error instanceof ApiFailure)) console.error(error);
+      reportError(error);
       this.error.set(errorText(error, this.texts));
     } finally {
       this.busy.set(false);

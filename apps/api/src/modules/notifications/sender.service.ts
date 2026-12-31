@@ -1,8 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { redact } from '@taxi/shared';
 import { z } from 'zod';
 import { Clock } from '../../common/clock.js';
 import { PrismaService } from '../../common/prisma.service.js';
-import { redact } from '../../common/redact.js';
 import { SmsService } from '../../common/sms.service.js';
 import { type Notification, Prisma } from '../../generated/prisma/client.js';
 import { type Message, NoticeComposer } from './composer.service.js';

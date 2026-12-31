@@ -18,6 +18,7 @@
 | Redis | 8 | |
 | Zod | 4 | Схемы запросов |
 | Socket.IO | 4 | через `@nestjs/websockets` |
+| Sentry | `@sentry/node`, `@sentry/angular` 11 | только ошибки, без личных данных |
 | sharp | 0.35 | проверка и пересохранение снимков документов |
 | expo-camera, expo-image-picker, expo-image-manipulator, expo-file-system | 58 | съёмка документов водителя, сжатие и удаление снимков |
 | Expo SDK | 58 | React Native 0.88, React 19.3. Пакеты ставить через `npx expo install` |
@@ -313,7 +314,8 @@ COPY --from=build /app/apps/admin/dist/admin/browser /usr/share/nginx/html
 | `TELEGRAM_GATEWAY_TOKEN` | | Код входа |
 | `SMS_API_URL`, `SMS_API_KEY`, `SMS_LOGIN`, `SMS_SENDER` | | OsonSMS: `https://api.osonsms.com`, токен, логин и имя отправителя из договора |
 | `MAP_STYLE_URL` | | Карта |
-| `SENTRY_DSN` | | Ошибки |
+| `SENTRY_DSN` | | Ошибки сервера, см. [15](15-server.md), раздел 6. Пусто: только в журнале |
+| `SENTRY_ADMIN_DSN` | | Ошибки админки. Нужен при сборке боевого `web` |
 | `EXPO_PUBLIC_API_URL` | `http://192.168.x.x:3000` | В приложениях. Адрес компьютера в сети, не `localhost` |
 
 `console` пишет код и сообщения в журнал сервера. С ним можно разрабатывать без договоров с Telegram и SMS. На боевом сервере `console` запрещён: сервер не запустится.

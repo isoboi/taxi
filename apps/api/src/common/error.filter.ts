@@ -1,9 +1,9 @@
 import { type ArgumentsHost, Catch, type ExceptionFilter, Logger } from '@nestjs/common';
 import { messages } from '@taxi/i18n';
-import { type ApiError, ERROR_STATUS, type ErrorCode } from '@taxi/shared';
+import { type ApiError, ERROR_STATUS, type ErrorCode, redact } from '@taxi/shared';
 import { AppError } from './app-error.js';
+import { reportError } from './error-reports.js';
 import type { HttpRequest, HttpResponse } from './http.js';
-import { redact } from './redact.js';
 
 const CODE_BY_STATUS: Partial<Record<number, ErrorCode>> = {
   401: 'UNAUTHORIZED',
@@ -22,9 +22,13 @@ export class ErrorFilter implements ExceptionFilter {
     const response = http.getResponse<HttpResponse>();
     const { status, body } = toApiError(error);
     if (status >= 500) {
-      const { requestId } = http.getRequest<HttpRequest>();
+      const { requestId, method, route } = http.getRequest<HttpRequest>();
       const text = error instanceof Error ? (error.stack ?? error.message) : String(error);
       this.logger.error(redact(`${requestId ?? '-'} ${text}`));
+      reportError(error, {
+        requestId: requestId ?? '-',
+        route: `${method ?? ''} ${route?.path ?? '-'}`,
+      });
     }
     if (response.headersSent) {
       response.end();

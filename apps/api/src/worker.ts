@@ -3,10 +3,11 @@ import './load-env.js';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { ConsoleLogger, Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { redact } from '@taxi/shared';
 import { AppModule } from './app.module.js';
 import { ENV, type Env } from './common/env.js';
+import { reportError, startErrorReports, stopErrorReports } from './common/error-reports.js';
 import { LiveService } from './common/live.service.js';
-import { redact } from './common/redact.js';
 import { CleanupService } from './modules/cleanup/cleanup.service.js';
 import { NotificationSender } from './modules/notifications/sender.service.js';
 import { QuestionsService } from './modules/questions/questions.service.js';
@@ -21,6 +22,7 @@ const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
 
+startErrorReports(process.env.SENTRY_DSN, 'worker');
 const app = await NestFactory.createApplicationContext(AppModule, {
   logger: new ConsoleLogger({ json: process.env.NODE_ENV === 'production' }),
 });
@@ -44,6 +46,7 @@ async function every(ms: number, name: string, job: () => Promise<unknown>): Pro
       await job();
     } catch (error) {
       logger.error(redact(`${name}: ${error instanceof Error ? error.message : String(error)}`));
+      reportError(error, { job: name });
     }
     await sleep(ms, undefined, { signal: stop.signal }).catch(() => undefined);
   }
@@ -73,3 +76,4 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => 
 await Promise.all(jobs);
 live.close();
 await app.close();
+await stopErrorReports();

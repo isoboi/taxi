@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { redact } from '@taxi/shared';
 import { ENV, type Env } from './env.js';
 import { OsonSms } from './oson-sms.js';
-import { redact } from './redact.js';
 
 /** SMS с кодом входа и уведомления. */
 @Injectable()

@@ -1,8 +1,8 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { format, messages } from '@taxi/i18n';
 import type { RequestCode } from '@taxi/shared';
+import { redact } from '@taxi/shared';
 import { ENV, type Env } from '../../common/env.js';
-import { redact } from '../../common/redact.js';
 import { SmsService } from '../../common/sms.service.js';
 import { TelegramGateway } from './telegram-gateway.js';
 

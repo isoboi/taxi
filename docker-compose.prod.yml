@@ -31,6 +31,8 @@ services:
     build:
       context: .
       dockerfile: docker/web.Dockerfile
+      args:
+        SENTRY_ADMIN_DSN: ${SENTRY_ADMIN_DSN:-}
     environment:
       SITE_DOMAIN: ${SITE_DOMAIN:?}
       ADMIN_DOMAIN: ${ADMIN_DOMAIN:?}

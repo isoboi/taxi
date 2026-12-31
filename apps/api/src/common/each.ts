@@ -1,5 +1,6 @@
 import type { Logger } from '@nestjs/common';
-import { redact } from './redact.js';
+import { redact } from '@taxi/shared';
+import { reportError } from './error-reports.js';
 
 /** По очереди. Одна сломанная запись не должна остановить остальные: worker придёт к ней снова. */
 export async function eachSafely<Item extends { id: string }>(
@@ -13,5 +14,6 @@ export async function eachSafely<Item extends { id: string }>(
     } catch (error) {
       const text = error instanceof Error ? error.message : String(error);
       logger.error(redact(`${item.id}: ${text}`));
+      reportError(error, { item: item.id });
     }
 }

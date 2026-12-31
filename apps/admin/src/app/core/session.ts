@@ -4,7 +4,8 @@ import { type CanActivateFn, Router } from '@angular/router';
 import { type StaffRole, type StaffSessionView, staffSessionSchema } from '@taxi/shared';
 import { z } from 'zod';
 import { errorText } from './action';
-import { Api, ApiFailure } from './api';
+import { Api } from './api';
+import { ApiFailure } from './api-failure';
 
 /** Кто вошёл. Права всё равно проверяет сервер, здесь только что показывать. */
 @Injectable({ providedIn: 'root' })

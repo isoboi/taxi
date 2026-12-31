@@ -8,12 +8,12 @@ import type {
   VerifyCode,
   VerifyCodeResult,
 } from '@taxi/shared';
+import { redact } from '@taxi/shared';
 import { AppError } from '../../common/app-error.js';
 import { Clock } from '../../common/clock.js';
 import { IpLimitService } from '../../common/ip-limit.service.js';
 import { LiveService, sessionRoom, userRoom } from '../../common/live.service.js';
 import { PrismaService } from '../../common/prisma.service.js';
-import { redact } from '../../common/redact.js';
 import type { Session } from '../../generated/prisma/client.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { toProfile } from '../users/profile.js';
