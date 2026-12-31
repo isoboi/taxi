@@ -19,6 +19,7 @@ import { PrismaService } from '../../common/prisma.service.js';
 import type { Notification, Prisma } from '../../generated/prisma/client.js';
 import type { Language } from '../../generated/prisma/enums.js';
 import { SettingsService } from '../settings/settings.service.js';
+import { driverTripInclude, groupDeparture, peopleOf, totalOf } from '../trips/driver-trip-view.js';
 import { isNotice, NOTICES, type NoticeName } from './types.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -247,6 +248,21 @@ export class NoticeComposer {
         }),
         until: departsAt ?? request.windowEnd,
       };
+    }
+
+    if (type === 'group_ready') {
+      // точного времени может ещё не быть: считаем, как на экране «Группы»
+      const settings = await this.settings.load();
+      const group = await this.prisma.trip.findUniqueOrThrow({
+        where: { id: trip.id },
+        include: driverTripInclude,
+      });
+      const leavesAt = groupDeparture(group, now, settings);
+      const count = peopleOf(group);
+      if (!leavesAt || count < settings.group_min_people) return 'группу уже не взять';
+      const values = { route, when: when(leavesAt), count, price: somoni(totalOf(group)) };
+      const { title, body } = push.group_ready;
+      return { title, body: format(body, values), until: leavesAt };
     }
 
     if (!departsAt) return 'времени ещё нет';

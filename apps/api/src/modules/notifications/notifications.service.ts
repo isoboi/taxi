@@ -253,6 +253,27 @@ export class NotificationsService {
       },
     ]);
   }
+
+  /** Водитель внутри второй части: по ней ищут сообщения новее, а у другого водителя оно своё. */
+  groupReadyKey = (tripId: string, driverId: string) => `group_ready:${tripId}.${driverId}:push`;
+
+  /** DRV-18 */
+  groupReady(
+    tx: Tx,
+    ready: { tripId: string; driverId: string; userId: string; language: Language },
+  ): Promise<void> {
+    const { tripId, driverId, userId, language } = ready;
+    return this.add(tx, [
+      {
+        type: 'group_ready',
+        channel: 'push',
+        userId,
+        language,
+        params: { tripId, driverId },
+        dedupeKey: this.groupReadyKey(tripId, driverId),
+      },
+    ]);
+  }
 }
 
 function questionNotice({ type, requestId }: Pick<Question, 'type' | 'requestId'>): NoticeName {

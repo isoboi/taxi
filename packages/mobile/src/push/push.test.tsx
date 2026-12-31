@@ -7,6 +7,7 @@ import { Api } from '../api';
 import { AppProvider } from '../app-provider';
 import { AskNotifications } from './ask-notifications';
 import { handleResponse } from './answer';
+import { setUpNotifications } from './device';
 import { NotificationsCard } from './notifications-card';
 import { defineAnswerTask } from './task';
 import { useNotifications } from './use-notifications';
@@ -226,6 +227,14 @@ describe('приложение', () => {
         { identifier: 'yes', buttonTitle: 'Да, еду', options: { opensAppToForeground: false } },
         { identifier: 'no', buttonTitle: 'Не поеду', options: { opensAppToForeground: true } },
       ],
+    ]);
+  });
+
+  it('DRV-18: канал «Новые группы» есть только у водителя', async () => {
+    await setUpNotifications('driver', 'ru');
+    expect(jest.mocked(Notifications.setNotificationChannelAsync).mock.calls.at(-1)).toEqual([
+      'groups',
+      { name: 'Новые группы', importance: 5 },
     ]);
   });
 

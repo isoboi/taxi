@@ -15,6 +15,7 @@ import { createLiveSender } from './modules/realtime/live.adapter.js';
 import { BoardingService } from './modules/trips/boarding.service.js';
 import { NoDriverService } from './modules/trips/no-driver.service.js';
 import { RideConfirmService } from './modules/trips/ride-confirm.service.js';
+import { GroupReadyService } from './modules/trips/group-ready.service.js';
 import { RidersFoundService } from './modules/trips/riders-found.service.js';
 import { TimeOffersService } from './modules/trips/time-offers.service.js';
 import { TripTimersService } from './modules/trips/trip-timers.service.js';
@@ -30,6 +31,7 @@ const app = await NestFactory.createApplicationContext(AppModule, {
 const logger = new Logger('Worker');
 const sender = app.get(NotificationSender);
 const riders = app.get(RidersFoundService);
+const groups = app.get(GroupReadyService);
 const timers = app.get(TripTimersService);
 const confirms = app.get(RideConfirmService);
 const noDriver = app.get(NoDriverService);
@@ -60,6 +62,7 @@ const jobs = [
   }),
   every(MINUTE, 'квитанции', () => sender.checkReceipts()),
   every(MINUTE, 'нашли пассажиров', () => riders.check()),
+  every(MINUTE, 'собранные группы', () => groups.check()),
   every(2 * SECOND, 'удержания', () => timers.releaseHolds()),
   every(MINUTE, 'объединение групп', () => timers.mergeAll()),
   every(15 * SECOND, '«Вы едете?»', () => confirms.askDue()),

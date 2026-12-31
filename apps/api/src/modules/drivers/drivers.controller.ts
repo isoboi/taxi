@@ -16,7 +16,10 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
   type DriverView,
+  type GroupNotices,
   MAX_PHOTO_BYTES,
+  type SetGroupNotice,
+  setGroupNoticeSchema,
   type UploadDocument,
   uploadDocumentSchema,
   type VehicleInput,
@@ -55,6 +58,20 @@ export class DriversController {
   @Get('me')
   me(@CurrentUser() user: AuthUser): Promise<DriverView> {
     return this.drivers.me(user.id);
+  }
+
+  @Get('group-notices')
+  groupNotices(@CurrentUser() user: AuthUser): Promise<GroupNotices> {
+    return this.drivers.groupNotices(user.id);
+  }
+
+  @Put('group-notices/:routeId')
+  setGroupNotice(
+    @CurrentUser() user: AuthUser,
+    @Param('routeId', new ZodValidationPipe(z.uuid().toLowerCase())) routeId: string,
+    @Body(new ZodValidationPipe(setGroupNoticeSchema)) { isOn }: SetGroupNotice,
+  ): Promise<GroupNotices> {
+    return this.drivers.setGroupNotice(user.id, routeId, isOn);
   }
 
   @Post('documents')

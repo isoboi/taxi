@@ -24,6 +24,12 @@ export async function setUpNotifications(
     Notifications.setNotificationChannelAsync('trip', { name: t.trip, importance: DEFAULT }),
     Notifications.setNotificationChannelAsync('quiet', { name: t.quiet, importance: LOW }),
   ]);
+  // пассажиру этот канал в настройках телефона ни к чему
+  if (app === 'driver')
+    await Notifications.setNotificationChannelAsync('groups', {
+      name: t.groups,
+      importance: DEFAULT,
+    });
   for (const type of NOTICES[app])
     await Notifications.setNotificationCategoryAsync(
       type,

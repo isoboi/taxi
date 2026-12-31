@@ -610,6 +610,7 @@
       "skipped": "Стало не нужно"
     },
     "notices": {
+      "group_ready": "Группа собрана",
       "driver_found": "Водитель найден",
       "time_changed": "Время изменилось",
       "trip_full": "Все места заняты",

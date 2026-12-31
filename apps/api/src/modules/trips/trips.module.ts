@@ -19,6 +19,7 @@ import { QuestionDetailsService } from './question-details.service.js';
 import { RequestsController } from './requests.controller.js';
 import { RequestsService } from './requests.service.js';
 import { RideConfirmService } from './ride-confirm.service.js';
+import { GroupReadyService } from './group-ready.service.js';
 import { RidersFoundService } from './riders-found.service.js';
 import { SearchService } from './search.service.js';
 import { SeatsService } from './seats.service.js';
@@ -46,6 +47,7 @@ import { TripsService } from './trips.service.js';
     DriverCarService,
     NoShowsService,
     DriverTripsService,
+    GroupReadyService,
     RidersFoundService,
     RideConfirmService,
     ShortTripService,
@@ -65,6 +67,7 @@ import { TripsService } from './trips.service.js';
     PhoneRequestsService,
     TripsService,
     SeatsService,
+    GroupReadyService,
     RidersFoundService,
     TripTimersService,
     RideConfirmService,

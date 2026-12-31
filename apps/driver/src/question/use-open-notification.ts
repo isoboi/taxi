@@ -15,6 +15,11 @@ export function useOpenNotification(): OpenNotification {
       if (type === 'driver_blocked') router.push('/blocked');
       return;
     }
+    if (type === 'group_ready') {
+      router.dismissTo('/');
+      if (tripId) router.push({ pathname: '/group/[id]', params: { id: tripId } });
+      return;
+    }
     router.dismissTo('/trips');
     // потерянную и переданную другому поездку сервер уже не покажет
     if (!tripId || type === 'trip_lost' || type === 'trip_reassigned') return;

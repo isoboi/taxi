@@ -6,6 +6,7 @@ import { Banner, Button, Card, Header, Row, Screen, Segmented, Txt, useMessages 
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { useDriver } from '../documents/use-driver';
+import { GroupNoticesCard } from './group-notices';
 import { SignOut } from './sign-out';
 
 /** Пока только нужное сейчас. Рейтинг, QR, правила и удаление аккаунта добавит T-609. */
@@ -17,7 +18,8 @@ export function ProfileScreen() {
   const errorText = useErrorText();
   const { language, chooseLanguage } = useLanguage();
   const [failure, setFailure] = useState<unknown>(null);
-  const vehicle = useDriver().view.data?.vehicle;
+  const driver = useDriver().view.data;
+  const vehicle = driver?.vehicle;
   if (session.status !== 'user') return null;
 
   const choose = async (next: Language) => {
@@ -59,6 +61,8 @@ export function ProfileScreen() {
         />
       </Card>
       <NotificationsCard />
+      {/* до одобрения группы закрыты (DRV-1) */}
+      {driver?.status === 'approved' && <GroupNoticesCard />}
       <SignOut />
     </Screen>
   );

@@ -64,6 +64,7 @@ export const settingsSchema = z.object({
   cleanup_after_days: positive,
   track_keep_days: positive,
   riders_found_gap_min: whole,
+  group_ready_per_day: whole,
   quiet_from: timeOfDaySchema,
   quiet_to: timeOfDaySchema,
   dispatcher_phone: z.string().nullable(),

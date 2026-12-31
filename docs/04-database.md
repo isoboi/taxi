@@ -300,6 +300,17 @@ model Driver {
   blocks           DriverBlock[]
   ledger           LedgerEntry[]
   commissionRules  CommissionRule[]
+  mutedRoutes      DriverRouteMute[]
+}
+
+/// DRV-18: маршруты, о группах которых водитель просил не писать. Строки нет: пишем
+model DriverRouteMute {
+  driverId String @db.Uuid
+  routeId  String @db.Uuid
+  driver   Driver @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  route    Route  @relation(fields: [routeId], references: [id], onDelete: Cascade)
+
+  @@id([driverId, routeId])
 }
 
 model DriverDocument {
@@ -380,6 +391,7 @@ model Route {
   trips           Trip[]
   requests        Request[]
   commissionRules CommissionRule[]
+  mutedBy         DriverRouteMute[]
 
   @@unique([fromCityId, toCityId])
 }

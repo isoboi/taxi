@@ -114,6 +114,13 @@ export const driverViewSchema = z.object({
 });
 export type DriverView = z.infer<typeof driverViewSchema>;
 
+/** GET /driver/group-notices. DRV-18: о группах этих маршрутов не пишем. */
+export const groupNoticesSchema = z.object({ mutedRouteIds: z.array(z.uuid()) });
+export type GroupNotices = z.infer<typeof groupNoticesSchema>;
+/** PUT /driver/group-notices/{routeId} */
+export const setGroupNoticeSchema = z.object({ isOn: z.boolean() });
+export type SetGroupNotice = z.infer<typeof setGroupNoticeSchema>;
+
 /**
  * POST /admin/drivers/{id}/decision. documents и plate: что модератор видел на экране.
  * Водитель успел прислать другое: DOCUMENTS_CHANGED, нужно посмотреть заново.

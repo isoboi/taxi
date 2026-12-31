@@ -395,4 +395,9 @@ it('нажатие на уведомление открывает то, о чё�
   expect(opened({ type: 'driver_blocked' }, null)).toEqual(['/blocked']);
   expect(opened({ type: 'driver_unblocked' }, null)).toEqual([]);
   expect(mockRouter.dismissTo).toHaveBeenLastCalledWith('/');
+  // DRV-18
+  expect(opened({ type: 'group_ready', tripId: TRIP }, null)).toEqual([
+    { pathname: '/group/[id]', params: { id: TRIP } },
+  ]);
+  expect(mockRouter.dismissTo).toHaveBeenLastCalledWith('/');
 });

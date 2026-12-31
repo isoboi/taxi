@@ -237,7 +237,7 @@ model Staff {
   failedAttempts     Int       @default(0)
   lockedUntil        DateTime? @db.Timestamptz(3)
 
-  heldSeats TripSeat[]     @relation("HeldByStaff")
+  heldSeats TripSeat[]       @relation("HeldByStaff")
   sessions  StaffSession[]
   attention AttentionOwner[]
 }
@@ -275,6 +275,17 @@ model Driver {
   blocks           DriverBlock[]
   ledger           LedgerEntry[]
   commissionRules  CommissionRule[]
+  mutedRoutes      DriverRouteMute[]
+}
+
+/// DRV-18: маршруты, о группах которых водитель просил не писать. Строки нет: пишем
+model DriverRouteMute {
+  driverId String @db.Uuid
+  routeId  String @db.Uuid
+  driver   Driver @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  route    Route  @relation(fields: [routeId], references: [id], onDelete: Cascade)
+
+  @@id([driverId, routeId])
 }
 
 model DriverDocument {
@@ -340,21 +351,22 @@ model MeetingPlace {
 }
 
 model Route {
-  id              String           @id @default(uuid(7)) @db.Uuid
-  fromCityId      String           @db.Uuid
-  toCityId        String           @db.Uuid
+  id              String            @id @default(uuid(7)) @db.Uuid
+  fromCityId      String            @db.Uuid
+  toCityId        String            @db.Uuid
   priceBack       Int
   priceFront      Int
   surcharge       Int
   distanceKm      Int
   durationMin     Int
   polyline        String?
-  isActive        Boolean          @default(true)
-  fromCity        City             @relation("FromCity", fields: [fromCityId], references: [id])
-  toCity          City             @relation("ToCity", fields: [toCityId], references: [id])
+  isActive        Boolean           @default(true)
+  fromCity        City              @relation("FromCity", fields: [fromCityId], references: [id])
+  toCity          City              @relation("ToCity", fields: [toCityId], references: [id])
   trips           Trip[]
   requests        Request[]
   commissionRules CommissionRule[]
+  mutedBy         DriverRouteMute[]
 
   @@unique([fromCityId, toCityId])
 }

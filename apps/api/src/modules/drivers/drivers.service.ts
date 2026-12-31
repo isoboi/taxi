@@ -3,6 +3,7 @@ import {
   type AdminDriver,
   type AdminDriversPage,
   type AdminDriversQuery,
+  type GroupNotices,
   DOCUMENT_TYPES,
   type DocumentType,
   type DriverDecision,
@@ -313,6 +314,25 @@ export class DriversService {
     if (code) throw new AppError(code);
     if (day && !isValidOn(driver, day)) throw new AppError('DOCUMENT_EXPIRED', { date: day });
     return driver;
+  }
+
+  /** DRV-18. Анкеты ещё нет: выключать нечего. */
+  async groupNotices(userId: string): Promise<GroupNotices> {
+    const rows = await this.prisma.driverRouteMute.findMany({ where: { driver: { userId } } });
+    return { mutedRouteIds: rows.map(({ routeId }) => routeId) };
+  }
+
+  async setGroupNotice(userId: string, routeId: string, isOn: boolean): Promise<GroupNotices> {
+    const driver = await this.prisma.driver.findUnique({ where: { userId } });
+    if (!driver) throw new AppError('DRIVER_NOT_APPROVED');
+    const mute = { driverId: driver.id, routeId };
+    if (isOn) await this.prisma.driverRouteMute.deleteMany({ where: mute });
+    else {
+      if (!(await this.prisma.route.findUnique({ where: { id: routeId } })))
+        throw new AppError('NOT_FOUND');
+      await this.prisma.driverRouteMute.createMany({ data: mute, skipDuplicates: true });
+    }
+    return this.groupNotices(userId);
   }
 
   async adminList(query: AdminDriversQuery): Promise<AdminDriversPage> {

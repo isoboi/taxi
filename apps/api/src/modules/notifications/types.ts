@@ -2,7 +2,7 @@
 interface NoticeType {
   app: 'passenger' | 'driver';
   /** Канал Android: приложение создаёт их с такими же именами. */
-  channelId: 'important' | 'trip';
+  channelId: 'important' | 'trip' | 'groups';
   /** Ночью без звука: quiet_from, quiet_to. */
   isQuietAtNight: boolean;
   /** Push не дошёл: отправляем SMS. */
@@ -86,6 +86,7 @@ export const NOTICES = {
   },
   passenger_left: { app: 'driver', channelId: 'trip', isQuietAtNight: false, hasSms: false },
   seat_taken: { app: 'driver', channelId: 'trip', isQuietAtNight: true, hasSms: false },
+  group_ready: { app: 'driver', channelId: 'groups', isQuietAtNight: true, hasSms: false },
   riders_found: { app: 'driver', channelId: 'trip', isQuietAtNight: true, hasSms: false },
   document_result: { app: 'driver', channelId: 'important', isQuietAtNight: false, hasSms: true },
 } as const satisfies Record<string, NoticeType>;

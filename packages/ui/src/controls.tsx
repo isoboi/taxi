@@ -1,5 +1,5 @@
 import { radius, size, space } from '@taxi/tokens';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, Switch, View } from 'react-native';
 import { format } from '@taxi/i18n';
 import { IconButton } from './icon-button';
 import { Icon } from './icons';
@@ -96,6 +96,35 @@ export function Choices<Value extends string>({
           </Pressable>
         );
       })}
+    </View>
+  );
+}
+
+interface ToggleProps {
+  label: string;
+  value: boolean;
+  disabled?: boolean;
+  onChange: (value: boolean) => void;
+}
+
+/** Включить или выключить: название слева, переключатель справа. */
+export function Toggle({ label, value, disabled = false, onChange }: ToggleProps) {
+  const colors = useColors();
+  return (
+    <View style={styles.toggle}>
+      <View style={styles.toggleLabel}>
+        <Txt>{label}</Txt>
+      </View>
+      <Switch
+        accessibilityRole="switch"
+        accessibilityLabel={label}
+        accessibilityState={{ checked: value, disabled }}
+        value={value}
+        disabled={disabled}
+        onValueChange={onChange}
+        trackColor={{ true: colors.selected, false: colors.seatLine }}
+        thumbColor={colors.card}
+      />
     </View>
   );
 }
@@ -223,6 +252,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.md,
     paddingVertical: space.sm,
   },
+  toggle: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: size.touch },
+  toggleLabel: { flex: 1 },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   stepperValue: { flex: 1 },
   stars: { flexDirection: 'row' },

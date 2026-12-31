@@ -158,6 +158,8 @@ REST для действий, WebSocket для обновлений. Схемы 
 
 | Метод | Что делает |
 |---|---|
+| `GET /driver/group-notices` | `{ mutedRouteIds }`: о группах каких маршрутов водитель просил не писать (`DRV-18`) |
+| `PUT /driver/group-notices/{routeId}` | `{ isOn }` → то же. Повтор ничего не меняет |
 | `GET /driver/me` | Анкета (`driverViewSchema`): статус, причина, все шесть документов, машина, `hasQr`, `blockedUntil`, `closedBy` (что мешает брать поездки, `null`: ничего). Баланс добавит этап 6 |
 | `POST /driver/documents` | `multipart`: файл `file` до 10 МБ, `type`, `number?`, `expiresAt` (`DOC-3`) → анкета |
 | `GET /driver/documents/{id}/file` | Свой снимок, JPEG |

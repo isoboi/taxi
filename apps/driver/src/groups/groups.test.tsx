@@ -383,6 +383,36 @@ describe('вкладки', () => {
   });
 });
 
+it('DRV-18: маршрут в профиле выключается, отказ сервера виден', async () => {
+  const PUT = `PUT /driver/group-notices/${id(1)}`;
+  server.answers['GET /driver/me'] = {
+    status: 'approved',
+    reason: null,
+    documents: [],
+    vehicle: null,
+    hasQr: false,
+    blockedUntil: null,
+    closedBy: null,
+  };
+  server.answers['GET /driver/group-notices'] = { mutedRouteIds: [] };
+  server.answers[PUT] = { mutedRouteIds: [id(1)] };
+  await show(<ProfileScreen />);
+  const toggle = () => screen.getByLabelText('Худжанд — Душанбе');
+  const isOn = () => (toggle().props.accessibilityState as { checked: boolean }).checked;
+  await screen.findByLabelText('Худжанд — Душанбе');
+  expect(isOn()).toBe(true);
+  await fireEvent(toggle(), 'valueChange', false);
+  await settle();
+  expect(server.sent(PUT)[0]?.body).toEqual({ isOn: false });
+  expect(isOn()).toBe(false);
+
+  server.answers[PUT] = new Refusal('INTERNAL');
+  await fireEvent(toggle(), 'valueChange', true);
+  await settle();
+  expect(isOn()).toBe(false);
+  expect(screen.getByText('Попробуйте ещё раз')).toBeTruthy();
+});
+
 it('профиль: язык меняется на экране и на сервере', async () => {
   server.answers['PATCH /me'] = {
     id: id(9),
