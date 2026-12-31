@@ -96,6 +96,7 @@ const trip = (part: Partial<DriverTrip> = {}): DriverTrip => ({
       window: { start: at('11:00'), end: at('13:00') },
       name: 'Мадина',
       phone: '+992900000001',
+      canReview: false,
     },
   ],
   ...part,

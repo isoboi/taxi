@@ -97,8 +97,8 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `POST /questions/{id}/answer-by-key` | Без входа. `{ key, answer }` → `{ id, answer }`, кнопка в уведомлении. `key` приходит в самом уведомлении, подходит только к этому вопросу. Чужой ключ: `FORBIDDEN`, остальное как у `/answer` |
 | `GET /trips/{id}/track?line=` | Где машина и когда приедем (`SAFE-5`), для экрана 8. `position`: последнее место и время, `null` до «Едем» и после завершения. `line=true`: добавить линию дороги, её хватит спросить один раз. Не едет в этой машине: `NOT_FOUND` |
 | `POST /trips/{id}/share` | → `{ url }`, у всех попутчиков одинаковая (`SAFE-6`). Водителя нет: `TRIP_CHANGED`. Поездка закончилась: `TRIP_CLOSED` |
-| `POST /trips/{id}/reviews` | `{ targetId, stars, tags, comment }` |
-| `POST /trips/{id}/complaints` | `{ text }` |
+| `POST /trips/{id}/reviews` | `{ stars, tags?, comment? }` → 204, оценка водителю. `tags`: `careful`, `on_time`, `clean_car`, `polite`. Вторая оценка первую не меняет (`REV-5`). Не завершена: `TRIP_CHANGED`, прошло `review_days`: `TRIP_CLOSED`. Показывать ли звёзды, говорит `canReview` в заявке |
+| `POST /trips/{id}/complaints` | `{ text }` → `{ id }`, и водителю тоже (`REV-6`). Тот же текст ещё раз: прежняя жалоба |
 | `POST /sos` | `{ tripId?, lat?, lng? }` → `{ id }`, и водителю тоже. Непонятное место или чужая поездка не ошибка: сигнал всё равно принят (`SAFE-7`). Нет ответа: отправлять снова, второго случая не будет |
 
 ### `POST /requests`
@@ -186,6 +186,7 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `POST /driver/trips/{id}/start` | `{ at }`. Отмечены не все: `TRIP_CHANGED` |
 | `POST /driver/trips/{id}/locations` | `{ points: [{ lat, lng, at }] }`, до 500 точек → `204`. Повтор не задваивает, после завершения тоже можно. «Едем» ещё не дошло: `TRIP_CHANGED`, прислать снова после него. Отменена: `TRIP_CLOSED` |
 | `POST /driver/trips/{id}/complete` | `{ at, payments: [{ requestId, method }] }`, `method`: `cash`, `qr` |
+| `POST /driver/trips/{id}/reviews` | `{ allGood: true }` или `{ riders: [{ requestId, stars, comment? }] }` → 204 (`REV-4`). Ошибки как у оценки водителя. Кого ещё можно оценить, говорит `canReview` у пассажира в поездке |
 | `GET /driver/balance` | Остаток и история. При ставке 0% ответ `{ enabled: false }` |
 
 `at` это время на телефоне. Действия без сети приходят позже, сервер хранит и время телефона, и время получения (`BOARD-9`).
@@ -226,7 +227,7 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `POST /admin/questions/{id}/answer` | диспетчер, админ. `{ answer: yes \| no \| keep }`, `CONF-7`. `keep`: не дозвонились, место оставляем. Можно и после срока. У «не вижу машину» другие ответы: `no` неявка, `excused` не засчитывать (`BOARD-12`) |
 | `POST /admin/requests/{id}/release` | диспетчер, админ |
 | `POST /admin/no-shows/{id}/remove` | диспетчер, админ. `{ reason }` → 204, `CANC-14`. `id` покажет карточка поездки |
-| `GET /admin/drivers?status=&search=`, `GET /admin/drivers/{id}` | все. `status=waiting`: есть что решать, давние сверху. Диспетчеру `documents: null` |
+| `GET /admin/drivers?status=&search=`, `GET /admin/drivers/{id}` | все. `status=waiting`: есть что решать, давние сверху. `status=low_rating`: рейтинг ниже порога (`REV-3`). Диспетчеру `documents: null` |
 | `POST /admin/drivers/{id}/decision` | модератор, админ. `driverDecisionSchema`: `approve`, `needs_photo` или `reject`, плюс что было на экране |
 | `POST /admin/drivers/{id}/reopen` | диспетчер, админ. Разрешить подать документы снова (`DOC-5`) |
 | `GET /admin/files/{key}` | модератор, админ. Каждый просмотр в журнал |
@@ -240,7 +241,8 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `GET /admin/ledger`, `POST /admin/ledger/correction` | админ |
 | `GET /admin/sos?status=&cursor=&limit=` | диспетчер, админ. Новые сверху, `status`: `open`, `in_work`, `resolved`. Взять и отпустить: `/admin/attention/sos/{id}/take` |
 | `PATCH /admin/sos/{id}` | диспетчер, админ. `{ resolution }`: решён, текст обязателен. Уже решён: в ответе первое решение |
-| `GET,PATCH /admin/complaints` | диспетчер, админ |
+| `GET /admin/complaints?status=&cursor=&limit=` | диспетчер, админ. Как у SOS |
+| `PATCH /admin/complaints/{id}` | диспетчер, админ. `{ status: 'in_work' }` взять, `{ status: 'open' }` отпустить (`ATT-2`), `{ status: 'resolved', resolution }` решить |
 | `GET,PATCH /admin/settings` | админ |
 | `GET,POST,PATCH /admin/staff`, `POST /admin/staff/{id}/reset` | админ. Для выключения и сброса обязательна `reason`, она в журнале. Временный пароль приходит один раз, `Idempotency-Key` не принимаем: он сохранил бы пароль |
 | `GET /admin/audit?staffId=&action=&entity=&entityId=&from=&to=` | админ |

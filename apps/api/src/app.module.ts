@@ -11,6 +11,7 @@ import { CleanupModule } from './modules/cleanup/cleanup.module.js';
 import { DriversModule } from './modules/drivers/drivers.module.js';
 import { QuestionsModule } from './modules/questions/questions.module.js';
 import { RealtimeModule } from './modules/realtime/realtime.module.js';
+import { ReviewsModule } from './modules/reviews/reviews.module.js';
 import { SafetyModule } from './modules/safety/safety.module.js';
 import { SettingsModule } from './modules/settings/settings.module.js';
 import { TrackingModule } from './modules/tracking/tracking.module.js';
@@ -30,6 +31,7 @@ import { UsersModule } from './modules/users/users.module.js';
     QuestionsModule,
     TrackingModule,
     SafetyModule,
+    ReviewsModule,
     CleanupModule,
     RealtimeModule,
   ],

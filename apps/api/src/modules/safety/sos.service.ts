@@ -7,24 +7,32 @@ import { alertDuty } from '../../common/error-reports.js';
 import { lockUser } from '../../common/locks.js';
 import { PrismaService } from '../../common/prisma.service.js';
 import type { Prisma, Staff } from '../../generated/prisma/client.js';
-import { toRouteEnd } from '../catalog/route-end.js';
 import { SettingsService } from '../settings/settings.service.js';
+import {
+  assigneesOf,
+  caseTripInclude,
+  releaseCase,
+  resolveCase,
+  takeCase,
+  toCaseTrip,
+} from './cases.js';
 
 type Tx = Prisma.TransactionClient;
 
 const include = {
   user: true,
-  trip: {
-    include: {
-      route: { include: { fromCity: true, toCity: true } },
-      fromPlace: true,
-      toPlace: true,
-      driver: { include: { user: true } },
-      vehicle: true,
-    },
-  },
+  trip: { include: caseTripInclude },
 } satisfies Prisma.SosEventInclude;
 type SosRow = Prisma.SosEventGetPayload<{ include: typeof include }>;
+
+const NO_TRIP = {
+  tripId: null,
+  from: null,
+  to: null,
+  departsAt: null,
+  driver: null,
+  plate: null,
+};
 
 /** SAFE-1, SAFE-7. */
 @Injectable()
@@ -77,25 +85,14 @@ export class SosService implements OnModuleInit {
 
   /** ATT-2 */
   async take(tx: Tx, id: string, staffId: string): Promise<AttentionTaken & { isNew: boolean }> {
-    const { count } = await tx.sosEvent.updateMany({
-      where: { id, status: 'open' },
-      data: { status: 'in_work', assigneeId: staffId },
-    });
-    const row = await tx.sosEvent.findUnique({ where: { id } });
-    if (!row || row.status === 'resolved') throw new AppError('NOT_FOUND');
-    const names = await this.names([row], tx);
-    return { assignee: names(row), isNew: count > 0 };
+    const isNew = await takeCase(tx.sosEvent, id, staffId);
+    const row = await tx.sosEvent.findUniqueOrThrow({ where: { id } });
+    return { assignee: (await assigneesOf([row], tx))(row), isNew };
   }
 
   /** ATT-2. Ответ: был ли у случая ответственный. */
-  async release(tx: Tx, id: string, staff: Pick<Staff, 'id' | 'role'>): Promise<boolean> {
-    const { count } = await tx.sosEvent.updateMany({
-      where: { id, status: 'in_work', ...(staff.role !== 'admin' && { assigneeId: staff.id }) },
-      data: { status: 'open', assigneeId: null },
-    });
-    if (count === 0 && (await tx.sosEvent.count({ where: { id, status: 'in_work' } })) > 0)
-      throw new AppError('FORBIDDEN');
-    return count > 0;
+  release(tx: Tx, id: string, staff: Pick<Staff, 'id' | 'role'>): Promise<boolean> {
+    return releaseCase(tx.sosEvent, id, staff);
   }
 
   /** isNew: решили именно сейчас. Повтор не меняет первое решение. */
@@ -105,14 +102,11 @@ export class SosService implements OnModuleInit {
     staffId: string,
     resolution: string,
   ): Promise<{ entry: SosEntry; isNew: boolean }> {
-    const { count } = await tx.sosEvent.updateMany({
-      where: { id, status: { not: 'resolved' } },
-      data: { status: 'resolved', resolution, assigneeId: staffId },
-    });
+    const isNew = await resolveCase(tx.sosEvent, id, staffId, resolution);
     const row = await tx.sosEvent.findUnique({ where: { id }, include });
     const [entry] = row ? await this.toEntries([row], tx) : [];
     if (!entry) throw new AppError('NOT_FOUND');
-    return { entry, isNew: count > 0 };
+    return { entry, isNew };
   }
 
   /** SAFE-8: сигнал сохранился, но его никто не увидел. */
@@ -147,36 +141,20 @@ export class SosService implements OnModuleInit {
   }
 
   private async toEntries(rows: SosRow[], tx: Tx = this.prisma): Promise<SosEntry[]> {
-    const names = await this.names(rows, tx);
+    const assignee = await assigneesOf(rows, tx);
     return rows.map((row) => {
       const { id, trip, user, lat, lng, status, resolution } = row;
-      const driver = trip?.driver;
       return {
         type: 'sos',
         id,
-        assignee: names(row),
+        assignee: assignee(row),
         createdAt: row.createdAt.toISOString(),
         position: lat !== null && lng !== null ? { lat, lng } : null,
-        person: { name: user.name, phone: user.phone, isDriver: driver?.userId === user.id },
-        tripId: trip?.id ?? null,
-        from: trip && toRouteEnd(trip.route.fromCity, trip.fromPlace),
-        to: trip && toRouteEnd(trip.route.toCity, trip.toPlace),
-        departsAt: trip?.departsAt?.toISOString() ?? null,
-        driver: driver ? { id: driver.id, name: driver.user.name, phone: driver.user.phone } : null,
-        plate: trip?.vehicle?.plate ?? null,
+        person: { name: user.name, phone: user.phone, isDriver: trip?.driver?.userId === user.id },
+        ...(trip ? toCaseTrip(trip) : NO_TRIP),
         status,
         resolution,
       };
     });
-  }
-
-  private async names(rows: { assigneeId: string | null }[], tx: Tx) {
-    const ids = rows.flatMap(({ assigneeId }) => assigneeId ?? []);
-    const staff = await tx.staff.findMany({
-      where: { id: { in: ids } },
-      select: { id: true, name: true },
-    });
-    return ({ assigneeId }: { assigneeId: string | null }) =>
-      staff.find(({ id }) => id === assigneeId) ?? null;
   }
 }

@@ -19,6 +19,7 @@ import { lockDriver, lockUser } from '../../common/locks.js';
 import { PrismaService } from '../../common/prisma.service.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { SettingsService } from '../settings/settings.service.js';
 import {
   adminInclude,
   blockedUntil,
@@ -63,6 +64,7 @@ export class DriversService {
     private readonly prisma: PrismaService,
     private readonly clock: Clock,
     private readonly notifications: NotificationsService,
+    private readonly settings: SettingsService,
   ) {}
 
   async me(userId: string): Promise<DriverView> {
@@ -317,11 +319,23 @@ export class DriversService {
     const { status, search, cursor, limit } = query;
     const digits = search?.replace(/\D/g, '');
     const plate = plateSchema.safeParse(search);
+    const { rating_check_below, rating_min_reviews } = await this.settings.load();
+    // REV-2: по одной-двум оценкам не судим
+    const lowRating = {
+      rating: { lt: rating_check_below },
+      reviews: { gte: rating_min_reviews },
+    };
     const rows = await this.prisma.driver.findMany({
       where: {
         user: { deletedAt: null },
         AND: [
-          status === 'waiting' ? WAITING : status ? { status } : {},
+          status === 'waiting'
+            ? WAITING
+            : status === 'low_rating'
+              ? lowRating
+              : status
+                ? { status }
+                : {},
           search
             ? {
                 OR: [

@@ -130,9 +130,12 @@ export const driverDecisionSchema = z.discriminatedUnion('decision', [
 ]);
 export type DriverDecision = z.infer<typeof driverDecisionSchema>;
 
-/** GET /admin/drivers. waiting: модератору есть что решать, давние анкеты сверху. */
+/**
+ * GET /admin/drivers. waiting: модератору есть что решать, давние анкеты сверху.
+ * low_rating: рейтинг ниже порога (REV-3).
+ */
 export const adminDriversQuerySchema = z.object({
-  status: z.enum(['waiting', ...verificationStatusSchema.options]).optional(),
+  status: z.enum(['waiting', 'low_rating', ...verificationStatusSchema.options]).optional(),
   /** Имя, телефон или номер машины. */
   search: z.string().trim().max(50).optional(),
   cursor: z.uuid().optional(),

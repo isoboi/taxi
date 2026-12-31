@@ -243,6 +243,7 @@ describe('Ехать ли с тремя', () => {
       window: { start: DEPARTS, end: DEPARTS },
       name: 'Мадина',
       phone: '+992900000001',
+      canReview: false,
     };
     server.answers[`GET /driver/trips/${TRIP}`] = { ...trip, people: 3, riders: [rider] };
     server.answers['GET /questions'] = { items: [short()] };

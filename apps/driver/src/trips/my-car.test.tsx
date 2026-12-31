@@ -64,6 +64,7 @@ const madina: DriverTrip['riders'][number] = {
   window: { start: at('11:00'), end: at('13:00') },
   name: 'Мадина',
   phone: '+992900000001',
+  canReview: false,
 };
 const car = (part: Partial<DriverTrip> = {}): DriverTrip => ({
   id: CAR,

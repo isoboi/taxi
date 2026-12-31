@@ -15,6 +15,7 @@ export interface AuditRecord {
     | 'NoShow'
     | 'Request'
     | 'SosEvent'
+    | 'Complaint'
     | 'City'
     | 'Route'
     | 'MeetingPlace';

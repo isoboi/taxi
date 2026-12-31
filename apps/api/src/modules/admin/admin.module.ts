@@ -4,6 +4,7 @@ import { CatalogModule } from '../catalog/catalog.module.js';
 import { DriversModule } from '../drivers/drivers.module.js';
 import { FilesModule } from '../files/files.module.js';
 import { QuestionsModule } from '../questions/questions.module.js';
+import { ReviewsModule } from '../reviews/reviews.module.js';
 import { SafetyModule } from '../safety/safety.module.js';
 import { TripsModule } from '../trips/trips.module.js';
 import { AdminAttentionController } from './admin-attention.controller.js';
@@ -23,6 +24,7 @@ import { AdminStaffController } from './admin-staff.controller.js';
     CatalogModule,
     DriversModule,
     FilesModule,
+    ReviewsModule,
     SafetyModule,
     TripsModule,
     QuestionsModule,

@@ -11,6 +11,7 @@ export * from './matching.js';
 export * from './pricing.js';
 export * from './questions.js';
 export * from './requests.js';
+export * from './reviews.js';
 export * from './safety.js';
 export * from './settings.js';
 export * from './staff.js';

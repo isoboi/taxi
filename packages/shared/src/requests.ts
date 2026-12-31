@@ -82,6 +82,8 @@ export const requestViewSchema = z.object({
       phone: z.string().nullable(),
     })
     .nullable(),
+  /** REV-1: водителя ещё можно оценить. */
+  canReview: z.boolean(),
 });
 export type RequestView = z.infer<typeof requestViewSchema>;
 

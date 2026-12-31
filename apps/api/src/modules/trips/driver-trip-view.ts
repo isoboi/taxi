@@ -14,6 +14,7 @@ import {
 } from '@taxi/shared';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { toRouteEnd } from '../catalog/route-end.js';
+import { canReviewTrip } from '../reviews/review-time.js';
 import { areContactsVisible } from './contacts.js';
 import {
   dayOf,
@@ -32,6 +33,7 @@ export const driverTripInclude = {
   fromPlace: true,
   toPlace: true,
   seats: { orderBy: { seatNo: 'asc' } },
+  reviews: { select: { targetId: true } },
   requests: {
     where: { status: { notIn: ['cancelled_by_passenger', 'cancelled_by_service'] } },
     orderBy: { createdAt: 'asc' },
@@ -197,6 +199,11 @@ export function toDriverTrip(trip: DriverTripRow, now: Date, settings: Settings)
       window: toRiderWindow(rider),
       name: rider.riderName,
       phone: areContactsVisible(trip, now, settings) ? rider.riderPhone : null,
+      canReview:
+        rider.userId !== null &&
+        rider.status === 'completed' &&
+        canReviewTrip(trip, now, settings) &&
+        !trip.reviews.some(({ targetId }) => targetId === rider.userId),
     })),
   };
 }

@@ -23,7 +23,7 @@ export type StaffAnswer = z.infer<typeof staffAnswerSchema>;
 
 /** ATT-2. null: случай пока ничей. */
 const assigneeSchema = z.object({ id: z.uuid(), name: z.string() }).nullable();
-const needsHelp = z.object({
+export const needsHelp = z.object({
   /** Вместе с type это номер случая: по нему его берут. */
   id: z.uuid(),
   assignee: assigneeSchema,
@@ -31,7 +31,11 @@ const needsHelp = z.object({
   from: routeEndSchema,
   to: routeEndSchema,
 });
-const driver = z.object({ id: z.uuid(), name: z.string(), phone: z.string().nullable() });
+export const driverContactSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  phone: z.string().nullable(),
+});
 /** Пассажир и водитель говорят разное (BOARD-4). */
 const inCar = needsHelp.extend({
   questionId: z.uuid(),
@@ -39,7 +43,7 @@ const inCar = needsHelp.extend({
   departsAt: instant,
   riderName: z.string(),
   riderPhone: z.string(),
-  driver,
+  driver: driverContactSchema,
 });
 /** SAFE-1. SOS принимаем и без поездки, поэтому здесь почти всё может быть null. */
 export const sosCaseSchema = needsHelp.extend({
@@ -52,7 +56,7 @@ export const sosCaseSchema = needsHelp.extend({
   /** Где человек нажал кнопку. null: телефон места не знал. */
   position: pointSchema.nullable(),
   person: z.object({ name: z.string(), phone: z.string().nullable(), isDriver: z.boolean() }),
-  driver: driver.nullable(),
+  driver: driverContactSchema.nullable(),
   plate: z.string().nullable(),
 });
 /** GET /admin/attention. Самое срочное сверху. */
@@ -93,7 +97,7 @@ export const attentionSchema = z.object({
       needsHelp.extend({
         type: z.literal('driver_document'),
         departsAt: instant,
-        driver,
+        driver: driverContactSchema,
         /** Сколько пассажиров останется без машины. */
         people: z.int(),
       }),
@@ -105,7 +109,7 @@ export const attentionSchema = z.object({
       needsHelp.extend({
         type: z.literal('trip_not_completed'),
         departsAt: instant,
-        driver,
+        driver: driverContactSchema,
         people: z.int(),
       }),
     ]),

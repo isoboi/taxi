@@ -1,5 +1,6 @@
 import { CAR_SEATS, type RequestView, type SeatNo, type Settings } from '@taxi/shared';
 import type { Prisma, Trip, TripSeat } from '../../generated/prisma/client.js';
+import { canReviewTrip } from '../reviews/review-time.js';
 import { areContactsVisible } from './contacts.js';
 import { earliestDeparture, toMinute } from './minutes.js';
 import { isWithoutDriver } from './statuses.js';
@@ -11,6 +12,7 @@ export const requestInclude = {
     include: {
       ...tripInclude,
       driver: { include: { user: { select: { name: true, phone: true } } } },
+      reviews: { select: { authorId: true } },
     },
   },
 } satisfies Prisma.RequestInclude;
@@ -80,5 +82,10 @@ export function toRequestView(
     short: toShort(row),
     trip: trip && toTripView(trip, userId, now, settings),
     car: toCar(row, now, settings),
+    canReview:
+      row.status === 'completed' &&
+      trip !== null &&
+      canReviewTrip(trip, now, settings) &&
+      !trip.reviews.some(({ authorId }) => authorId === userId),
   };
 }

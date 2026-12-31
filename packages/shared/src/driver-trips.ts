@@ -163,6 +163,8 @@ export const driverTripSchema = z.object({
       name: z.string(),
       /** SAFE-3. null: поездка давно закончилась. */
       phone: z.string().nullable(),
+      /** REV-1: пассажира ещё можно оценить. Записан по звонку без аккаунта: нельзя. */
+      canReview: z.boolean(),
     }),
   ),
 });

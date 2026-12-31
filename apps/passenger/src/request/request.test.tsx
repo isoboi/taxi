@@ -70,6 +70,7 @@ const request = (part: Partial<RequestView> = {}): RequestView => ({
   isShownToDrivers: false,
   short: null,
   car: null,
+  canReview: false,
   trip: trip(),
   ...part,
 });

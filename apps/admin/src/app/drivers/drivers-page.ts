@@ -24,7 +24,7 @@ const REFRESH_MS = 30_000;
 /** Запрос уходит, когда перестали печатать. */
 const TYPING_MS = 300;
 
-const statusSchema = z.enum(['waiting', 'all', ...verificationStatusSchema.options]);
+const statusSchema = z.enum(['waiting', 'low_rating', 'all', ...verificationStatusSchema.options]);
 const filtersSchema = z.object({
   status: statusSchema.optional().catch(undefined),
   search: z.string().max(50).optional().catch(undefined),
