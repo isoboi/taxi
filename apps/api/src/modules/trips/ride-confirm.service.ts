@@ -277,6 +277,8 @@ export class RideConfirmService implements OnModuleInit {
       const { user, isForOther } = request;
       return {
         type: 'passenger_silent' as const,
+        id,
+        assignee: null,
         questionId: id,
         requestId: request.id,
         tripId: trip.id,

@@ -95,6 +95,8 @@ export const staffAccessSchema = z.object({ staff: staffSchema, temporaryPasswor
 export type StaffAccess = z.infer<typeof staffAccessSchema>;
 
 export const auditActionSchema = z.enum([
+  'attention.release',
+  'attention.take',
   'auth.login',
   'auth.locked',
   'auth.password',

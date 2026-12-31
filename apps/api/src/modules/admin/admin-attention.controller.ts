@@ -1,20 +1,31 @@
-import { Body, Controller, Get, HttpCode, Param, Post } from '@nestjs/common';
-import { type Answered, type Attention, type StaffAnswer, staffAnswerSchema } from '@taxi/shared';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post } from '@nestjs/common';
+import {
+  type Answered,
+  type Attention,
+  type AttentionTaken,
+  type AttentionType,
+  attentionTypeSchema,
+  type StaffAnswer,
+  staffAnswerSchema,
+  type Summary,
+} from '@taxi/shared';
 import { z } from 'zod';
 import { AuditService } from '../../common/audit.service.js';
 import { IdempotencyService, OptionalIdempotencyKey } from '../../common/idempotency.js';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe.js';
+import type { Prisma } from '../../generated/prisma/client.js';
 import { CurrentStaff, Roles } from '../auth/auth.guard.js';
 import type { AuthStaff } from '../auth/staff-sessions.service.js';
 import { QuestionsService } from '../questions/questions.service.js';
-import { NoDriverService } from '../trips/no-driver.service.js';
-import { RideConfirmService } from '../trips/ride-confirm.service.js';
+import { AttentionService } from '../trips/attention.service.js';
+
+const idParam = new ZodValidationPipe(z.uuid().toLowerCase());
+const typeParam = new ZodValidationPipe(attentionTypeSchema);
 
 @Controller('admin')
 export class AdminAttentionController {
   constructor(
-    private readonly confirms: RideConfirmService,
-    private readonly noDriver: NoDriverService,
+    private readonly cases: AttentionService,
     private readonly questions: QuestionsService,
     private readonly idempotency: IdempotencyService,
     private readonly audit: AuditService,
@@ -22,12 +33,48 @@ export class AdminAttentionController {
 
   @Get('attention')
   @Roles('dispatcher', 'moderator', 'admin')
-  async attention(): Promise<Attention> {
-    const found = await Promise.all([this.noDriver.attention(), this.confirms.attention()]);
-    const until = (one: Attention['items'][number]) =>
-      one.type === 'no_driver' ? one.until : one.departsAt;
-    // время в ISO одной длины: порядок строк это порядок времени
-    return { items: found.flat().sort((a, b) => (until(a) < until(b) ? -1 : 1)) };
+  attention(): Promise<Attention> {
+    return this.cases.list();
+  }
+
+  @Get('summary')
+  @Roles('dispatcher', 'moderator', 'admin')
+  summary(): Promise<Summary> {
+    return this.cases.summary();
+  }
+
+  /** ATT-2 */
+  @Post('attention/:type/:id/take')
+  @HttpCode(200)
+  @Roles('dispatcher', 'admin')
+  take(
+    @CurrentStaff() { staff }: AuthStaff,
+    @OptionalIdempotencyKey() key: string | undefined,
+    @Param('type', typeParam) type: AttentionType,
+    @Param('id', idParam) id: string,
+  ): Promise<AttentionTaken> {
+    const operation = `POST /admin/attention/${type}/${id}/take`;
+    return this.idempotency.run({ key, actorId: staff.id, operation, body: null }, async (tx) => {
+      const { assignee, isNew } = await this.cases.take(tx, type, id, staff.id);
+      if (isNew) await this.log(tx, staff.id, 'attention.take', type, id);
+      return { assignee };
+    });
+  }
+
+  @Delete('attention/:type/:id/take')
+  @HttpCode(204)
+  @Roles('dispatcher', 'admin')
+  release(
+    @CurrentStaff() { staff }: AuthStaff,
+    @OptionalIdempotencyKey() key: string | undefined,
+    @Param('type', typeParam) type: AttentionType,
+    @Param('id', idParam) id: string,
+  ): Promise<void> {
+    const operation = `DELETE /admin/attention/${type}/${id}/take`;
+    return this.idempotency.run({ key, actorId: staff.id, operation, body: null }, async (tx) => {
+      if (await this.cases.release(tx, type, id, staff))
+        await this.log(tx, staff.id, 'attention.release', type, id);
+    });
   }
 
   @Post('questions/:id/answer')
@@ -36,7 +83,7 @@ export class AdminAttentionController {
   answer(
     @CurrentStaff() { staff }: AuthStaff,
     @OptionalIdempotencyKey() key: string | undefined,
-    @Param('id', new ZodValidationPipe(z.uuid().toLowerCase())) id: string,
+    @Param('id', idParam) id: string,
     @Body(new ZodValidationPipe(staffAnswerSchema)) body: StaffAnswer,
   ): Promise<Answered> {
     const operation = `POST /admin/questions/${id}/answer`;
@@ -52,5 +99,16 @@ export class AdminAttentionController {
       });
       return result;
     });
+  }
+
+  private log(
+    tx: Prisma.TransactionClient,
+    staffId: string,
+    action: 'attention.take' | 'attention.release',
+    type: AttentionType,
+    id: string,
+  ): Promise<void> {
+    const entityId = `${type}:${id}`;
+    return this.audit.write(tx, { staffId, action, entity: 'Attention', entityId });
   }
 }

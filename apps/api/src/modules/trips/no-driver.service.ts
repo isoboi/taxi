@@ -249,6 +249,8 @@ export class NoDriverService implements OnModuleInit {
       if (!isUrgent && !isTimeToAsk(until, now, settings, before)) return [];
       return {
         type: 'no_driver' as const,
+        id,
+        assignee: null,
         tripId: id,
         from: toRouteEnd(route.fromCity, trip.fromPlace),
         to: toRouteEnd(route.toCity, trip.toPlace),

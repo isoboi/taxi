@@ -239,6 +239,7 @@ model Staff {
 
   heldSeats TripSeat[]     @relation("HeldByStaff")
   sessions  StaffSession[]
+  attention AttentionOwner[]
 }
 
 model StaffSession {
@@ -647,6 +648,18 @@ model Complaint {
   author     User       @relation(fields: [authorId], references: [id])
 
   @@index([status, createdAt])
+}
+
+/// Кто взял случай из «Требует внимания» (ATT-2). Сам случай каждый раз находим по поездкам
+model AttentionOwner {
+  type    String
+  /// Номер вопроса или поездки
+  caseId  String   @db.Uuid
+  staffId String   @db.Uuid
+  takenAt DateTime @default(now()) @db.Timestamptz(3)
+  staff   Staff    @relation(fields: [staffId], references: [id])
+
+  @@id([type, caseId])
 }
 
 model SosEvent {

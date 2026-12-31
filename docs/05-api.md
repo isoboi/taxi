@@ -212,8 +212,9 @@ REST для действий, WebSocket для обновлений. Схемы 
 
 | Метод | Права |
 |---|---|
-| `GET /admin/summary` | все. Будет в T-408 |
-| `GET /admin/attention` | все. `passenger_silent`: промолчал на «Вы едете?». `no_driver`: нужен водитель, срочные сразу (`NODRV-1`, `NODRV-3`). Остальное добавит T-408 |
+| `GET /admin/summary` | все. `summarySchema`: сегодня и завтра, четыре числа (`ATT-3`) |
+| `GET /admin/attention` | все. `passenger_silent`: промолчал на «Вы едете?». `no_driver`: нужен водитель, срочные сразу (`NODRV-1`, `NODRV-3`). `driver_document`: в день поездки документ водителя уже не действует (`DOC-1`), какой именно, не пишем. У каждого `id` и `assignee`. Остальные случаи добавят T-501, T-502, T-503 |
+| `POST /admin/attention/{type}/{id}/take`, `DELETE …/take` | диспетчер, админ. «Беру»: ответ `{ assignee }`, успел другой: в ответе он. «Отпустить»: 204, чужой случай `FORBIDDEN` (`ATT-2`) |
 | `POST /admin/requests/search` | диспетчер, админ. `staffSearchSchema`: маршрут, день, время, сдвиг, места, можно телефон. Ответ: `items` на это время, `later` позже (`TIME-16`), с именами пассажиров. `passenger`: имя в аккаунте и `restrictedUntil` (`CALL-2`) |
 | `POST /admin/requests` | диспетчер, админ. `Idempotency-Key` обязателен. `car: 'trip'`: места уже держит этот сотрудник, ошибки как у `take`. `car: 'new'`: как `POST /requests` (`CALL-5`). Ответ: места, сумма, время, сколько людей в машине. SMS уходит сама |
 | `POST /admin/trips/{id}/hold`, `DELETE /admin/trips/{id}/hold` | диспетчер, админ. Место держит сотрудник, ответы как у `/trips/{id}/hold` |

@@ -11,6 +11,7 @@ export interface AuditRecord {
     | 'Driver'
     | 'DriverDocument'
     | 'Question'
+    | 'Attention'
     | 'NoShow'
     | 'Request'
     | 'City'

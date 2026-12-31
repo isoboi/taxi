@@ -56,6 +56,14 @@ const hasValid = (driver: DriverRow, type: DocumentType, now: Date) =>
 export const isValidOn = (driver: DriverRow, day: string) =>
   DOCUMENT_TYPES.every((type) => hasValidOn(driver, type, day));
 
+/** DOC-1: документ был принят, но к этому дню его срок выйдет. Сменил машину: это DOC-4, не срок. */
+export const isExpiredBy = (driver: DriverRow, day: string) =>
+  DOCUMENT_TYPES.some(
+    (type) =>
+      !hasValidOn(driver, type, day) &&
+      relevant(driver, type).some(({ status }) => status === 'approved'),
+  );
+
 /** Можно ли с этим снимком идти на проверку. null: можно. */
 export function problemOf(driver: DriverRow, type: DocumentType, now: Date): string | null {
   const one = latest(driver, type);

@@ -20,7 +20,12 @@ export type Answered = z.infer<typeof answeredSchema>;
 export const staffAnswerSchema = z.object({ answer: z.enum(['yes', 'no', 'keep']) });
 export type StaffAnswer = z.infer<typeof staffAnswerSchema>;
 
+/** ATT-2. null: случай пока ничей. */
+const assigneeSchema = z.object({ id: z.uuid(), name: z.string() }).nullable();
 const needsHelp = z.object({
+  /** Вместе с type это номер случая: по нему его берут. */
+  id: z.uuid(),
+  assignee: assigneeSchema,
   tripId: z.uuid(),
   from: routeEndSchema,
   to: routeEndSchema,
@@ -58,10 +63,40 @@ export const attentionSchema = z.object({
           }),
         ),
       }),
+      /** DOC-1: в день поездки документ водителя уже не действует. */
+      needsHelp.extend({
+        type: z.literal('driver_document'),
+        departsAt: instant,
+        driver: z.object({ id: z.uuid(), name: z.string(), phone: z.string().nullable() }),
+        /** Сколько пассажиров останется без машины. */
+        people: z.int(),
+      }),
     ]),
   ),
 });
 export type Attention = z.infer<typeof attentionSchema>;
+export const attentionTypeSchema = z.enum(['passenger_silent', 'no_driver', 'driver_document']);
+export type AttentionType = z.infer<typeof attentionTypeSchema>;
+/** POST /admin/attention/{type}/{id}/take. Если успел другой, здесь он. */
+export const attentionTakenSchema = z.object({ assignee: assigneeSchema });
+export type AttentionTaken = z.infer<typeof attentionTakenSchema>;
+
+/** GET /admin/summary: сегодня и завтра. */
+export const summarySchema = z.object({
+  days: z.array(
+    z.object({
+      date: z.iso.date(),
+      /** С водителем, вместе с завершёнными. */
+      trips: z.int(),
+      /** ATT-3: человек пока один. */
+      alone: z.int(),
+      /** ATT-3: двое и больше, водителя нет. */
+      groups: z.int(),
+      freeDrivers: z.int(),
+    }),
+  ),
+});
+export type Summary = z.infer<typeof summarySchema>;
 
 export const questionTypeSchema = z.enum([
   'ride_confirm',
