@@ -13,6 +13,12 @@ export interface Section {
 /** Готовые разделы. Отсюда и меню, и адреса, и права: новый раздел добавляют одной записью. */
 export const SECTIONS: readonly Section[] = [
   {
+    path: '',
+    title: adminTexts.summary.title,
+    roles: ['dispatcher', 'moderator', 'admin'],
+    load: () => import('./summary/summary-page').then((file) => file.SummaryPage),
+  },
+  {
     path: 'dispatcher',
     title: adminTexts.dispatcher.title,
     roles: ['dispatcher', 'admin'],
@@ -23,6 +29,12 @@ export const SECTIONS: readonly Section[] = [
     title: adminTexts.drivers.title,
     roles: ['dispatcher', 'moderator', 'admin'],
     load: () => import('./drivers/drivers-page').then((file) => file.DriversPage),
+  },
+  {
+    path: 'drivers/blocks',
+    title: adminTexts.blocks.title,
+    roles: ['dispatcher', 'moderator', 'admin'],
+    load: () => import('./drivers/blocks-page').then((file) => file.BlocksPage),
   },
   {
     path: 'catalog/routes',

@@ -48,11 +48,11 @@ import { urlFilters } from '../core/url-filters';
 import { Column, DataTable } from '../ui/data-table';
 import { Load } from '../ui/load';
 import { momentText } from '../ui/moment';
+import { refreshEvery } from '../ui/refresh';
 import { fitText, leaveText, priceText, toPhone } from './dispatcher-texts';
 import { SeatHold } from './seat-hold';
 import { SeatPicker } from './seat-picker';
 
-const REFRESH_MS = 30_000;
 const NEW = 'new';
 
 // имени и телефона в адресе быть не должно
@@ -467,14 +467,11 @@ export class DispatcherPage {
   });
 
   constructor() {
-    const timer = setInterval(() => {
+    refreshEvery(() => {
       // пока ждём ответ о месте, старый список затёр бы новый
       if (!this.picking.busy() && !this.saving.busy()) this.list.reload();
-    }, REFRESH_MS);
-    inject(DestroyRef).onDestroy(() => {
-      clearInterval(timer);
-      this.hold.stop();
     });
+    inject(DestroyRef).onDestroy(() => this.hold.stop());
     // имя из аккаунта подставляем, но записанное вручную не трогаем. Телефон исправили: чужое имя убираем
     let filled = '';
     effect(() => {

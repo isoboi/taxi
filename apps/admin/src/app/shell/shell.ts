@@ -17,6 +17,7 @@ import { sectionsFor } from '../sections';
           <a
             [routerLink]="'/' + section.path"
             routerLinkActive="active"
+            [routerLinkActiveOptions]="{ exact: section.path === '' }"
             ariaCurrentWhenActive="page"
             >{{ section.title }}</a
           >

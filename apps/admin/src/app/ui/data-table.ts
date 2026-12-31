@@ -74,6 +74,9 @@ export class Column<Row> {
     table {
       background: transparent;
     }
+    td {
+      padding-block: 8px;
+    }
     .empty {
       padding: 32px 16px;
       text-align: center;
