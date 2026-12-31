@@ -16,8 +16,8 @@ export type AnswerByKey = z.infer<typeof answerByKeySchema>;
 export const answeredSchema = z.object({ id: z.uuid(), answer: z.string() });
 export type Answered = z.infer<typeof answeredSchema>;
 
-/** CONF-7. keep: не дозвонились, но место оставляем. */
-export const staffAnswerSchema = z.object({ answer: z.enum(['yes', 'no', 'keep']) });
+/** CONF-7. keep: не дозвонились, но место оставляем. excused: неявку не засчитываем (BOARD-4). */
+export const staffAnswerSchema = z.object({ answer: z.enum(['yes', 'no', 'keep', 'excused']) });
 export type StaffAnswer = z.infer<typeof staffAnswerSchema>;
 
 /** ATT-2. null: случай пока ничей. */
@@ -29,6 +29,16 @@ const needsHelp = z.object({
   tripId: z.uuid(),
   from: routeEndSchema,
   to: routeEndSchema,
+});
+const driver = z.object({ id: z.uuid(), name: z.string(), phone: z.string().nullable() });
+/** Пассажир и водитель говорят разное (BOARD-4). */
+const inCar = needsHelp.extend({
+  questionId: z.uuid(),
+  requestId: z.uuid(),
+  departsAt: instant,
+  riderName: z.string(),
+  riderPhone: z.string(),
+  driver,
 });
 /** GET /admin/attention. Самое срочное сверху. */
 export const attentionSchema = z.object({
@@ -67,15 +77,33 @@ export const attentionSchema = z.object({
       needsHelp.extend({
         type: z.literal('driver_document'),
         departsAt: instant,
-        driver: z.object({ id: z.uuid(), name: z.string(), phone: z.string().nullable() }),
+        driver,
         /** Сколько пассажиров останется без машины. */
+        people: z.int(),
+      }),
+      /** BOARD-4: на стоянке, но машину не видит. Неявку решает диспетчер. */
+      inCar.extend({ type: z.literal('passenger_waiting') }),
+      /** BOARD-4: «Да, я в машине», а водитель отметил «Не пришёл». */
+      inCar.extend({ type: z.literal('in_car_dispute') }),
+      /** BOARD-11: давно должны были приехать, а поездка не завершена. */
+      needsHelp.extend({
+        type: z.literal('trip_not_completed'),
+        departsAt: instant,
+        driver,
         people: z.int(),
       }),
     ]),
   ),
 });
 export type Attention = z.infer<typeof attentionSchema>;
-export const attentionTypeSchema = z.enum(['passenger_silent', 'no_driver', 'driver_document']);
+export const attentionTypeSchema = z.enum([
+  'passenger_silent',
+  'no_driver',
+  'driver_document',
+  'passenger_waiting',
+  'in_car_dispute',
+  'trip_not_completed',
+]);
 export type AttentionType = z.infer<typeof attentionTypeSchema>;
 /** POST /admin/attention/{type}/{id}/take. Если успел другой, здесь он. */
 export const attentionTakenSchema = z.object({ assignee: assigneeSchema });

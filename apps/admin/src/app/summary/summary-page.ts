@@ -128,6 +128,18 @@ import { type Case, caseRoute, caseTime, caseTitle, contacts } from './case-text
                   </button>
                 }
               }
+              @if (canAct() && one.type === 'passenger_waiting') {
+                <button
+                  matButton="outlined"
+                  [disabled]="action.busy()"
+                  (click)="answer(one, 'excused')"
+                >
+                  {{ t.excused }}
+                </button>
+                <button matButton [disabled]="action.busy()" (click)="answer(one, 'no')">
+                  {{ t.missed }}
+                </button>
+              }
             </ng-template>
           </app-data-table>
         }
@@ -251,8 +263,11 @@ export class SummaryPage {
     return this.change(() => this.api.call('DELETE', this.path(one), { result: z.null() }));
   }
 
-  /** CONF-7. Человек мог успеть ответить сам: тогда действует его ответ. */
-  protected answer(one: Case & { type: 'passenger_silent' }, answer: StaffAnswer['answer']) {
+  /** CONF-7, BOARD-4. Человек мог успеть ответить сам: тогда действует его ответ. */
+  protected answer(
+    one: Case & { type: 'passenger_silent' | 'passenger_waiting' },
+    answer: StaffAnswer['answer'],
+  ) {
     return this.change(async () => {
       const done = await this.api.call('POST', `/questions/${one.questionId}/answer`, {
         body: { answer },

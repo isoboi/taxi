@@ -37,7 +37,14 @@ export function contacts(one: Case): Contact[] {
     }
     case 'no_driver':
       return one.riders.map(({ name, phone, seats }) => ({ name, phone, note: seatsText(seats) }));
+    case 'passenger_waiting':
+    case 'in_car_dispute':
+      return [
+        { name: one.riderName, phone: one.riderPhone, note: t.rider },
+        { ...one.driver, note: t.driver },
+      ];
     case 'driver_document':
+    case 'trip_not_completed':
       return [{ ...one.driver, note: format(t.driverOf, { count: one.people }) }];
   }
 }

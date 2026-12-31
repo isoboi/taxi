@@ -305,9 +305,9 @@ describe('переходы', () => {
     expect(arrows(TripStatus, canMoveTrip)).toEqual([
       'gathering → full, assigned, cancelled',
       'full → gathering, assigned, cancelled',
-      'assigned → gathering, full, confirmed, cancelled',
-      'confirmed → gathering, full, boarding, cancelled',
-      'boarding → in_progress, cancelled',
+      'assigned → gathering, full, confirmed, completed, cancelled',
+      'confirmed → gathering, full, boarding, completed, cancelled',
+      'boarding → in_progress, completed, cancelled',
       'in_progress → completed',
       'completed →',
       'cancelled →',
@@ -316,7 +316,7 @@ describe('переходы', () => {
 
   it('заявка: BOARD-4 возвращает «не пришёл» в «едет», остальные конечные', () => {
     const list = arrows(RequestStatus, canMoveRequest);
-    expect(list).toContain('no_show → onboard');
+    expect(list).toContain('no_show → onboard, completed');
     for (const end of ['completed', 'cancelled_by_passenger', 'cancelled_by_service'])
       expect(list).toContain(`${end} →`);
   });

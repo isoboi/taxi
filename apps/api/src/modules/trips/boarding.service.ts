@@ -1,5 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import {
+  type Attention,
   type Board,
   CAR_SEATS,
   type CompleteTrip,
@@ -10,22 +11,40 @@ import {
 } from '@taxi/shared';
 import { AppError } from '../../common/app-error.js';
 import { Clock } from '../../common/clock.js';
+import { eachSafely } from '../../common/each.js';
+import { LiveService } from '../../common/live.service.js';
+import { PrismaService } from '../../common/prisma.service.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import type { TripStatus } from '../../generated/prisma/enums.js';
+import { toRouteEnd } from '../catalog/route-end.js';
 import { NotificationsService, riderSelect } from '../notifications/notifications.service.js';
 import { QuestionsService } from '../questions/questions.service.js';
 import { SettingsService } from '../settings/settings.service.js';
-import { type DriverTripRow, hasOwnPeople, toDriverTrip } from './driver-trip-view.js';
+import {
+  driverTripInclude,
+  type DriverTripRow,
+  hasOwnPeople,
+  peopleOf,
+  toDriverTrip,
+} from './driver-trip-view.js';
 import { DriverTripsService } from './driver-trips.service.js';
+import { InCarService } from './in-car.service.js';
 import { MINUTE_MS } from './minutes.js';
-import { NoShowsService } from './no-shows.service.js';
 import { FREE, VACATED } from './seat-state.js';
-import { WAITING } from './statuses.js';
+import { ACTIVE, WAITING } from './statuses.js';
 import { TripsService } from './trips.service.js';
 
 type Tx = Prisma.TransactionClient;
 type Rider = DriverTripRow['requests'][number];
 
+/** Водитель есть, поездка не закончилась. */
+const WITH_DRIVER = [
+  'assigned',
+  'confirmed',
+  'boarding',
+  'in_progress',
+] as const satisfies TripStatus[];
+const isRiding = ({ status }: Rider) => ACTIVE.some((one) => one === status);
 const isWaiting = ({ status }: Rider) => WAITING.some((one) => one === status);
 
 /**
@@ -34,12 +53,16 @@ const isWaiting = ({ status }: Rider) => WAITING.some((one) => one === status);
  */
 @Injectable()
 export class BoardingService {
+  private readonly logger = new Logger('Boarding');
+
   constructor(
+    private readonly prisma: PrismaService,
+    private readonly live: LiveService,
     private readonly clock: Clock,
     private readonly settings: SettingsService,
     private readonly trips: TripsService,
     private readonly driverTrips: DriverTripsService,
-    private readonly noShows: NoShowsService,
+    private readonly inCar: InCarService,
     private readonly questions: QuestionsService,
     private readonly notifications: NotificationsService,
   ) {}
@@ -102,7 +125,7 @@ export class BoardingService {
       data: VACATED,
     });
     // отметил «Не пришёл» по ошибке, человек успел
-    if (rider.status === 'no_show') await this.noShows.forget(tx, requestId);
+    if (rider.status === 'no_show') await this.inCar.found(tx, requestId);
     await this.trips.change(tx, {
       tripId,
       requests: [{ id: requestId, to: 'onboard' }],
@@ -140,7 +163,7 @@ export class BoardingService {
         data: { requestId, at: pressedAt.toISOString() },
       },
     });
-    await this.settleNoShow(tx, tripId, rider);
+    await this.inCar.missed(tx, tripId, rider);
     return this.view(tx, tripId);
   }
 
@@ -232,6 +255,67 @@ export class BoardingService {
     return this.view(tx, tripId);
   }
 
+  /**
+   * BOARD-11: водитель забыл завершить. Кого он не отметил, считаем поехавшими, неявку никому
+   * не ставим. Зовёт worker.
+   */
+  async completeForgotten(): Promise<void> {
+    const { auto_complete_after_min } = await this.settings.load();
+    const due = await this.overdue(auto_complete_after_min);
+    await eachSafely(this.logger, due, ({ id, driverId }) =>
+      this.live.transaction(async (tx) => {
+        if (!driverId) return;
+        await this.trips.lock(tx, id, { driverId });
+        const trip = await this.driverTrips.load(tx, id);
+        // пока ждали, водитель завершил сам
+        if (!WITH_DRIVER.some((one) => one === trip.status)) return;
+        const isSomeone = hasOwnPeople(trip) || trip.requests.some(isRiding);
+        if (isSomeone) return this.finish(tx, trip, this.clock.now(), 'system');
+        // никто не сел или не пришёл: такая поездка не состоялась
+        await this.trips.change(tx, {
+          tripId: id,
+          to: 'cancelled',
+          event: { type: 'nobody_came', actor: 'system' },
+        });
+      }),
+    );
+  }
+
+  /** «Поездка не завершена вовремя»: диспетчер звонит водителю. */
+  async attention(): Promise<Attention['items']> {
+    const { complete_alert_after_min } = await this.settings.load();
+    const trips = await this.overdue(complete_alert_after_min);
+    return trips.flatMap((trip) => {
+      const { id, driver, departsAt } = trip;
+      if (!driver || !departsAt || !(hasOwnPeople(trip) || trip.requests.some(isRiding))) return [];
+      return {
+        type: 'trip_not_completed' as const,
+        id,
+        assignee: null,
+        tripId: id,
+        from: toRouteEnd(trip.route.fromCity, trip.fromPlace),
+        to: toRouteEnd(trip.route.toCity, trip.toPlace),
+        departsAt: departsAt.toISOString(),
+        driver: { id: driver.id, name: driver.user.name, phone: driver.user.phone },
+        people: peopleOf(trip),
+      };
+    });
+  }
+
+  /** Должны были приехать больше afterMin минут назад, а поездка ещё идёт. */
+  private async overdue(afterMin: number) {
+    const limit = this.clock.now().getTime() - afterMin * MINUTE_MS;
+    const trips = await this.prisma.trip.findMany({
+      where: { status: { in: [...WITH_DRIVER] }, departsAt: { lte: new Date(limit) } },
+      include: { ...driverTripInclude, driver: { include: { user: true } } },
+      orderBy: { departsAt: 'asc' },
+    });
+    return trips.filter(
+      ({ departsAt, route }) =>
+        departsAt && departsAt.getTime() + route.durationMin * MINUTE_MS <= limit,
+    );
+  }
+
   private async finish(
     tx: Tx,
     trip: DriverTripRow,
@@ -240,29 +324,15 @@ export class BoardingService {
   ): Promise<void> {
     const { id: tripId, driverId } = trip;
     if (!driverId) throw new Error(`Поездка ${tripId} без водителя`);
-    const onboard = trip.requests.filter(({ status }) => status === 'onboard');
+    const riding = trip.requests.filter(isRiding);
     await this.trips.change(tx, {
       tripId,
       to: 'completed',
       set: { completedAt },
-      requests: onboard.map(({ id }) => ({ id, to: 'completed' })),
+      requests: riding.map(({ id }) => ({ id, to: 'completed' })),
       event: { type: 'completed', actor },
     });
     await tx.driver.update({ where: { id: driverId }, data: { tripsDone: { increment: 1 } } });
-  }
-
-  /** Человек точно не поехал. Не пришёл никто: водителю ехать не с кем, это не его отмена. */
-  private async settleNoShow(tx: Tx, tripId: string, rider: Rider): Promise<void> {
-    const { id: requestId, userId } = rider;
-    await this.noShows.add(tx, { userId, requestId, tripId, isLateCancel: false });
-    const trip = await this.driverTrips.load(tx, tripId);
-    const isEmpty = trip.requests.every(({ status }) => status === 'no_show');
-    if (trip.status !== 'boarding' || !isEmpty || hasOwnPeople(trip)) return;
-    await this.trips.change(tx, {
-      tripId,
-      to: 'cancelled',
-      event: { type: 'nobody_came', actor: 'system' },
-    });
   }
 
   private async lock(tx: Tx, userId: string, tripId: string): Promise<DriverTripRow> {

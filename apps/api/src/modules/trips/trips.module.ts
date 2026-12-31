@@ -9,6 +9,7 @@ import { DriverCancelService } from './driver-cancel.service.js';
 import { DriverCarService } from './driver-car.service.js';
 import { DriverTripsController } from './driver-trips.controller.js';
 import { DriverTripsService } from './driver-trips.service.js';
+import { InCarService } from './in-car.service.js';
 import { MatchingService } from './matching.service.js';
 import { NoShowsService } from './no-shows.service.js';
 import { NoDriverService } from './no-driver.service.js';
@@ -37,6 +38,7 @@ import { TripsService } from './trips.service.js';
     RequestsService,
     PhoneRequestsService,
     BoardingService,
+    InCarService,
     DriverCancelService,
     DriverCarService,
     NoShowsService,
@@ -51,6 +53,7 @@ import { TripsService } from './trips.service.js';
     AttentionService,
   ],
   exports: [
+    BoardingService,
     AttentionService,
     PhoneRequestsService,
     TripsService,

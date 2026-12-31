@@ -26,6 +26,8 @@ export interface QuestionHandler {
   answers: (question: Question) => readonly string[];
   /** Что может записать диспетчер, в том числе когда срок уже вышел (CONF-7). */
   staffAnswers?: (question: Question) => readonly string[];
+  /** После этих ответов последнее слово за диспетчером (BOARD-4). */
+  undecided?: readonly string[];
   /** Поездка изменилась, и отвечать уже не на что. Зовём под блокировкой. */
   isActual: (tx: Tx, question: Question) => Promise<boolean>;
   /** Через сколько минут напомнить тем, кто молчит. */
@@ -119,7 +121,8 @@ export class QuestionsService {
     const handler = this.handler(seen.type);
     requireKnown(handler.staffAnswers?.(seen) ?? [], answer);
     const question = await this.lock(tx, seen);
-    if (question.status === 'answered' && question.answer && question.answer !== KEEP)
+    const undecided = [KEEP, ...(handler.undecided ?? [])];
+    if (question.status === 'answered' && question.answer && !undecided.includes(question.answer))
       return { id, answer: question.answer };
     if (question.status === 'closed' || !(await handler.isActual(tx, question)))
       throw new AppError('QUESTION_CLOSED');

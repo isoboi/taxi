@@ -828,6 +828,7 @@ CREATE TRIGGER ledger_no_change BEFORE UPDATE OR DELETE ON "LedgerEntry"
 | `confirmed` | `boarding` | Водитель открыл посадку |
 | `boarding` | `in_progress` | «Все в машине, едем» |
 | `in_progress` | `completed` | «Завершить поездку» или автозавершение |
+| `assigned`, `confirmed`, `boarding` | `completed` | Автозавершение: водитель не отметил посадку или выезд (`BOARD-11`) |
 | любой до `in_progress` | `cancelled` | В поездке не осталось заявок (кроме машины водителя, `DRV-13`) или её отменил диспетчер |
 
 После отмены водителем `departsAt` сохраняется: место, время и цена у пассажиров не меняются. `driverId`, `vehicleId`, `commissionRate`, `assignedAt` и `driverConfirmedAt` очищаются.
@@ -843,7 +844,7 @@ CREATE TRIGGER ledger_no_change BEFORE UPDATE OR DELETE ON "LedgerEntry"
 | `onboard` | Водитель отметил «Сел в машину» |
 | `completed` | Поездка завершена |
 | `cancelled_by_passenger`, `cancelled_by_service` | Конечные |
-| `no_show` | Не пришёл. Ответил «Да, я в машине»: снова `onboard` (`BOARD-4`) |
+| `no_show` | Не пришёл. Ответил «Да, я в машине»: снова `onboard`, а если поездка уже завершена, `completed` (`BOARD-4`) |
 
 У каждой активной заявки всегда есть поездка (`tripId`), даже если пассажир пока один.
 

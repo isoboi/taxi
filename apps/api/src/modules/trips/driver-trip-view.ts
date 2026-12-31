@@ -14,6 +14,7 @@ import {
 } from '@taxi/shared';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { toRouteEnd } from '../catalog/route-end.js';
+import { areContactsVisible } from './contacts.js';
 import {
   dayOf,
   dayWindow,
@@ -195,7 +196,7 @@ export function toDriverTrip(trip: DriverTripRow, now: Date, settings: Settings)
       status: rider.status,
       window: toRiderWindow(rider),
       name: rider.riderName,
-      phone: rider.riderPhone,
+      phone: areContactsVisible(trip, now, settings) ? rider.riderPhone : null,
     })),
   };
 }

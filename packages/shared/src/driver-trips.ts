@@ -161,7 +161,8 @@ export const driverTripSchema = z.object({
       status: requestStatusSchema,
       window: windowSchema,
       name: z.string(),
-      phone: z.string(),
+      /** SAFE-3. null: поездка давно закончилась. */
+      phone: z.string().nullable(),
     }),
   ),
 });

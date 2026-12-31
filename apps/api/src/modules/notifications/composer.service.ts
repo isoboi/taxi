@@ -133,7 +133,10 @@ export class NoticeComposer {
       : null;
     // об ушедшем сообщаем как раз потому, что заявки больше нет
     const isGone = type === 'request_released' || type === 'request_closed';
-    if (params.requestId && (!request || (!isGone && !isActive(request.status))))
+    // об этих пишем, только пока стоит отметка «Не пришёл»
+    const isMissed = type === 'in_car' || type === 'passenger_waiting';
+    const isActual = (status: string) => (isMissed ? status === 'no_show' : isActive(status));
+    if (params.requestId && (!request || (!isGone && !isActual(request.status))))
       return 'заявки нет';
     const tripId = params.tripId ?? request?.tripId;
     if (request && request.tripId !== tripId) return 'другая поездка';
@@ -273,6 +276,13 @@ export class NoticeComposer {
       const { title, some, all } = push.passenger_left;
       const body = format(trip.status === 'cancelled' ? all : some, { when: when(departsAt) });
       return { title, body, until };
+    }
+    if (type === 'passenger_waiting') {
+      if (!request) return 'заявки нет';
+      const { title, body, sms } = push.passenger_waiting;
+      const values = { name: request.riderName, phone: request.riderPhone };
+      const until = new Date(now.getTime() + DAY_MS);
+      return { title, body, sms: format(sms, values), until };
     }
     if (type === 'driver_arrived') {
       // без сети «Я подъехал» доходит поздно: машина могла уже уехать
@@ -420,6 +430,7 @@ const QUESTION_NOTICES = [
   'short_surcharge',
   'short_wait',
   'time_offer',
+  'in_car',
 ] as const satisfies NoticeName[];
 const isQuestionNotice = (type: NoticeName): type is (typeof QUESTION_NOTICES)[number] =>
   QUESTION_NOTICES.some((one) => one === type);

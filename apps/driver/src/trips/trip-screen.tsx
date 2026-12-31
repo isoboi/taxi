@@ -138,15 +138,18 @@ function Details({ trip, banner, onRefresh, onBack }: DetailsProps) {
         <Row label={groups.youGet} value={sum(money.driver)} />
       </Card>
       <MeetingPlace from={from} hint={format(groups.arriveBy, { time: clock(arriveBy) })} />
-      {trip.riders.map((rider) => (
+      {trip.riders.map(({ phone, ...rider }) => (
         <Card key={rider.requestId}>
           <RiderLine rider={rider} name={rider.name} />
-          <Button
-            variant="secondary"
-            label={t.call}
-            accessibilityLabel={format(t.callName, { name: rider.name })}
-            onPress={() => callPhone(rider.phone)}
-          />
+          {/* SAFE-3: у давней поездки телефона нет */}
+          {phone && (
+            <Button
+              variant="secondary"
+              label={t.call}
+              accessibilityLabel={format(t.callName, { name: rider.name })}
+              onPress={() => callPhone(phone)}
+            />
+          )}
         </Card>
       ))}
       {isAhead && !isEmpty && (

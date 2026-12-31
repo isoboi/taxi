@@ -45,6 +45,7 @@ export const settingsSchema = z.object({
   departure_round_min: positive,
   offer_gap_min: whole,
   alternatives_max: positive,
+  complete_alert_after_min: positive,
   auto_complete_after_min: positive,
   max_active_requests: positive,
   otp_ttl_min: positive.max(60),

@@ -64,6 +64,8 @@ export const NOTICES = {
     hasSms: true,
   },
   driver_arrived: { app: 'passenger', channelId: 'important', isQuietAtNight: false, hasSms: true },
+  in_car: { app: 'passenger', channelId: 'important', isQuietAtNight: false, hasSms: true },
+  passenger_waiting: { app: 'driver', channelId: 'important', isQuietAtNight: false, hasSms: true },
   trip_lost: { app: 'driver', channelId: 'important', isQuietAtNight: false, hasSms: true },
   driver_blocked: { app: 'driver', channelId: 'important', isQuietAtNight: false, hasSms: true },
   driver_unblocked: { app: 'driver', channelId: 'important', isQuietAtNight: false, hasSms: true },

@@ -13,6 +13,8 @@ import { PrismaService } from '../../common/prisma.service.js';
 import type { Prisma, Staff } from '../../generated/prisma/client.js';
 import { toRouteEnd } from '../catalog/route-end.js';
 import { adminInclude, closedBy, isExpiredBy, isValidOn } from '../drivers/driver-view.js';
+import { BoardingService } from './boarding.service.js';
+import { InCarService } from './in-car.service.js';
 import { dayOf } from './minutes.js';
 import { NoDriverService } from './no-driver.service.js';
 import { RideConfirmService } from './ride-confirm.service.js';
@@ -30,6 +32,8 @@ export class AttentionService {
     private readonly clock: Clock,
     private readonly noDriver: NoDriverService,
     private readonly confirms: RideConfirmService,
+    private readonly inCar: InCarService,
+    private readonly boarding: BoardingService,
   ) {}
 
   async list(): Promise<Attention> {
@@ -132,6 +136,8 @@ export class AttentionService {
       this.noDriver.attention(),
       this.confirms.attention(),
       this.expiredDocuments(),
+      this.inCar.attention(),
+      this.boarding.attention(),
     ]);
     return found.flat();
   }

@@ -85,7 +85,7 @@ SELECT pg_advisory_xact_lock(hashtextextended($1 || ':' || $2, 0)); -- routeId, 
 - Вопросы: `QuestionsService` в `modules/questions`. Модуль, которому нужен вопрос, регистрирует обработчик: какие ответы, что блокировать, что делать после ответа и после срока.
 - Время на ответ считаем от момента, когда спросили, даже если `worker` опоздал. После срока ответ не принимаем: `QUESTION_CLOSED`.
 
-Уже работают все строки таблицы до `time-offer-expire`, `merge-days` и `cleanup`. Код: `ride-confirm.service.ts`, `short-trip.service.ts`, `no-driver.service.ts`, `time-offers.service.ts`. Остальное добавит этап 5.
+Уже работают все строки таблицы, кроме `docs-expiry`. Код: `ride-confirm.service.ts`, `short-trip.service.ts`, `no-driver.service.ts`, `time-offers.service.ts`, `in-car.service.ts`, `boarding.service.ts`.
 
 | Задача | Когда | Что делает |
 |---|---|---|
@@ -102,8 +102,8 @@ SELECT pg_advisory_xact_lock(hashtextextended($1 || ':' || $2, 0)); -- routeId, 
 | `short-trip-ask` | выезд − `confirm_before_min` | 3 из 4: сначала вопрос водителю |
 | `time-offer-expire` | + `time_offer_min` | Заявка остаётся в поиске |
 | `in-car-expire` | + `in_car_answer_min` | Неявка остаётся |
-| `trip-auto-complete` | ожидаемое прибытие + `auto_complete_after_min` | Завершает, сообщает диспетчеру |
-| `contacts-hide` | завершение + `contacts_visible_hours` | Скрывает телефоны (проверяется и при каждом ответе API) |
+| `trip-auto-complete` | ожидаемое прибытие + `auto_complete_after_min` | Завершает (`BOARD-11`). Диспетчер видит случай раньше, через `complete_alert_after_min` |
+| `contacts-hide` | завершение + `contacts_visible_hours` | Скрывает телефоны. Отдельной задачи нет: срок проверяется при каждом ответе API |
 | `docs-expiry` | каждый день в 09:00 | Напоминания по `doc_remind_days`, закрытие новых поездок |
 | `merge-days` | раз в минуту | Объединяет группы дней, где есть хотя бы две открытые поездки |
 | `cleanup` | раз в час | Удаляет старые `OtpCode` и `IdempotencyKey` |

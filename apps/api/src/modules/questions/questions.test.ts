@@ -35,6 +35,8 @@ beforeAll(async () => {
     done.push(text);
     return Promise.resolve();
   };
+  // проверяем сами вопросы, а не «Вы в машине?»: вместо него простой обработчик
+  (Reflect.get(questions, 'handlers') as Map<string, unknown>).delete('in_car');
   questions.register('in_car', {
     answers: () => ['yes', 'no'],
     view: () => Promise.reject(new Error('экрана нет')),

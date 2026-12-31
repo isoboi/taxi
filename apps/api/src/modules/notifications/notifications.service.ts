@@ -131,6 +131,26 @@ export class NotificationsService {
     ]);
   }
 
+  /** BOARD-4: человек на стоянке, а водитель отметил «Не пришёл». SMS всегда: дело срочное. */
+  async passengerWaiting(
+    tx: Tx,
+    { tripId, requestId, driverId }: { tripId: string; requestId: string; driverId: string },
+  ): Promise<void> {
+    const { user } = await tx.driver.findUniqueOrThrow({
+      where: { id: driverId },
+      select: { user: true },
+    });
+    const type = 'passenger_waiting';
+    const base = { type, language: user.language, params: { tripId, requestId } } as const;
+    const key = `${type}:${requestId}:${tripId}`;
+    await this.add(tx, [
+      { ...base, channel: 'push', userId: user.id, dedupeKey: `${key}:push` },
+      ...(user.phone
+        ? [{ ...base, channel: 'sms' as const, phone: user.phone, dedupeKey: `${key}:sms` }]
+        : []),
+    ]);
+  }
+
   /** CANC-6 */
   async passengerRestricted(tx: Tx, userId: string): Promise<void> {
     const { language } = await tx.user.findUniqueOrThrow({ where: { id: userId } });
@@ -236,6 +256,7 @@ function questionNotice({ type, requestId }: Pick<Question, 'type' | 'requestId'
     case 'wait_longer':
       return 'short_wait';
     case 'no_driver_choice':
+    case 'in_car':
     case 'time_offer':
       return type;
     default:

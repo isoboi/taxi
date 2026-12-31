@@ -5,9 +5,10 @@ import type { RequestStatus, TripStatus } from '../../generated/prisma/enums.js'
 const TRIP: Record<TripStatus, readonly TripStatus[]> = {
   gathering: ['full', 'assigned', 'cancelled'],
   full: ['gathering', 'assigned', 'cancelled'],
-  assigned: ['confirmed', 'gathering', 'full', 'cancelled'],
-  confirmed: ['boarding', 'gathering', 'full', 'cancelled'],
-  boarding: ['in_progress', 'cancelled'],
+  // completed без посадки и выезда: водитель забыл их отметить, поездку закрыл worker (BOARD-11)
+  assigned: ['confirmed', 'gathering', 'full', 'completed', 'cancelled'],
+  confirmed: ['boarding', 'gathering', 'full', 'completed', 'cancelled'],
+  boarding: ['in_progress', 'completed', 'cancelled'],
   in_progress: ['completed'],
   completed: [],
   cancelled: [],
@@ -33,6 +34,7 @@ const REQUEST: Record<RequestStatus, readonly RequestStatus[]> = {
     'grouped',
     'confirmed',
     'onboard',
+    'completed',
     'no_show',
     'cancelled_by_passenger',
     'cancelled_by_service',
@@ -41,13 +43,14 @@ const REQUEST: Record<RequestStatus, readonly RequestStatus[]> = {
     'searching',
     'grouped',
     'onboard',
+    'completed',
     'no_show',
     'cancelled_by_passenger',
     'cancelled_by_service',
   ],
   onboard: ['completed', 'cancelled_by_service'],
-  // BOARD-4: пассажир ответил «Да, я в машине»
-  no_show: ['onboard'],
+  // BOARD-4: пассажир ответил «Да, я в машине», возможно уже после завершения
+  no_show: ['onboard', 'completed'],
   completed: [],
   cancelled_by_passenger: [],
   cancelled_by_service: [],

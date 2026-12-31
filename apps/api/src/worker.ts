@@ -12,6 +12,7 @@ import { CleanupService } from './modules/cleanup/cleanup.service.js';
 import { NotificationSender } from './modules/notifications/sender.service.js';
 import { QuestionsService } from './modules/questions/questions.service.js';
 import { createLiveSender } from './modules/realtime/live.adapter.js';
+import { BoardingService } from './modules/trips/boarding.service.js';
 import { NoDriverService } from './modules/trips/no-driver.service.js';
 import { RideConfirmService } from './modules/trips/ride-confirm.service.js';
 import { RidersFoundService } from './modules/trips/riders-found.service.js';
@@ -32,6 +33,7 @@ const riders = app.get(RidersFoundService);
 const timers = app.get(TripTimersService);
 const confirms = app.get(RideConfirmService);
 const noDriver = app.get(NoDriverService);
+const boarding = app.get(BoardingService);
 const offers = app.get(TimeOffersService);
 const questions = app.get(QuestionsService);
 const cleanup = app.get(CleanupService);
@@ -64,6 +66,7 @@ const jobs = [
   every(15 * SECOND, 'нет водителя', () => noDriver.alertDue()),
   every(15 * SECOND, 'выбор без водителя', () => noDriver.askDue()),
   every(15 * SECOND, 'закрытие заявок', () => noDriver.closeDue()),
+  every(MINUTE, 'автозавершение', () => boarding.completeForgotten()),
   every(MINUTE, 'другое время', () => offers.offerDue()),
   every(2 * SECOND, 'срок вопросов', () => questions.expireDue()),
   every(2 * SECOND, 'напоминания', () => questions.remindDue()),

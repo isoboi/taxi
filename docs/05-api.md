@@ -189,7 +189,7 @@ REST для действий, WebSocket для обновлений. Схемы 
 
 `at` это время на телефоне. Действия без сети приходят позже, сервер хранит и время телефона, и время получения (`BOARD-9`).
 
-Все методы от `arrived` до `complete` отвечают взятой поездкой. Уже сделанное не ошибка: ответ покажет поездку как есть. Поездка закрыта: `TRIP_CLOSED`. Не по порядку: `TRIP_CHANGED`.
+Все методы от `arrived` до `complete` отвечают взятой поездкой. Уже сделанное не ошибка: ответ покажет поездку как есть. Поездка закрыта: `TRIP_CLOSED`. Не по порядку: `TRIP_CHANGED`. После автозавершения `complete` ещё запишет оплату (`BOARD-11`). Телефон пассажира `null`, когда вышел срок `SAFE-3`.
 
 Деньги водителя: `money: { passengers, commissionRate, commission, driver }`. Ставка в сотых долях процента, 800 это 8%. Список групп обновляется по событию `cars.changed`.
 
@@ -215,14 +215,14 @@ REST для действий, WebSocket для обновлений. Схемы 
 | Метод | Права |
 |---|---|
 | `GET /admin/summary` | все. `summarySchema`: сегодня и завтра, четыре числа (`ATT-3`) |
-| `GET /admin/attention` | все. `passenger_silent`: промолчал на «Вы едете?». `no_driver`: нужен водитель, срочные сразу (`NODRV-1`, `NODRV-3`). `driver_document`: в день поездки документ водителя уже не действует (`DOC-1`), какой именно, не пишем. У каждого `id` и `assignee`. Остальные случаи добавят T-501, T-502, T-503 |
+| `GET /admin/attention` | все. `passenger_silent`: промолчал на «Вы едете?». `no_driver`: нужен водитель, срочные сразу (`NODRV-1`, `NODRV-3`). `driver_document`: в день поездки документ водителя уже не действует (`DOC-1`), какой именно, не пишем. `passenger_waiting`: не видит машину. `in_car_dispute`: говорит, что в машине, а отмечен «Не пришёл» (`BOARD-4`). `trip_not_completed`: не завершена вовремя (`BOARD-11`). У каждого `id` и `assignee`. Остальные случаи добавит T-503 |
 | `POST /admin/attention/{type}/{id}/take`, `DELETE …/take` | диспетчер, админ. «Беру»: ответ `{ assignee }`, успел другой: в ответе он. «Отпустить»: 204, чужой случай `FORBIDDEN` (`ATT-2`) |
 | `POST /admin/requests/search` | диспетчер, админ. `staffSearchSchema`: маршрут, день, время, сдвиг, места, можно телефон. Ответ: `items` на это время, `later` позже (`TIME-16`), с именами пассажиров. `passenger`: имя в аккаунте и `restrictedUntil` (`CALL-2`) |
 | `POST /admin/requests` | диспетчер, админ. `Idempotency-Key` обязателен. `car: 'trip'`: места уже держит этот сотрудник, ошибки как у `take`. `car: 'new'`: как `POST /requests` (`CALL-5`). Ответ: места, сумма, время, сколько людей в машине. SMS уходит сама |
 | `POST /admin/trips/{id}/hold`, `DELETE /admin/trips/{id}/hold` | диспетчер, админ. Место держит сотрудник, ответы как у `/trips/{id}/hold` |
 | `GET /admin/trips`, `GET /admin/trips/{id}` | диспетчер, админ |
 | `POST /admin/trips/{id}/assign-driver`, `/cancel` | диспетчер, админ |
-| `POST /admin/questions/{id}/answer` | диспетчер, админ. `{ answer: yes \| no \| keep }`, `CONF-7`. `keep`: не дозвонились, место оставляем. Можно и после срока |
+| `POST /admin/questions/{id}/answer` | диспетчер, админ. `{ answer: yes \| no \| keep }`, `CONF-7`. `keep`: не дозвонились, место оставляем. Можно и после срока. У «не вижу машину» другие ответы: `no` неявка, `excused` не засчитывать (`BOARD-12`) |
 | `POST /admin/requests/{id}/release` | диспетчер, админ |
 | `POST /admin/no-shows/{id}/remove` | диспетчер, админ. `{ reason }` → 204, `CANC-14`. `id` покажет карточка поездки |
 | `GET /admin/drivers?status=&search=`, `GET /admin/drivers/{id}` | все. `status=waiting`: есть что решать, давние сверху. Диспетчеру `documents: null` |

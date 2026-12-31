@@ -53,7 +53,10 @@ const expired: Attention['items'][number] = {
 };
 const day = (date: string, trips: number) => ({ date, trips, alone: 2, groups: 3, freeDrivers: 4 });
 
-const open = async (role: StaffRole = 'dispatcher', items = [silent, urgent, expired]) => {
+const open = async (
+  role: StaffRole = 'dispatcher',
+  items: Attention['items'] = [silent, urgent, expired],
+) => {
   const me = worker(role);
   const server = fakeServer({
     'GET /auth/me': session(me),
@@ -138,4 +141,39 @@ it('модератор только смотрит', async () => {
   const { page } = await open('moderator');
   expect(page.text()).toContain('Мадина');
   for (const name of [t.take, t.yes, t.no, t.keep]) expect(page.has(name)).toBe(false);
+});
+
+it('BOARD-4, BOARD-11: не видит машину: звонить обоим и решить про неявку', async () => {
+  const driver = { id: id(40), name: 'Далер', phone: '+992900000004' };
+  const waiting: Attention['items'][number] = {
+    ...common,
+    type: 'passenger_waiting',
+    id: id(30),
+    questionId: id(30),
+    requestId: id(31),
+    departsAt: '2030-01-10T09:00:00.000Z',
+    riderName: 'Мадина',
+    riderPhone: '+992900000001',
+    driver,
+  };
+  const dispute = { ...waiting, type: 'in_car_dispute' as const, id: id(33), riderName: 'Сабрина' };
+  const forgotten: Attention['items'][number] = {
+    ...common,
+    type: 'trip_not_completed',
+    id: id(22),
+    departsAt: '2030-01-10T03:00:00.000Z',
+    driver: { ...driver, name: 'Карим' },
+    people: 3,
+  };
+  const { server, page } = await open('dispatcher', [waiting, dispute, forgotten]);
+  const calls = [...page.row('Мадина').querySelectorAll('a')].map((one) => one.textContent);
+  expect(calls).toEqual(['+992900000001', '+992900000004']);
+  expect(page.row('Сабрина').textContent).toContain(t.cases.in_car_dispute);
+  expect(page.row('Карим').textContent).toContain(t.todo.trip_not_completed);
+  server.answers[`POST /questions/${id(30)}/answer`] = { id: id(30), answer: 'excused' };
+  await page.click(t.excused);
+  expect(server.sent.find(({ path }) => path.startsWith('/questions'))?.body).toEqual({
+    answer: 'excused',
+  });
+  expect(page.has(t.missed)).toBe(true);
 });
