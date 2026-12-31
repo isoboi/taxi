@@ -22,6 +22,7 @@ import { Api, RepeatKey } from '../core/api';
 import { ApiFailure } from '../core/api-failure';
 import { Session } from '../core/session';
 import { Load } from '../ui/load';
+import { momentText } from '../ui/moment';
 import { askReason } from '../ui/reason-dialog';
 import {
   type AdminDocument,
@@ -31,7 +32,6 @@ import {
   dayText,
   documentName,
   isExpired,
-  momentText,
   phrases,
   waitingDocuments,
 } from './driver-texts';

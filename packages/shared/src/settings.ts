@@ -103,16 +103,21 @@ export const PUBLIC_SETTINGS = {
 } as const satisfies Record<string, keyof Settings>;
 
 type Public = typeof PUBLIC_SETTINGS;
-export type AppConfig = { [Field in keyof Public]: Settings[Public[Field]] };
+export type AppConfig = { [Field in keyof Public]: Settings[Public[Field]] } & {
+  /** Адрес карты из MAP_STYLE_URL. null: карты нет, экраны работают без неё. */
+  mapStyleUrl: string | null;
+};
 
-export const appConfigSchema = z.object(
-  Object.fromEntries(
+export const appConfigSchema = z.object({
+  ...(Object.fromEntries(
     Object.entries(PUBLIC_SETTINGS).map(([field, key]) => [field, settingsSchema.shape[key]]),
-  ) as { [Field in keyof Public]: (typeof settingsSchema.shape)[Public[Field]] },
-);
+  ) as { [Field in keyof Public]: (typeof settingsSchema.shape)[Public[Field]] }),
+  mapStyleUrl: z.url().nullable(),
+});
 
-export function toAppConfig(settings: Settings): AppConfig {
-  return Object.fromEntries(
+export function toAppConfig(settings: Settings, mapStyleUrl: string | null): AppConfig {
+  const fields = Object.fromEntries(
     Object.entries(PUBLIC_SETTINGS).map(([field, key]) => [field, settings[key]]),
-  ) as AppConfig;
+  ) as Omit<AppConfig, 'mapStyleUrl'>;
+  return { ...fields, mapStyleUrl };
 }

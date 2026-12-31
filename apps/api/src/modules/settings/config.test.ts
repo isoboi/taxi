@@ -7,12 +7,13 @@ import type { PrismaClient } from '../../generated/prisma/client.js';
 
 let server: Awaited<ReturnType<typeof startApp>>;
 let prisma: PrismaClient;
+const MAP_STYLE_URL = 'https://map.example/style';
 
 beforeAll(async () => {
   const database = await createDatabase();
   prisma = database.prisma;
   await seed(prisma, { adminPassword: 'тест', withDevData: false, now: new Date(0) });
-  server = await startApp({ DATABASE_URL: database.url });
+  server = await startApp({ DATABASE_URL: database.url, MAP_STYLE_URL });
 });
 afterAll(async () => {
   await server.app.close();
@@ -26,6 +27,7 @@ it('GET /v1/config отдаёт настройки экранов без вхо�
     seatHoldSec: 180,
     dayStart: '04:00',
     dispatcherPhone: null,
+    mapStyleUrl: MAP_STYLE_URL,
     emergencyNumbers: ['112', '102', '103'],
   });
   await prisma.setting.update({ where: { key: 'seat_hold_sec' }, data: { value: 240 } });

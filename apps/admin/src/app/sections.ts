@@ -19,6 +19,24 @@ export const SECTIONS: readonly Section[] = [
     load: () => import('./drivers/drivers-page').then((file) => file.DriversPage),
   },
   {
+    path: 'catalog/routes',
+    title: adminTexts.catalog.routes,
+    roles: ['dispatcher', 'moderator', 'admin'],
+    load: () => import('./catalog/routes-page').then((file) => file.RoutesPage),
+  },
+  {
+    path: 'catalog/prices',
+    title: adminTexts.catalog.prices,
+    roles: ['dispatcher', 'moderator', 'admin'],
+    load: () => import('./catalog/prices-page').then((file) => file.PricesPage),
+  },
+  {
+    path: 'catalog/places',
+    title: adminTexts.catalog.places,
+    roles: ['dispatcher', 'moderator', 'admin'],
+    load: () => import('./catalog/places-page').then((file) => file.PlacesPage),
+  },
+  {
     path: 'staff',
     title: adminTexts.staff.title,
     roles: ['admin'],

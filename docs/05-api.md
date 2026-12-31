@@ -72,7 +72,7 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `GET /me`, `PATCH /me` | Имя, язык |
 | `DELETE /me` | Удаление аккаунта, `REG-5` |
 | `PUT /me/device` | `{ pushToken, platform, pushEnabled }` → `204`. Адрес Expo этого телефона, один на вход. Нет разрешения: `pushToken: null`, `pushEnabled: false`. После выхода адрес удаляется |
-| `GET /config` | Без входа. Настройки для экранов, телефон диспетчера, экстренные номера. Поля в `packages/shared/src/settings.ts`. Версию приложения добавит T-610 |
+| `GET /config` | Без входа. Настройки для экранов, телефон диспетчера, экстренные номера. Поля в `packages/shared/src/settings.ts`. `mapStyleUrl`: адрес карты из `MAP_STYLE_URL` или `null`. Версию приложения добавит T-610 |
 
 ## 3. Пассажир
 

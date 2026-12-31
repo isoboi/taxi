@@ -35,6 +35,7 @@ export const testEnv = {
   OTP_PROVIDER: 'console',
   SMS_PROVIDER: 'console',
   PUSH_PROVIDER: 'console',
+  MAP_STYLE_URL: '',
 };
 
 /** Настоящий сервер на свободном порту: те же адреса, ошибки и CORS, что в main.ts. */

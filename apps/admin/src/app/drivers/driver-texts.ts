@@ -14,16 +14,6 @@ export const documentName = (type: DocumentType): string => messages.ru.document
 /** «2031-01-05» → «05.01.2031» */
 export const dayText = (day: string): string => day.split('-').reverse().join('.');
 
-const moment = new Intl.DateTimeFormat('ru', {
-  timeZone: 'Asia/Dushanbe',
-  day: '2-digit',
-  month: '2-digit',
-  year: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit',
-});
-export const momentText = (at: string): string => moment.format(new Date(at));
-
 /** DOC-3: последний день ещё действует. */
 export const isExpired = (day: string | null, now = new Date()): boolean =>
   day !== null && day < serviceDay(now);

@@ -26,3 +26,9 @@ export function somoni(dirams: number): string {
   const whole = String((dirams - rest) / 100);
   return rest === 0 ? whole : `${whole},${String(rest).padStart(2, '0')}`;
 }
+
+/** Обратно: «150,5» → 15050. Без дробных чисел: 1.15 * 100 дало бы 114,99. null: это не сумма. */
+export function parseSomoni(text: string): number | null {
+  const [, whole, rest = ''] = /^(\d{1,7})(?:[.,](\d{1,2}))?$/.exec(text.trim()) ?? [];
+  return whole === undefined ? null : Number(whole) * 100 + Number(rest.padEnd(2, '0'));
+}

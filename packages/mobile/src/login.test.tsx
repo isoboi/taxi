@@ -29,6 +29,7 @@ const refuse = (status: number, code: string, details?: object): Answer => ({
   body: { code, message: '', details },
 });
 const config = {
+  mapStyleUrl: null,
   seatHoldSec: 1,
   groupMinPeople: 1,
   confirmBeforeMin: 1,

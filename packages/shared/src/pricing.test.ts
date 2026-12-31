@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { priceRange, splitPayment, routeSeatPrices, somoni } from './pricing.js';
+import { priceRange, splitPayment, parseSomoni, routeSeatPrices, somoni } from './pricing.js';
 
 it('PRICE-3: «150 или 170», вся машина одной суммой', () => {
   const prices = routeSeatPrices({ priceBack: 15000, priceFront: 17000 });
@@ -24,4 +24,15 @@ it('COM-8: 620 сомони, 8%: комиссия 49,60, водителю 570,40
   // округление до дирама, сумма сходится
   const { commission, driver } = splitPayment(15001, 333);
   expect([commission, commission + driver]).toEqual([500, 15001]);
+});
+
+it('сомони из поля ввода в дирамы и обратно без потерь', () => {
+  expect(['150', ' 150,5 ', '150.50', '1,15', '0'].map(parseSomoni)).toEqual([
+    15000, 15050, 15050, 115, 0,
+  ]);
+  expect(['', '-5', '1,234', '15о', '1 000', '1e3', ','].map(parseSomoni)).toEqual(
+    Array(7).fill(null),
+  );
+  for (let dirams = 0; dirams < 20_000; dirams += 7)
+    expect(parseSomoni(somoni(dirams))).toBe(dirams);
 });

@@ -1,12 +1,13 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { apiErrorSchema } from '@taxi/shared';
+import { apiErrorSchema, appConfigSchema } from '@taxi/shared';
 import { firstValueFrom, Subject, timeout } from 'rxjs';
 import { type ZodType } from 'zod';
 import { ApiFailure } from './api-failure';
 import { reportError } from './error-reports';
 
 const WAIT_MS = 30_000;
+const mapSchema = appConfigSchema.pick({ mapStyleUrl: true });
 
 export interface ApiCall<Result> {
   /** Ответ проверяем: сервер и админка могли разойтись версиями. */
@@ -24,7 +25,16 @@ export class Api {
   /** Сервер ответил, что входа больше нет. */
   readonly expired = new Subject<void>();
 
-  async call<Result>(method: string, path: string, call: ApiCall<Result>): Promise<Result> {
+  call<Result>(method: string, path: string, call: ApiCall<Result>): Promise<Result> {
+    return this.send(method, `/v1/admin${path}`, call);
+  }
+
+  /** Адрес карты лежит в общих настройках, вместе с настройками приложений. */
+  async mapStyleUrl(): Promise<string | null> {
+    return (await this.send('GET', '/v1/config', { result: mapSchema })).mapStyleUrl;
+  }
+
+  private async send<Result>(method: string, url: string, call: ApiCall<Result>): Promise<Result> {
     const params = Object.fromEntries(
       Object.entries(call.query ?? {}).flatMap(([key, value]) =>
         value === undefined || value === '' ? [] : [[key, value]],
@@ -34,7 +44,7 @@ export class Api {
     try {
       answer = await firstValueFrom(
         this.http
-          .request<unknown>(method, `/v1/admin${path}`, {
+          .request<unknown>(method, url, {
             body: call.body,
             params,
             ...(call.key && { headers: { 'Idempotency-Key': call.key } }),

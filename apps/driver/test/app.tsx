@@ -11,6 +11,7 @@ export const config = {
   dayEnd: '20:00',
   bookingDaysAhead: 14,
   dispatcherPhone: null,
+  mapStyleUrl: null,
   emergencyNumbers: [],
 } as unknown as AppConfig;
 
