@@ -274,11 +274,27 @@ export class NoticeComposer {
       const body = format(trip.status === 'cancelled' ? all : some, { when: when(departsAt) });
       return { title, body, until };
     }
+    if (type === 'driver_arrived') {
+      // без сети «Я подъехал» доходит поздно: машина могла уже уехать
+      if (trip.status !== 'boarding' || !driver || !vehicle) return 'посадка закончилась';
+      const { title, body } = push.driver_arrived;
+      const values = {
+        driver: firstName(driver.user.name),
+        car: `${vehicle.model}, ${vehicle.color}`,
+        plate: vehicle.plate,
+        place,
+      };
+      return {
+        title: format(title, values),
+        body: format(body, values),
+        until: new Date(now.getTime() + DAY_MS),
+      };
+    }
     if (!driver || !vehicle || !hasDriver(trip.status)) return 'водителя нет';
     switch (type) {
       case 'driver_found': {
         const values = {
-          driver: driver.user.name.split(' ')[0] ?? '',
+          driver: firstName(driver.user.name),
           phone: driver.user.phone ?? '',
           car: `${vehicle.model}, ${vehicle.color}`,
           plate: vehicle.plate,
@@ -408,6 +424,7 @@ const QUESTION_NOTICES = [
 const isQuestionNotice = (type: NoticeName): type is (typeof QUESTION_NOTICES)[number] =>
   QUESTION_NOTICES.some((one) => one === type);
 
+const firstName = (name: string) => name.split(' ')[0] ?? '';
 const time = (at: Date) => toTime(serviceMinutes(at));
 const dayMonth = (at: Date, language: Language) => {
   const { search, months } = messages[language];

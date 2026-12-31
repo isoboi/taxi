@@ -279,7 +279,10 @@ export class TripsService {
 
     if (requests.length === 0) {
       // DRV-13: машина водителя ждёт новых пассажиров
-      const isWaiting = trip.isDriverCar && hasDriver;
+      const own = await tx.tripSeat.count({ where: { tripId, status: 'own' } });
+      // после начала посадки новых уже не будет: едем, только если есть свои люди
+      const canWait = trip.status !== 'boarding' || own > 0;
+      const isWaiting = trip.isDriverCar && hasDriver && canWait;
       return this.change(tx, {
         tripId,
         ...(!isWaiting && { to: 'cancelled' }),

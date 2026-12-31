@@ -4,29 +4,44 @@ import {
   acceptGroupSchema,
   type AcceptRequest,
   acceptRequestSchema,
+  type Board,
+  boardSchema,
   type Cancellations,
   type CancelTrip,
   cancelTripSchema,
   type ChangeDeparture,
   changeDepartureSchema,
+  type CompleteTrip,
+  completeTripSchema,
   type CreateCar,
   createCarSchema,
   type DriverTrip,
   type DriverTripList,
   type DriverTripsQuery,
   driverTripsQuerySchema,
+  type ExtraPassenger,
+  extraPassengerSchema,
   type GroupsQuery,
   groupsQuerySchema,
   type GroupsResult,
   type GroupView,
+  type NoShowMark,
+  noShowSchema,
+  type Pressed,
+  pressedSchema,
   type TripCancel,
   type WaitingRiders,
 } from '@taxi/shared';
 import { z } from 'zod';
-import { IdempotencyService, OptionalIdempotencyKey } from '../../common/idempotency.js';
+import {
+  IdempotencyService,
+  OptionalIdempotencyKey,
+  RequiredIdempotencyKey,
+} from '../../common/idempotency.js';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe.js';
 import { type AuthUser, CurrentUser } from '../auth/auth.guard.js';
 import { DriverBlocksService } from '../drivers/driver-blocks.service.js';
+import { BoardingService } from './boarding.service.js';
 import { DriverCancelService } from './driver-cancel.service.js';
 import { DriverCarService } from './driver-car.service.js';
 import { DriverTripsService } from './driver-trips.service.js';
@@ -39,6 +54,7 @@ export class DriverTripsController {
     private readonly driverTrips: DriverTripsService,
     private readonly driverCar: DriverCarService,
     private readonly driverCancel: DriverCancelService,
+    private readonly boarding: BoardingService,
     private readonly blocks: DriverBlocksService,
     private readonly idempotency: IdempotencyService,
   ) {}
@@ -158,6 +174,83 @@ export class DriverTripsController {
     const call = { key, actorId: user.id, operation: `PATCH /driver/trips/${id}/time`, body };
     const to = new Date(body.departsAt);
     return this.idempotency.run(call, (tx) => this.driverCar.changeTime(tx, user.id, id, to));
+  }
+
+  @Post('trips/:id/arrived')
+  @HttpCode(200)
+  arrive(
+    @CurrentUser() user: AuthUser,
+    @Param('id', uuid) id: string,
+    @RequiredIdempotencyKey() key: string,
+    @Body(new ZodValidationPipe(pressedSchema)) body: Pressed,
+  ): Promise<DriverTrip> {
+    const call = { key, actorId: user.id, operation: `POST /driver/trips/${id}/arrived`, body };
+    return this.idempotency.run(call, (tx) => this.boarding.arrive(tx, user.id, id, body));
+  }
+
+  @Post('trips/:id/board')
+  @HttpCode(200)
+  board(
+    @CurrentUser() user: AuthUser,
+    @Param('id', uuid) id: string,
+    @RequiredIdempotencyKey() key: string,
+    @Body(new ZodValidationPipe(boardSchema)) body: Board,
+  ): Promise<DriverTrip> {
+    const call = { key, actorId: user.id, operation: `POST /driver/trips/${id}/board`, body };
+    return this.idempotency.run(call, (tx) => this.boarding.board(tx, user.id, id, body));
+  }
+
+  @Post('trips/:id/no-show')
+  @HttpCode(200)
+  noShow(
+    @CurrentUser() user: AuthUser,
+    @Param('id', uuid) id: string,
+    @RequiredIdempotencyKey() key: string,
+    @Body(new ZodValidationPipe(noShowSchema)) body: NoShowMark,
+  ): Promise<DriverTrip> {
+    const call = { key, actorId: user.id, operation: `POST /driver/trips/${id}/no-show`, body };
+    return this.idempotency.run(call, (tx) => this.boarding.noShow(tx, user.id, id, body));
+  }
+
+  @Post('trips/:id/extra-passenger')
+  @HttpCode(200)
+  addPassenger(
+    @CurrentUser() user: AuthUser,
+    @Param('id', uuid) id: string,
+    @RequiredIdempotencyKey() key: string,
+    @Body(new ZodValidationPipe(extraPassengerSchema)) body: ExtraPassenger,
+  ): Promise<DriverTrip> {
+    const call = {
+      key,
+      actorId: user.id,
+      operation: `POST /driver/trips/${id}/extra-passenger`,
+      body,
+    };
+    return this.idempotency.run(call, (tx) => this.boarding.addPassenger(tx, user.id, id, body));
+  }
+
+  @Post('trips/:id/start')
+  @HttpCode(200)
+  start(
+    @CurrentUser() user: AuthUser,
+    @Param('id', uuid) id: string,
+    @RequiredIdempotencyKey() key: string,
+    @Body(new ZodValidationPipe(pressedSchema)) body: Pressed,
+  ): Promise<DriverTrip> {
+    const call = { key, actorId: user.id, operation: `POST /driver/trips/${id}/start`, body };
+    return this.idempotency.run(call, (tx) => this.boarding.start(tx, user.id, id, body));
+  }
+
+  @Post('trips/:id/complete')
+  @HttpCode(200)
+  complete(
+    @CurrentUser() user: AuthUser,
+    @Param('id', uuid) id: string,
+    @RequiredIdempotencyKey() key: string,
+    @Body(new ZodValidationPipe(completeTripSchema)) body: CompleteTrip,
+  ): Promise<DriverTrip> {
+    const call = { key, actorId: user.id, operation: `POST /driver/trips/${id}/complete`, body };
+    return this.idempotency.run(call, (tx) => this.boarding.complete(tx, user.id, id, body));
   }
 
   @Get('trips')

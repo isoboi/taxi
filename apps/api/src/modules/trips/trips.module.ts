@@ -4,6 +4,7 @@ import { QuestionsModule } from '../questions/questions.module.js';
 import { SettingsModule } from '../settings/settings.module.js';
 import { DriversModule } from '../drivers/drivers.module.js';
 import { AttentionService } from './attention.service.js';
+import { BoardingService } from './boarding.service.js';
 import { DriverCancelService } from './driver-cancel.service.js';
 import { DriverCarService } from './driver-car.service.js';
 import { DriverTripsController } from './driver-trips.controller.js';
@@ -35,6 +36,7 @@ import { TripsService } from './trips.service.js';
     MatchingService,
     RequestsService,
     PhoneRequestsService,
+    BoardingService,
     DriverCancelService,
     DriverCarService,
     NoShowsService,

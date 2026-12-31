@@ -112,6 +112,34 @@ export type CreateCar = z.infer<typeof createCarSchema>;
 export const changeDepartureSchema = z.object({ departsAt: instant });
 export type ChangeDeparture = z.infer<typeof changeDepartureSchema>;
 
+/** Время на телефоне: без сети действие приходит позже (BOARD-7). */
+const pressedShape = { at: instant };
+/** POST /driver/trips/{id}/arrived и /start */
+export const pressedSchema = z.object(pressedShape);
+export type Pressed = z.infer<typeof pressedSchema>;
+/** POST /driver/trips/{id}/board. seats: сколько человек пришло (BOARD-6). */
+export const boardSchema = z.object({
+  ...pressedShape,
+  requestId: z.uuid().toLowerCase(),
+  seats: z.int().min(1).max(4),
+});
+export type Board = z.infer<typeof boardSchema>;
+/** POST /driver/trips/{id}/no-show */
+export const noShowSchema = boardSchema.omit({ seats: true });
+export type NoShowMark = z.infer<typeof noShowSchema>;
+/** POST /driver/trips/{id}/extra-passenger (BOARD-5) */
+export const extraPassengerSchema = noShowSchema.extend({ seatNo: seatNoSchema });
+export type ExtraPassenger = z.infer<typeof extraPassengerSchema>;
+/** POST /driver/trips/{id}/complete */
+export const completeTripSchema = z.object({
+  ...pressedShape,
+  payments: z
+    .array(z.object({ requestId: z.uuid().toLowerCase(), method: z.enum(['cash', 'qr']) }))
+    .max(4)
+    .refine((all) => new Set(all.map(({ requestId }) => requestId)).size === all.length),
+});
+export type CompleteTrip = z.infer<typeof completeTripSchema>;
+
 /** Взятая поездка, GET /driver/trips/{id}. */
 export const driverTripSchema = z.object({
   id: z.uuid(),

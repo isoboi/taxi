@@ -35,6 +35,14 @@ export class NoShowsService {
       await this.notifications.passengerRestricted(tx, userId);
   }
 
+  /** Человек всё-таки едет: неявки не было. */
+  async forget(tx: Tx, requestId: string): Promise<void> {
+    await tx.noShow.updateMany({
+      where: { requestId, isLateCancel: false, removedAt: null },
+      data: { removedAt: this.clock.now(), removeReason: 'Сел в машину' },
+    });
+  }
+
   /** CANC-14. false: её уже сняли раньше. */
   async remove(tx: Tx, id: string, reason: string): Promise<boolean> {
     const { count } = await tx.noShow.updateMany({

@@ -25,6 +25,7 @@ const FOR_OTHER = new Set<NoticeName>([
   'time_changed',
   'seat_changed',
   'driver_cancelled',
+  'driver_arrived',
   'request_released',
   'request_closed',
 ]);
@@ -60,6 +61,7 @@ export class NotificationsService {
       | 'trip_full'
       | 'seat_changed'
       | 'driver_cancelled'
+      | 'driver_arrived'
       | 'request_released'
       | 'no_driver_alert'
       | 'request_closed',

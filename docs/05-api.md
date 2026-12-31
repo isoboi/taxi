@@ -52,7 +52,7 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `DOCUMENT_EXPIRED` | 403 | `DOC-1`, `DOC-7` (тогда `details.date`) | Экран документов |
 | `DOCUMENTS_CHANGED` | 409 | Водитель прислал другое, пока модератор смотрел, или решать уже нечего | Админка: загрузить анкету заново |
 | `LOW_BALANCE` | 409 | `COM-7` | Экран баланса, `details.need`, `details.balance` |
-| `TOO_EARLY` | 409 | `BOARD-3` | Через сколько минут можно |
+| `TOO_EARLY` | 409 | `BOARD-1`, `BOARD-3` | `details.minutes`: через сколько минут можно |
 | `IDEMPOTENCY_MISMATCH` | 409 | Ключ уже использован для другого запроса | «Попробуйте ещё раз» с новым ключом |
 | `OTP_INVALID`, `OTP_EXPIRED` | 400 | Код неверный. Код вышел, использован или кончились попытки | Ввести ещё раз, `details.attemptsLeft`. Получить новый |
 | `LOGIN_INVALID` | 400 | Сотрудник: неверный логин, пароль или код. Что именно, не говорим | Ввести ещё раз. На пятый раз `RATE_LIMITED` (`STAFF-1`) |
@@ -178,16 +178,18 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `GET /driver/trips/{id}/cancel-preview` | `{ number, blockedUntil }`: какая это будет отмена по счёту и до какого времени закроются новые поездки. `number: null`: в счёт не идёт: пассажиров нет или открыт вопрос «Ехать ли с тремя?» (`CANC-13`) |
 | `POST /driver/trips/{id}/cancel` | `{ reason, comment? }` → то же, что `cancel-preview`. Выезд прошёл: `TRIP_CLOSED` |
 | `GET /driver/cancellations` | Отмены, которые сейчас в счёте, с причинами. Для экрана блокировки |
-| `POST /driver/trips/{id}/arrived` | «Подъехал» |
-| `POST /driver/trips/{id}/board` | `{ requestId, seats, at }` |
-| `POST /driver/trips/{id}/no-show` | `{ requestId, at }` |
-| `POST /driver/trips/{id}/extra-passenger` | `{ requestId, seatNo, at }`, `BOARD-5` |
-| `POST /driver/trips/{id}/start` | `{ at }` |
+| `POST /driver/trips/{id}/arrived` | `{ at }`. «Подъехал», открывает посадку. Раньше `arriveBeforeMin` до выезда: `TOO_EARLY` |
+| `POST /driver/trips/{id}/board` | `{ requestId, seats, at }`, `seats`: сколько человек пришло (`BOARD-6`). После «Не пришёл» тоже можно: неявка снимается |
+| `POST /driver/trips/{id}/no-show` | `{ requestId, at }`. Раньше `board_wait_min` после выезда: `TOO_EARLY`. Не пришёл никто: поездка в ответе `cancelled` (`BOARD-10`) |
+| `POST /driver/trips/{id}/extra-passenger` | `{ requestId, seatNo, at }`, `BOARD-5`. Место свободно или его хозяин не пришёл, иначе `SEAT_TAKEN` |
+| `POST /driver/trips/{id}/start` | `{ at }`. Отмечены не все: `TRIP_CHANGED` |
 | `POST /driver/trips/{id}/locations` | `{ points: [{ lat, lng, at }] }`, до 500 точек |
-| `POST /driver/trips/{id}/complete` | `{ at, payments: [{ requestId, method }] }` |
+| `POST /driver/trips/{id}/complete` | `{ at, payments: [{ requestId, method }] }`, `method`: `cash`, `qr` |
 | `GET /driver/balance` | Остаток и история. При ставке 0% ответ `{ enabled: false }` |
 
-`at` это время на телефоне. Действия без сети приходят позже, сервер хранит и время телефона, и время получения.
+`at` это время на телефоне. Действия без сети приходят позже, сервер хранит и время телефона, и время получения (`BOARD-9`).
+
+Все методы от `arrived` до `complete` отвечают взятой поездкой. Уже сделанное не ошибка: ответ покажет поездку как есть. Поездка закрыта: `TRIP_CLOSED`. Не по порядку: `TRIP_CHANGED`.
 
 Деньги водителя: `money: { passengers, commissionRate, commission, driver }`. Ставка в сотых долях процента, 800 это 8%. Список групп обновляется по событию `cars.changed`.
 

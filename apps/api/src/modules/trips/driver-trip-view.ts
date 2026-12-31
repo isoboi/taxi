@@ -43,7 +43,9 @@ export const driverTripInclude = {
 export type DriverTripRow = Prisma.TripGetPayload<{ include: typeof driverTripInclude }>;
 export type RiderRow = DriverTripRow['requests'][number];
 
-const seatsOf = ({ requests }: DriverTripRow) => requests.flatMap(({ seats }) => seats);
+// BOARD-8: не пришедший не платит
+const seatsOf = ({ requests }: DriverTripRow) =>
+  requests.filter(({ status }) => status !== 'no_show').flatMap(({ seats }) => seats);
 export const peopleOf = (trip: DriverTripRow) => seatsOf(trip).length;
 const ownSeatsOf = ({ seats }: DriverTripRow) =>
   seats.filter(({ status }) => status === 'own').map(({ seatNo }) => seatNo as SeatNo);
