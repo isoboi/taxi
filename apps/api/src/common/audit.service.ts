@@ -6,7 +6,15 @@ import { Clock } from './clock.js';
 export interface AuditRecord {
   staffId: string;
   action: AuditAction;
-  entity: 'Staff' | 'Driver' | 'DriverDocument' | 'Question' | 'NoShow';
+  entity:
+    | 'Staff'
+    | 'Driver'
+    | 'DriverDocument'
+    | 'Question'
+    | 'NoShow'
+    | 'City'
+    | 'Route'
+    | 'MeetingPlace';
   entityId: string;
   /** Без паролей, кодов и номеров документов: журнал читают и хранят дольше, чем их. */
   before?: Prisma.InputJsonObject;

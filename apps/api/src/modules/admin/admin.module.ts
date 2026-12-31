@@ -1,11 +1,13 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module.js';
+import { CatalogModule } from '../catalog/catalog.module.js';
 import { DriversModule } from '../drivers/drivers.module.js';
 import { FilesModule } from '../files/files.module.js';
 import { QuestionsModule } from '../questions/questions.module.js';
 import { TripsModule } from '../trips/trips.module.js';
 import { AdminAttentionController } from './admin-attention.controller.js';
 import { AdminAuditController } from './admin-audit.controller.js';
+import { AdminCatalogController } from './admin-catalog.controller.js';
 import { AdminDriversController } from './admin-drivers.controller.js';
 import { AdminFilesController } from './admin-files.controller.js';
 import { AdminPenaltiesController } from './admin-penalties.controller.js';
@@ -13,10 +15,11 @@ import { AdminStaffController } from './admin-staff.controller.js';
 
 /** Правил здесь нет: только права, журнал и вызов тех же сервисов, что у приложений. */
 @Module({
-  imports: [AuthModule, DriversModule, FilesModule, TripsModule, QuestionsModule],
+  imports: [AuthModule, CatalogModule, DriversModule, FilesModule, TripsModule, QuestionsModule],
   controllers: [
     AdminAttentionController,
     AdminAuditController,
+    AdminCatalogController,
     AdminDriversController,
     AdminFilesController,
     AdminPenaltiesController,
