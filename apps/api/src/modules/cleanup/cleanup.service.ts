@@ -23,5 +23,6 @@ export class CleanupService {
     await this.prisma.otpCode.deleteMany({ where: { createdAt } });
     await this.prisma.idempotencyKey.deleteMany({ where: { createdAt } });
     await this.prisma.tripLocation.deleteMany({ where: { recordedAt: before(track_keep_days) } });
+    await this.prisma.shareLink.deleteMany({ where: { createdAt: before(track_keep_days) } });
   }
 }

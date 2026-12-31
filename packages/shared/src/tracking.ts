@@ -37,6 +37,10 @@ export const trackSchema = z.object({
 });
 export type Track = z.infer<typeof trackSchema>;
 
+/** POST /trips/{id}/share */
+export const shareLinkSchema = z.object({ url: z.url() });
+export type ShareLink = z.infer<typeof shareLinkSchema>;
+
 /** Encoded Polyline, точность 5 знаков. Обрывок в конце строки отбрасываем. */
 export function decodeLine(line: string): Point[] {
   const points: Point[] = [];

@@ -38,11 +38,17 @@ it('уборка: старше дня удаляем, свежее остаёт�
     const edge = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
     for (const recordedAt of [new Date(edge.getTime() - 1), edge])
       await prisma.tripLocation.create({ data: { tripId: trip.id, lat: 40, lng: 69, recordedAt } });
+    for (const [token, createdAt] of [
+      ['old', new Date(edge.getTime() - 1)],
+      ['fresh', edge],
+    ] as const)
+      await prisma.shareLink.create({ data: { token, tripId: trip.id, createdAt } });
     const db = prisma as PrismaService;
     await new CleanupService(db, clock, new SettingsService(db)).run();
     const left = [await prisma.otpCode.findMany(), await prisma.idempotencyKey.findMany()];
     expect(left.map((rows) => rows.map(({ createdAt }) => createdAt))).toEqual([[now], [now]]);
     expect(await prisma.tripLocation.findMany()).toMatchObject([{ recordedAt: edge }]);
+    expect(await prisma.shareLink.findMany()).toMatchObject([{ token: 'fresh' }]);
   } finally {
     await prisma.$disconnect();
   }

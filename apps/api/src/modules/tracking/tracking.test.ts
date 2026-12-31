@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { addDays, apiErrorSchema, requestViewSchema, trackSchema } from '@taxi/shared';
-import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import {
+  addDays,
+  apiErrorSchema,
+  requestViewSchema,
+  shareLinkSchema,
+  trackSchema,
+} from '@taxi/shared';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { routes } from '../../../prisma/seed-data.js';
 import { seed } from '../../../prisma/seed-run.js';
 import { startApp } from '../../../test/app.js';
@@ -25,7 +31,8 @@ beforeAll(async () => {
   const database = await createDatabase();
   prisma = database.prisma;
   await seed(prisma, { adminPassword: 'тест', withDevData: false, now: NOON });
-  server = await startApp({ DATABASE_URL: database.url });
+  const MAP_STYLE_URL = 'https://tiles.example/style';
+  server = await startApp({ DATABASE_URL: database.url, MAP_STYLE_URL });
   server.clock.set(NOON);
   people = await createPeople(server, prisma, 40);
   road = (await prisma.route.findUniqueOrThrow({ where: { id: routeId } })).durationMin;
@@ -206,4 +213,109 @@ it('SAFE-3: номер машины и телефон водителя в зая
   const cancelled = { status: 'cancelled_by_passenger' as const };
   await prisma.request.update({ where: { id: first.requestId }, data: cancelled });
   expect(await car()).toBeNull();
+});
+
+describe('ссылка для близких', () => {
+  const share = (who: Person, tripId: string) =>
+    call(server, who, 'POST', `/trips/${tripId}/share`, undefined, randomUUID());
+  const link = async (who: Person, tripId: string) => {
+    const reply = await share(who, tripId);
+    expect(reply).toMatchObject({ status: 200 });
+    return new URL(shareLinkSchema.parse(reply.json).url);
+  };
+  const open = async ({ pathname, search }: URL) => {
+    const response = await server.fetch(pathname + search);
+    return { status: response.status, headers: response.headers, html: await response.text() };
+  };
+
+  it('SAFE-2: машина, путь и прибытие, но ни имён, ни телефонов', async () => {
+    const { tripId, first, second, driver, plate, send } = await ride(moving(), 60);
+    const url = await link(first.who, tripId);
+    expect(url.pathname).toMatch(/^\/s\/[\w-]{22}$/);
+    // SAFE-6: одна ссылка на поездку
+    expect((await link(second.who, tripId)).href).toBe(url.href);
+    expect((await open(url)).html).toContain('пока не видно');
+
+    await send([[39.5, 69, 40]]);
+    const { status, headers, html } = await open(url);
+    expect(status).toBe(200);
+    for (const text of [plate, 'Машина в пути', 'Худжанд → Душанбе', 'сегодня в 09:40'])
+      expect(html).toContain(text);
+    expect(html).toContain('data-position="39.5,69"');
+    expect(html).toContain('data-style="https://tiles.example/style"');
+    expect(html).toContain('data-line="_');
+    for (const { name, phone } of [driver, first.who, second.who]) {
+      expect(html).not.toContain(name);
+      expect(html).not.toContain(phone);
+    }
+    expect(html).not.toContain(tripId);
+    expect(headers.get('cache-control')).toBe('no-store');
+    expect(headers.get('referrer-policy')).toBe('no-referrer');
+    expect(headers.get('content-security-policy')).toContain("script-src 'self';");
+    // линия дороги у открытой страницы уже есть
+    url.searchParams.set('refresh', '1');
+    expect((await open(url)).html).toContain('data-line=""');
+    // токен это ключ к поездке, в журнал он не попадает
+    expect(server.logs.join()).not.toContain(url.pathname.slice(3));
+  });
+
+  it('SAFE-2: после завершения машины на странице нет', async () => {
+    const { tripId, first, plate, send } = await ride(moving(), 60);
+    const url = await link(first.who, tripId);
+    await send([[39.5, 69, 40]]);
+    const end = async (data: Prisma.TripUncheckedUpdateInput) => {
+      await prisma.trip.update({ where: { id: tripId }, data });
+      const { html } = await open(url);
+      for (const hidden of [plate, '39.5', '<script']) expect(html).not.toContain(hidden);
+      return html;
+    };
+    const done = await end({ status: 'completed', completedAt: min(300) });
+    expect(done).toContain('Поездка завершена');
+    expect(await end({ status: 'cancelled' })).toContain('Поездка отменена');
+    expect(code(await share(first.who, tripId))).toBe('TRIP_CLOSED');
+  });
+
+  it('SAFE-6: до выезда время, водитель отменил: ищем другую машину, язык того, кто поделился', async () => {
+    const { tripId, first, plate } = await ride({ status: 'confirmed' }, -30);
+    await prisma.user.update({ where: { id: first.who.id }, data: { language: 'tg' } });
+    const url = await link(first.who, tripId);
+    expect(url.searchParams.get('l')).toBe('tg');
+    expect((await open(url)).html).toContain('lang="tg"');
+    url.search = '';
+    const before = (await open(url)).html;
+    expect(before).toContain('Выезд сегодня в 09:00');
+    expect(before).not.toContain('data-position');
+    const data = { status: 'gathering' as const, driverId: null, vehicleId: null };
+    await prisma.trip.update({ where: { id: tripId }, data: { ...data, commissionRate: null } });
+    const { html } = await open(url);
+    expect(html).toContain('Ищем другую машину');
+    expect(html).not.toContain(plate);
+    expect(code(await share(first.who, tripId))).toBe('TRIP_CHANGED');
+  });
+
+  it('чужой ссылку не получит, выдуманная не работает', async () => {
+    const { tripId } = await ride(moving(), 10);
+    expect(code(await share(people.next(), tripId))).toBe('NOT_FOUND');
+    for (const path of ['/s/AAAAAAAAAAAAAAAAAAAAAA', '/s/%3Cscript%3E?l=%3Cb%3E']) {
+      const { status, html } = await open(new URL(path, 'http://x'));
+      expect(status).toBe(404);
+      expect(html).toContain('Ссылка не работает');
+      expect(html).not.toContain('<script');
+    }
+  });
+
+  it('скрипт и карта лежат на своём сервере', async () => {
+    for (const [file, type] of [
+      ['share.js', 'javascript'],
+      ['map/maplibre-gl.mjs', 'javascript'],
+      ['map/maplibre-gl-worker.mjs', 'javascript'],
+      ['map/maplibre-gl.css', 'css'],
+    ] as const) {
+      const response = await server.fetch(`/s/assets/${file}`);
+      await response.body?.cancel();
+      expect(response.status, file).toBe(200);
+      expect(response.headers.get('content-type'), file).toContain(type);
+    }
+    expect((await server.fetch('/s/assets/map/package.json')).status).toBe(404);
+  });
 });

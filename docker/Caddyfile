@@ -37,6 +37,10 @@
 		respond 404
 	}
 	import api
+	# страница для близких
+	handle /s/* {
+		reverse_proxy api:3000
+	}
 	handle /health {
 		reverse_proxy api:3000
 	}

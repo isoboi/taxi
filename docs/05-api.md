@@ -96,7 +96,7 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `POST /questions/{id}/answer` | `{ answer }` → `{ id, answer }`, ответ на любой вопрос. Повторный ответ возвращает первый. Срок вышел, вопрос закрыт или поездка изменилась: `QUESTION_CLOSED`. «Вы едете?»: пассажир `yes` или `no`, водитель только `yes`, отказывается он через `/driver/trips/{id}/cancel` (`CANC-20`). «Ехать ли с тремя?»: `go`, `surcharge`, `wait_30`, `wait_60` (минуты из `short_wait_min`), `refuse`. Доплата, ожидание и другое время: `yes` или `no`. «Водителя пока нет»: `later` или `cancel`, а для «Другой машины» `alternatives` в вопросе и `take` с `replaces` |
 | `POST /questions/{id}/answer-by-key` | Без входа. `{ key, answer }` → `{ id, answer }`, кнопка в уведомлении. `key` приходит в самом уведомлении, подходит только к этому вопросу. Чужой ключ: `FORBIDDEN`, остальное как у `/answer` |
 | `GET /trips/{id}/track?line=` | Где машина и когда приедем (`SAFE-5`), для экрана 8. `position`: последнее место и время, `null` до «Едем» и после завершения. `line=true`: добавить линию дороги, её хватит спросить один раз. Не едет в этой машине: `NOT_FOUND` |
-| `POST /trips/{id}/share` | → `{ url }` |
+| `POST /trips/{id}/share` | → `{ url }`, у всех попутчиков одинаковая (`SAFE-6`). Водителя нет: `TRIP_CHANGED`. Поездка закончилась: `TRIP_CLOSED` |
 | `POST /trips/{id}/reviews` | `{ targetId, stars, tags, comment }` |
 | `POST /trips/{id}/complaints` | `{ text }` |
 | `POST /sos` | `{ tripId?, lat?, lng? }` |
@@ -274,3 +274,7 @@ Socket.IO, путь `/socket.io`, только транспорт `websocket`. �
 ## 7. Страница для близких
 
 `GET /s/{token}` отдаёт простую HTML-страницу: карта, номер машины, откуда и куда, примерное прибытие. Без имён и телефонов. После завершения: «Поездка завершена».
+
+- Адрес без `/v1`, на домене API. `?l=tg`: по-таджикски. Ссылки нет: та же страница с «Ссылка не работает» и статусом 404.
+- Текст пишет сервер: `apps/api/src/modules/tracking/share-page.ts`. Карта и обновление раз в 30 секунд: `apps/api/assets/share/share.js`, без сборки. Он берёт ту же страницу с `?refresh=1` и меняет блок `#info`.
+- `maplibre-gl` отдаём сами с `/s/assets/`. Чужие скрипты запрещены (`Content-Security-Policy`), кусочки карты приходят с адреса из `MAP_STYLE_URL`. Карта не открылась: остальное видно.

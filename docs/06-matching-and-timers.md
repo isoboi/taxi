@@ -106,7 +106,7 @@ SELECT pg_advisory_xact_lock(hashtextextended($1 || ':' || $2, 0)); -- routeId, 
 | `contacts-hide` | завершение + `contacts_visible_hours` | Скрывает телефоны. Отдельной задачи нет: срок проверяется при каждом ответе API |
 | `docs-expiry` | каждый день в 09:00 | Напоминания по `doc_remind_days`, закрытие новых поездок |
 | `merge-days` | раз в минуту | Объединяет группы дней, где есть хотя бы две открытые поездки |
-| `cleanup` | раз в час | Удаляет старые `OtpCode`, `IdempotencyKey` и `TripLocation` |
+| `cleanup` | раз в час | Удаляет старые `OtpCode`, `IdempotencyKey`, `TripLocation` и `ShareLink` |
 
 ## 6. Вопрос «Вы едете?» по шагам
 

@@ -5,6 +5,18 @@ const message = 'Время только через Clock: иначе его н�
 export default [
   ...config,
   {
+    // страница для близких: работает в браузере
+    files: ['assets/**/*.js'],
+    languageOptions: {
+      globals: Object.fromEntries(
+        [
+          ...['document', 'location', 'matchMedia', 'fetch', 'URL', 'DOMParser'],
+          ...['setInterval', 'clearInterval'],
+        ].map((name) => [name, 'readonly']),
+      ),
+    },
+  },
+  {
     files: ['src/**/*.ts'],
     ignores: ['**/*.test.ts', 'src/common/clock.ts'],
     rules: {
