@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import * as Sentry from '@sentry/node';
 import { cleanReport, redact } from '@taxi/shared';
 
@@ -41,6 +42,19 @@ export function reportError(error: unknown, tags: Record<string, string> = {}): 
   if (sentAt.size >= MAX_KNOWN) sentAt.clear();
   sentAt.set(key, now);
   Sentry.captureException(error, { tags });
+}
+
+class DutyAlert extends Error {
+  override name = 'DutyAlert';
+}
+
+/**
+ * Зовёт дежурного: письмо ему шлёт сам Sentry по метке alert (docs/15-server.md, раздел 7).
+ * Текст постоянный: по нему Sentry собирает повторы вместе.
+ */
+export function alertDuty(alert: 'queue' | 'errors' | 'sms' | 'disk', text: string): void {
+  new Logger('Duty').error(text);
+  reportError(new DutyAlert(text), { alert });
 }
 
 /** Дождаться отправки перед выходом. */
