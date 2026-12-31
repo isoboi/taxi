@@ -172,6 +172,9 @@ describe('«Споры и SOS»', () => {
     const row = view.row('Мадина');
     for (const text of ['Худжанд → Душанбе', '1234AA02', '39.50000', 'Далер', t.statuses.open])
       expect(row.textContent).toContain(text);
+    expect(view.button(adminTexts.trips.trip, row).getAttribute('href')).toBe(
+      `/trips?trip=${common.tripId}`,
+    );
     await view.click(t.resolve, row);
     const dialog = document.querySelector('mat-dialog-container') ?? undefined;
     expect(view.button(t.resolve, dialog).disabled).toBe(true);

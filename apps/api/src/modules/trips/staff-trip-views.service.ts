@@ -39,6 +39,7 @@ const tripInclude = {
 
 const dataSchema = z.object({
   requestId: z.uuid().nullable().catch(null),
+  driverId: z.uuid().nullable().catch(null),
   reason: z.string().nullable().catch(null),
 });
 const iso = (at: Date | null) => at?.toISOString() ?? null;
@@ -89,6 +90,11 @@ export class StaffTripViewsService {
       ...trip.events.map(({ actor }) => actor),
       ...questions.flatMap(({ answeredByStaffId: by }) => (by ? [`staff:${by}`] : [])),
     ]);
+    const events = trip.events.map((event) => ({ ...event, data: dataSchema.parse(event.data) }));
+    const drivers = await tx.driver.findMany({
+      where: { id: { in: events.flatMap(({ data }) => data.driverId ?? []) } },
+      select: { id: true, user: { select: { name: true } } },
+    });
     return {
       ...toCard(trip),
       plannedAt: iso(plannedAt),
@@ -128,12 +134,14 @@ export class StaffTripViewsService {
           canRelease: isReleasable(request.status, status),
         };
       }),
-      events: trip.events.map(({ id: eventId, type, createdAt, actor, data }) => ({
+      events: events.map(({ id: eventId, type, createdAt, actor, data }) => ({
         id: eventId,
         type,
         at: createdAt.toISOString(),
         actor: actorOf(actor),
-        ...dataSchema.parse(data),
+        requestId: data.requestId,
+        driverName: drivers.find((one) => one.id === data.driverId)?.user.name ?? null,
+        reason: data.reason,
       })),
       questions: questions.map((one) => ({
         id: one.id,

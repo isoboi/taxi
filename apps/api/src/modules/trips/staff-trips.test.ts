@@ -209,6 +209,9 @@ describe('NODRV-6: назначить водителя', () => {
       expect(textsTo(who).join()).toContain(next.phone);
       expect(textsTo(who).join()).not.toContain('отменил');
     }
+    const { events } = await card(tripId);
+    expect(events.find(({ type }) => type === 'driver_replaced')?.driverName).toBe(driver.name);
+    expect(events.find(({ type }) => type === 'driver_assigned')?.driverName).toBe(next.name);
     // прежнему поездка больше не видна
     expect((await call(server, driver, 'GET', `/driver/trips/${tripId}`)).status).toBe(404);
   });

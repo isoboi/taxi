@@ -8,6 +8,7 @@ import {
 } from '@angular/core';
 import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
+import { RouterLink } from '@angular/router';
 import { format } from '@taxi/i18n';
 import { adminTexts } from '@taxi/i18n/admin';
 import {
@@ -31,7 +32,7 @@ import { type Case, caseDetails, caseRoute, caseTime, caseTitle, contacts } from
 
 /** Первая страница: числа на сегодня и завтра и то, что требует внимания (ATT-1…ATT-3). */
 @Component({
-  imports: [Column, DataTable, Load, MatButton],
+  imports: [Column, DataTable, Load, MatButton, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h1>{{ t.title }}</h1>
@@ -69,6 +70,9 @@ import { type Case, caseDetails, caseRoute, caseTime, caseTitle, contacts } from
             <ng-template appColumn="time" [title]="t.time" [rows]="cases()" let-one>
               <strong>{{ caseTime(one) }}</strong>
               <div class="muted">{{ caseRoute(one) }}</div>
+              @if (one.tripId; as trip) {
+                <a routerLink="/trips" [queryParams]="{ trip }">{{ common.trips.trip }}</a>
+              }
             </ng-template>
             <ng-template appColumn="case" [title]="t.what" [rows]="cases()" let-one>
               <strong>{{ caseTitle(one) }}</strong>

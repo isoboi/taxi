@@ -11,7 +11,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { adminTexts } from '@taxi/i18n/admin';
 import { firstValueFrom } from 'rxjs';
-import { Action } from '../core/action';
+import { Action, type ErrorTexts } from '../core/action';
 import { type Phrase, Phrases } from './phrases';
 
 export interface ReasonRequest<Result> {
@@ -30,6 +30,8 @@ export interface ReasonRequest<Result> {
   maxLength?: number;
   /** Действие не опасное: кнопка обычная. */
   isSafe?: boolean;
+  /** Отказы сервера своими словами. */
+  errors?: ErrorTexts;
 }
 
 /** Опасное действие (docs/09-admin.md): что произойдёт и почему. undefined: передумал. */
@@ -92,7 +94,7 @@ export class ReasonDialog {
   private readonly opened = inject<MatDialogRef<ReasonDialog, { result: unknown }>>(MatDialogRef);
   protected readonly t = adminTexts;
   protected readonly reason = signal('');
-  protected readonly action = new Action();
+  protected readonly action = new Action(this.data.errors);
 
   protected submit(): Promise<void> {
     return this.action.run(async () => {

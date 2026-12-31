@@ -4,6 +4,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
 import { MatTabsModule } from '@angular/material/tabs';
+import { RouterLink } from '@angular/router';
 import { format } from '@taxi/i18n';
 import { adminTexts } from '@taxi/i18n/admin';
 import {
@@ -39,7 +40,16 @@ const isSos = (one: Entry): one is SosEntry => 'position' in one;
 
 /** «Споры и SOS»: SAFE-7, REV-6. */
 @Component({
-  imports: [Column, DataTable, Load, MatButton, MatFormFieldModule, MatSelectModule, MatTabsModule],
+  imports: [
+    Column,
+    DataTable,
+    Load,
+    MatButton,
+    MatFormFieldModule,
+    MatSelectModule,
+    MatTabsModule,
+    RouterLink,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h1>{{ t.title }}</h1>
@@ -82,6 +92,9 @@ const isSos = (one: Entry): one is SosEntry => 'position' in one;
             </ng-template>
             <ng-template appColumn="case" [title]="t.what" [rows]="rows()" let-one>
               <div>{{ tripText(one) }}</div>
+              @if (one.tripId; as trip) {
+                <a routerLink="/trips" [queryParams]="{ trip }">{{ tripLink }}</a>
+              }
               @for (line of details(one); track $index) {
                 <div class="text">{{ line }}</div>
               }
@@ -155,6 +168,7 @@ export class CasesPage {
   protected readonly session = inject(Session);
 
   protected readonly t = adminTexts.cases;
+  protected readonly tripLink = adminTexts.trips.trip;
   protected readonly tabs = TABS;
   protected readonly statuses = caseStatusSchema.options;
   protected readonly tagOf = { open: 'rejected', in_work: 'pending', resolved: 'approved' };

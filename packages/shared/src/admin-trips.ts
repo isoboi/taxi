@@ -91,6 +91,8 @@ export const adminTripSchema = adminTripCardSchema.extend({
       at: instant,
       actor: actorSchema,
       requestId: z.uuid().nullable(),
+      /** О каком водителе запись: назначили его или сняли. */
+      driverName: z.string().nullable(),
       /** Причина словом (illness, cancelled) или текстом сотрудника. */
       reason: z.string().nullable(),
     }),

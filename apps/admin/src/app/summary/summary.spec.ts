@@ -86,8 +86,10 @@ it('числа на два дня и случаи: когда, что делат
   expect(row).toContain('Худжанд → Душанбе');
   expect(row).toContain('14:00');
   expect(row).toContain('Рустам');
-  const call = page.row('Мадина').querySelector('a')?.getAttribute('href');
+  const call = page.row('Мадина').querySelector('a[href^="tel:"]')?.getAttribute('href');
   expect(call).toBe('tel:+992900000001');
+  const trip = page.button(adminTexts.trips.trip, page.row('Мадина'));
+  expect(trip.getAttribute('href')).toBe(`/trips?trip=${id(20)}`);
   expect(page.row('Зарина').textContent).toContain(t.urgent);
   expect(page.row('Зарина').textContent).toContain('не позже 10.01.2030, 15:00');
   expect(page.row('Далер').textContent).toContain('пассажиров: 3');
@@ -166,7 +168,9 @@ it('BOARD-4, BOARD-11: не видит машину: звонить обоим �
     people: 3,
   };
   const { server, page } = await open('dispatcher', [waiting, dispute, forgotten]);
-  const calls = [...page.row('Мадина').querySelectorAll('a')].map((one) => one.textContent);
+  const calls = [...page.row('Мадина').querySelectorAll('a[href^="tel:"]')].map(
+    (one) => one.textContent,
+  );
   expect(calls).toEqual(['+992900000001', '+992900000004']);
   expect(page.row('Сабрина').textContent).toContain(t.cases.in_car_dispute);
   expect(page.row('Карим').textContent).toContain(t.todo.trip_not_completed);
@@ -206,7 +210,7 @@ it('SAFE-1: SOS в пути и без поездки: машина, место, 
   const row = page.row('Мадина');
   for (const text of [t.cases.sos, '1234AB02', '39.50000, 69.00000', '15:30', 'Далер'])
     expect(row.textContent).toContain(text);
-  expect(row.querySelectorAll('a')).toHaveLength(2);
+  expect(row.querySelectorAll('a[href^="tel:"]')).toHaveLength(2);
   expect(page.row('Рустам').textContent).toContain(t.sosNoTrip);
   expect(page.row('Рустам').textContent).toContain(t.sosNoPlace);
 });

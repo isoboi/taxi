@@ -25,6 +25,12 @@ export const SECTIONS: readonly Section[] = [
     load: () => import('./dispatcher/dispatcher-page').then((file) => file.DispatcherPage),
   },
   {
+    path: 'trips',
+    title: adminTexts.trips.title,
+    roles: ['dispatcher', 'moderator', 'admin'],
+    load: () => import('./trips/trips-page').then((file) => file.TripsPage),
+  },
+  {
     path: 'cases',
     title: adminTexts.cases.title,
     roles: ['dispatcher', 'moderator', 'admin'],
