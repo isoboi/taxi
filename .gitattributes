@@ -1,0 +1,3 @@
+# скрипты запускаются в Linux: с переносами строк Windows они не работают
+*.sh text eol=lf
+docker/Caddyfile text eol=lf

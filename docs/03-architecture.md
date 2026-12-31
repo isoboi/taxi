@@ -50,9 +50,10 @@ taxi/
 │   ├── ui/                  компоненты React Native для двух приложений
 │   ├── mobile/              вход, запросы к серверу и хранение входа для двух приложений
 │   └── config/              tsconfig, eslint, prettier
-├── docker/                  Dockerfile, nginx
+├── docker/                  Dockerfile, nginx, для боевого сервера Caddy и копии
 ├── docs/
-├── docker-compose.yml
+├── docker-compose.yml       разработка
+├── docker-compose.prod.yml  боевой сервер, см. 15-server.md
 ├── pnpm-workspace.yaml
 ├── turbo.json
 ├── CLAUDE.md
@@ -146,7 +147,7 @@ taxi/
 
 ## 7. Docker
 
-Мобильные приложения в Docker не запускаются. Всё остальное запускается.
+Мобильные приложения в Docker не запускаются. Всё остальное запускается. Здесь описана разработка, боевой сервер в [15-server.md](15-server.md).
 
 `docker-compose.yml`:
 
@@ -301,7 +302,7 @@ COPY --from=build /app/apps/admin/dist/admin/browser /usr/share/nginx/html
 | `POSTGRES_PORT` | `5432` | Порт базы на компьютере. Занят: поменять здесь и в `DATABASE_URL` |
 | `DATABASE_URL` | `postgresql://taxi:taxi@localhost:5432/taxi` | Для запуска без Docker |
 | `REDIS_URL` | `redis://localhost:6379` | |
-| `TRUST_PROXY_HOPS` | `0` | Сколько своих прокси перед API. На боевом сервере за nginx `1`, иначе лимит по адресу посчитает всех за одного |
+| `TRUST_PROXY_HOPS` | `0` | Сколько своих прокси перед API. На боевом сервере `1`, его ставит `docker-compose.prod.yml`, иначе лимит по адресу посчитает всех за одного |
 | `API_URL`, `ADMIN_URL` | `http://localhost:3000`, `http://localhost:4200` | Ссылки, CORS |
 | `JWT_SECRET`, `STAFF_JWT_SECRET` | случайные | Разные для людей и сотрудников. Вторым зашифрованы секреты кодов: сменили его, сбросьте вход всем сотрудникам |
 | `FILES_KEY`, `FILES_DIR` | 32 байта base64. Папка: в Docker `/data/files`, у разработчика `.files` (от `apps/api`) | Документы |

@@ -1,0 +1,60 @@
+# Боевой сервер: сайт, админка и API. Сертификаты Caddy получает и продлевает сам.
+# Журнала запросов нет намеренно: в адресах бывают номера заявок и ссылки для близких.
+{
+	email {$ACME_EMAIL}
+}
+
+(common) {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		-Server
+	}
+}
+
+# X-Forwarded-For от самого человека Caddy отбрасывает и пишет настоящий адрес:
+# по нему ограничиваем коды входа
+(api) {
+	@api path /v1/* /socket.io/*
+	handle @api {
+		reverse_proxy api:3000
+	}
+}
+
+{$SITE_DOMAIN} {
+	import common
+	root * /srv/site
+	file_server
+}
+
+{$API_DOMAIN} {
+	import common
+	# сотрудники работают только через адрес админки
+	@staff path /v1/admin /v1/admin/*
+	handle @staff {
+		respond 404
+	}
+	import api
+	handle /health {
+		reverse_proxy api:3000
+	}
+	handle {
+		respond 404
+	}
+}
+
+{$ADMIN_DOMAIN} {
+	import common
+	header X-Frame-Options DENY
+	import api
+	handle {
+		root * /srv/admin
+		# в именах файлов есть отпечаток, а саму страницу после обновления надо взять новую
+		@page not path *.js *.css *.woff2 *.ttf *.svg *.png *.ico
+		header @page Cache-Control no-cache
+		try_files {path} /index.html
+		file_server
+	}
+}

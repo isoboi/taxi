@@ -1,0 +1,155 @@
+# Боевой сервер. Установка, обновление и восстановление: docs/15-server.md
+# Файл самостоятельный: с docker-compose.yml не складывать, там порты открыты для разработки
+name: taxi-prod
+
+x-logging: &logging # без ограничения журнал когда-нибудь займёт весь диск
+  driver: json-file
+  options: { max-size: 10m, max-file: '5' }
+
+x-api: &api
+  image: taxi-prod-api
+  build:
+    context: .
+    dockerfile: docker/api.Dockerfile
+  env_file: ${ENV_FILE:-.env}
+  environment:
+    NODE_ENV: production
+    DATABASE_URL: postgresql://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@db:5432/${POSTGRES_DB:?}
+    REDIS_URL: redis://redis:6379
+    FILES_DIR: /data/files
+    API_URL: https://${API_DOMAIN:?}
+    ADMIN_URL: https://${ADMIN_DOMAIN:?}
+    # перед API ровно один прокси, это web
+    TRUST_PROXY_HOPS: 1
+  networks: [front, back]
+  logging: *logging
+
+services:
+  # единственный, кто открыт наружу
+  web:
+    image: taxi-prod-web
+    build:
+      context: .
+      dockerfile: docker/web.Dockerfile
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:?}
+      ADMIN_DOMAIN: ${ADMIN_DOMAIN:?}
+      API_DOMAIN: ${API_DOMAIN:?}
+      ACME_EMAIL: ${ACME_EMAIL:?}
+    ports:
+      - '${HTTP_PORT:-80}:80'
+      - '${HTTPS_PORT:-443}:443'
+      - '${HTTPS_PORT:-443}:443/udp'
+    volumes:
+      # сертификаты: без тома их пришлось бы получать при каждом обновлении, а их число ограничено
+      - caddy:/data
+    networks: [front]
+    restart: unless-stopped
+    logging: *logging
+
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: ${POSTGRES_DB:?}
+    volumes:
+      - db:/var/lib/postgresql/data
+    networks: [back]
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+    logging: *logging
+
+  redis:
+    image: redis:8-alpine
+    command: ['redis-server', '--appendonly', 'yes', '--maxmemory-policy', 'noeviction']
+    volumes:
+      - redis:/data
+    networks: [back]
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+    logging: *logging
+
+  migrate:
+    <<: *api
+    # начальные данные при каждом запуске: без новой настройки сервер не работает.
+    # Добавляется только недостающее, изменённое в админке остаётся
+    command: ['sh', '-c', 'pnpm --filter @taxi/api db:deploy && pnpm --filter @taxi/api db:seed']
+    restart: 'no'
+    depends_on:
+      db: { condition: service_healthy }
+
+  api:
+    <<: *api
+    volumes:
+      - files:/data/files
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:3000/health']
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+
+  worker:
+    <<: *api
+    command: ['node', 'apps/api/dist/worker.js']
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    restart: unless-stopped
+
+  backup: &backup
+    image: taxi-prod-backup
+    build:
+      context: docker/backup
+    environment:
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER:?}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?}
+      PGDATABASE: ${POSTGRES_DB:?}
+      BACKUP_PUBLIC_KEY: ${BACKUP_PUBLIC_KEY:?}
+      BACKUP_HOUR: ${BACKUP_HOUR:-3}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-30}
+    volumes:
+      - files:/data/files:ro
+      - ${BACKUP_DIR:?}:/backups
+    networks: [back]
+    depends_on:
+      db: { condition: service_healthy }
+    healthcheck:
+      test: ['CMD', 'backup.sh', 'health']
+      interval: 5m
+      start_period: 15m
+    restart: unless-stopped
+    logging: *logging
+
+  # запускается только руками: docs/15-server.md, раздел 5
+  restore:
+    <<: *backup
+    entrypoint: ['restore.sh']
+    volumes:
+      - files:/data/files
+      - ${BACKUP_DIR:?}:/backups:ro
+    healthcheck: { disable: true }
+    restart: 'no'
+    profiles: ['restore']
+
+networks:
+  front:
+  # отсюда нет выхода в интернет: базе, Redis и копиям он не нужен
+  back:
+    internal: true
+
+volumes:
+  db:
+  redis:
+  files:
+  caddy:
