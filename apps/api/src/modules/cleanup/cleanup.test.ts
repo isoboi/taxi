@@ -21,10 +21,28 @@ it('уборка: старше дня удаляем, свежее остаёт�
       const base = { actorId: randomUUID(), requestHash: 'x', statusCode: 200, response: {} };
       await prisma.idempotencyKey.create({ data: { ...base, key: randomUUID(), createdAt } });
     }
+    // SAFE-4: путь машины храним track_keep_days
+    const route = await prisma.route.findFirstOrThrow({
+      include: { fromCity: { include: { places: true } }, toCity: { include: { places: true } } },
+    });
+    const trip = await prisma.trip.create({
+      data: {
+        routeId: route.id,
+        serviceDate: now,
+        windowStart: now,
+        windowEnd: now,
+        fromPlaceId: route.fromCity.places[0]?.id ?? '',
+        toPlaceId: route.toCity.places[0]?.id ?? '',
+      },
+    });
+    const edge = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
+    for (const recordedAt of [new Date(edge.getTime() - 1), edge])
+      await prisma.tripLocation.create({ data: { tripId: trip.id, lat: 40, lng: 69, recordedAt } });
     const db = prisma as PrismaService;
     await new CleanupService(db, clock, new SettingsService(db)).run();
     const left = [await prisma.otpCode.findMany(), await prisma.idempotencyKey.findMany()];
     expect(left.map((rows) => rows.map(({ createdAt }) => createdAt))).toEqual([[now], [now]]);
+    expect(await prisma.tripLocation.findMany()).toMatchObject([{ recordedAt: edge }]);
   } finally {
     await prisma.$disconnect();
   }

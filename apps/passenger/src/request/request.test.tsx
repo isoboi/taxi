@@ -69,6 +69,7 @@ const request = (part: Partial<RequestView> = {}): RequestView => ({
   rider: null,
   isShownToDrivers: false,
   short: null,
+  car: null,
   trip: trip(),
   ...part,
 });

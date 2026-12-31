@@ -87,7 +87,7 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `POST /trips/{id}/take` | `{ seats, seenTime: { start, end }, search?: { time, shift }, rider?: { name, phone }, replaces? }` → `{ requestId, status, price, trip }`. `replaces`: своя заявка без водителя на тот же день, она закроется («Другая машина», `NODRV-2`). У неё уже есть водитель: `TRIP_CHANGED` |
 | `POST /requests` | Своя или срочная заявка → заявка |
 | `GET /requests?scope=active\|past` | «Мои поездки»: впереди от старых заявок к новым, прошлые наоборот |
-| `GET /requests/{id}` | Всё для экранов 5 и 6. Номер машины и телефон водителя добавит T-301 |
+| `GET /requests/{id}` | Всё для экранов 5 и 6. `car`: номер машины и телефон водителя, `null`: водителя нет или заявка отменена. Телефон `null`, когда вышел срок `SAFE-3` |
 | `PATCH /requests/{id}/time` | «Изменить время», `TIME-10`. `{ time, shift }` → заявка. Водитель уже есть: `TRIP_CHANGED` |
 | `GET /requests/{id}/cancel-preview` | `{ isFree, reason, noShowCount }`, показать до отмены. `noShowCount`: сколько неявок уже есть, без этой. `reason`: `no_driver`, `early`, `question`, `urgent`, `driver_found`, `late` |
 | `POST /requests/{id}/cancel` | `{ acceptNoShow? }` → заявка. Отмена уже не бесплатна, а `acceptNoShow` не `true`: `TRIP_CHANGED`, нужно показать предупреждение заново. Повторная отмена отвечает так же |
@@ -95,6 +95,7 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `GET /questions`, `GET /questions/{id}` | На что ответить сейчас и один вопрос для экрана: `options` это ответы, которые примет сервер, `price` и `surchargePrice` суммы, `others` ответы попутчиков без имён |
 | `POST /questions/{id}/answer` | `{ answer }` → `{ id, answer }`, ответ на любой вопрос. Повторный ответ возвращает первый. Срок вышел, вопрос закрыт или поездка изменилась: `QUESTION_CLOSED`. «Вы едете?»: пассажир `yes` или `no`, водитель только `yes`, отказывается он через `/driver/trips/{id}/cancel` (`CANC-20`). «Ехать ли с тремя?»: `go`, `surcharge`, `wait_30`, `wait_60` (минуты из `short_wait_min`), `refuse`. Доплата, ожидание и другое время: `yes` или `no`. «Водителя пока нет»: `later` или `cancel`, а для «Другой машины» `alternatives` в вопросе и `take` с `replaces` |
 | `POST /questions/{id}/answer-by-key` | Без входа. `{ key, answer }` → `{ id, answer }`, кнопка в уведомлении. `key` приходит в самом уведомлении, подходит только к этому вопросу. Чужой ключ: `FORBIDDEN`, остальное как у `/answer` |
+| `GET /trips/{id}/track?line=` | Где машина и когда приедем (`SAFE-5`), для экрана 8. `position`: последнее место и время, `null` до «Едем» и после завершения. `line=true`: добавить линию дороги, её хватит спросить один раз. Не едет в этой машине: `NOT_FOUND` |
 | `POST /trips/{id}/share` | → `{ url }` |
 | `POST /trips/{id}/reviews` | `{ targetId, stars, tags, comment }` |
 | `POST /trips/{id}/complaints` | `{ text }` |
@@ -183,7 +184,7 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `POST /driver/trips/{id}/no-show` | `{ requestId, at }`. Раньше `board_wait_min` после выезда: `TOO_EARLY`. Не пришёл никто: поездка в ответе `cancelled` (`BOARD-10`) |
 | `POST /driver/trips/{id}/extra-passenger` | `{ requestId, seatNo, at }`, `BOARD-5`. Место свободно или его хозяин не пришёл, иначе `SEAT_TAKEN` |
 | `POST /driver/trips/{id}/start` | `{ at }`. Отмечены не все: `TRIP_CHANGED` |
-| `POST /driver/trips/{id}/locations` | `{ points: [{ lat, lng, at }] }`, до 500 точек |
+| `POST /driver/trips/{id}/locations` | `{ points: [{ lat, lng, at }] }`, до 500 точек → `204`. Повтор не задваивает, после завершения тоже можно. «Едем» ещё не дошло: `TRIP_CHANGED`, прислать снова после него. Отменена: `TRIP_CLOSED` |
 | `POST /driver/trips/{id}/complete` | `{ at, payments: [{ requestId, method }] }`, `method`: `cash`, `qr` |
 | `GET /driver/balance` | Остаток и история. При ставке 0% ответ `{ enabled: false }` |
 

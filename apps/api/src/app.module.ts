@@ -12,6 +12,7 @@ import { DriversModule } from './modules/drivers/drivers.module.js';
 import { QuestionsModule } from './modules/questions/questions.module.js';
 import { RealtimeModule } from './modules/realtime/realtime.module.js';
 import { SettingsModule } from './modules/settings/settings.module.js';
+import { TrackingModule } from './modules/tracking/tracking.module.js';
 import { TripsModule } from './modules/trips/trips.module.js';
 import { UsersModule } from './modules/users/users.module.js';
 
@@ -26,6 +27,7 @@ import { UsersModule } from './modules/users/users.module.js';
     UsersModule,
     DriversModule,
     QuestionsModule,
+    TrackingModule,
     CleanupModule,
     RealtimeModule,
   ],

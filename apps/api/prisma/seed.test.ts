@@ -28,7 +28,7 @@ const counts = async () => ({
   blocked: await prisma.driver.count({ where: { blocks: { some: { endsAt: { gt: now } } } } }),
 });
 
-const base = { cities: 2, places: 2, routes: 2, settings: 60, staff: 1, rules: 1 };
+const base = { cities: 2, places: 2, routes: 2, settings: 61, staff: 1, rules: 1 };
 
 it('без данных для разработки людей нет', async () => {
   await seed(prisma, { adminPassword: 'первый', withDevData: false, now });

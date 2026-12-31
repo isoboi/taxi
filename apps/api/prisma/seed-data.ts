@@ -64,6 +64,7 @@ export const settings: Record<string, Prisma.InputJsonValue | null> = {
   staff_session_hours: 12,
   staff_login_ip_per_hour: 60,
   cleanup_after_days: 1,
+  track_keep_days: 90,
   riders_found_gap_min: 15,
   quiet_from: '22:00',
   quiet_to: '07:00',

@@ -491,6 +491,7 @@ it('место занято: показываем место, время и су
     rider: null,
     isShownToDrivers: false,
     short: null,
+    car: null,
     trip: trip(),
   } satisfies RequestView;
   await show(<RequestScreen />);

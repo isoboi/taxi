@@ -74,6 +74,14 @@ export const requestViewSchema = z.object({
     })
     .nullable(),
   trip: tripViewSchema.nullable(),
+  /** Как найти машину и позвонить водителю. null: водителя нет или заявка отменена. */
+  car: z
+    .object({
+      plate: z.string(),
+      /** SAFE-3. null: поездка давно закончилась. */
+      phone: z.string().nullable(),
+    })
+    .nullable(),
 });
 export type RequestView = z.infer<typeof requestViewSchema>;
 

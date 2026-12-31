@@ -1,12 +1,18 @@
 import { CAR_SEATS, type RequestView, type SeatNo, type Settings } from '@taxi/shared';
 import type { Prisma, Trip, TripSeat } from '../../generated/prisma/client.js';
+import { areContactsVisible } from './contacts.js';
 import { earliestDeparture, toMinute } from './minutes.js';
 import { isWithoutDriver } from './statuses.js';
 import { toTripView, tripInclude, type TripRow } from './trip-view.js';
 
 export const requestInclude = {
   seats: { orderBy: { seatNo: 'asc' } },
-  trip: { include: tripInclude },
+  trip: {
+    include: {
+      ...tripInclude,
+      driver: { include: { user: { select: { name: true, phone: true } } } },
+    },
+  },
 } satisfies Prisma.RequestInclude;
 export type RequestViewRow = Prisma.RequestGetPayload<{ include: typeof requestInclude }>;
 
@@ -36,6 +42,19 @@ function toShort({ seats, trip, agreedSurcharge }: RequestViewRow): RequestView[
   };
 }
 
+/** Номер и телефон только тому, кто едет в этой машине. «Не пришёл» тоже: он может её искать. */
+function toCar(
+  { trip, status }: RequestViewRow,
+  now: Date,
+  settings: Settings,
+): RequestView['car'] {
+  if (!trip?.driver || !trip.vehicle || status.startsWith('cancelled')) return null;
+  return {
+    plate: trip.vehicle.plate,
+    phone: areContactsVisible(trip, now, settings) ? trip.driver.user.phone : null,
+  };
+}
+
 export function toRequestView(
   row: RequestViewRow,
   userId: string,
@@ -60,5 +79,6 @@ export function toRequestView(
     isShownToDrivers: trip !== null && isShownToDrivers(trip, now, settings),
     short: toShort(row),
     trip: trip && toTripView(trip, userId, now, settings),
+    car: toCar(row, now, settings),
   };
 }

@@ -61,6 +61,7 @@ export const settingsSchema = z.object({
   staff_session_hours: positive.max(24),
   staff_login_ip_per_hour: positive,
   cleanup_after_days: positive,
+  track_keep_days: positive,
   riders_found_gap_min: whole,
   quiet_from: timeOfDaySchema,
   quiet_to: timeOfDaySchema,

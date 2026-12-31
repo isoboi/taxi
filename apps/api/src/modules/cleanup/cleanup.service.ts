@@ -5,7 +5,7 @@ import { SettingsService } from '../settings/settings.service.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Служебные записи: через день они уже ни на что не влияют, а телефоны в них лежат. */
+/** То, что больше не нужно, но говорит о людях: коды входа, повторы с телефонами, путь машин. */
 @Injectable()
 export class CleanupService {
   constructor(
@@ -15,9 +15,13 @@ export class CleanupService {
   ) {}
 
   async run(): Promise<void> {
-    const { cleanup_after_days } = await this.settings.load();
-    const createdAt = { lt: new Date(this.clock.now().getTime() - cleanup_after_days * DAY_MS) };
+    const { cleanup_after_days, track_keep_days } = await this.settings.load();
+    const before = (days: number) => ({
+      lt: new Date(this.clock.now().getTime() - days * DAY_MS),
+    });
+    const createdAt = before(cleanup_after_days);
     await this.prisma.otpCode.deleteMany({ where: { createdAt } });
     await this.prisma.idempotencyKey.deleteMany({ where: { createdAt } });
+    await this.prisma.tripLocation.deleteMany({ where: { recordedAt: before(track_keep_days) } });
   }
 }
