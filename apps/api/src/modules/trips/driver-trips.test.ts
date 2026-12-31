@@ -18,7 +18,7 @@ import { createDatabase } from '../../../test/database.js';
 import { createDriver, type DriverExtra } from '../../../test/drivers.js';
 import { call, createPeople, type Person, type Reply } from '../../../test/people.js';
 import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
-import { commissionRate } from './commission.js';
+import { commissionRate } from '../money/commission.js';
 
 const TODAY = '2030-01-10';
 const NOON = new Date(`${TODAY}T12:00:00+05:00`);
@@ -203,6 +203,15 @@ describe('взятие', () => {
         rate: 800,
         startsAt: NOON,
         createdById: randomUUID(),
+      },
+    });
+    // COM-7: без денег на балансе с такой ставкой не взять
+    await prisma.ledgerEntry.create({
+      data: {
+        driverId: who.driverId,
+        type: 'topup',
+        amount: 3600,
+        idempotencyKey: randomUUID(),
       },
     });
     const trip = await accept(who, tripId);

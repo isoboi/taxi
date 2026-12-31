@@ -27,6 +27,9 @@ export function somoni(dirams: number): string {
   return rest === 0 ? whole : `${whole},${String(rest).padStart(2, '0')}`;
 }
 
+/** Ставка в процентах: 800 → «8», 750 → «7,5». */
+export const percent = (rate: number): string => String(rate / 100).replace('.', ',');
+
 /** Обратно: «150,5» → 15050. Без дробных чисел: 1.15 * 100 дало бы 114,99. null: это не сумма. */
 export function parseSomoni(text: string): number | null {
   const [, whole, rest = ''] = /^(\d{1,7})(?:[.,](\d{1,2}))?$/.exec(text.trim()) ?? [];

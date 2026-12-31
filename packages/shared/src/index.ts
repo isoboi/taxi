@@ -9,6 +9,7 @@ export * from './error-report.js';
 export * from './errors.js';
 export * from './live.js';
 export * from './matching.js';
+export * from './money.js';
 export * from './pricing.js';
 export * from './questions.js';
 export * from './requests.js';

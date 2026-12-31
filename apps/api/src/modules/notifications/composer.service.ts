@@ -5,6 +5,7 @@ import {
   buttonNoticeSchema,
   type ButtonPushData,
   CAR_SEATS,
+  percent,
   serviceDay,
   serviceMinutes,
   somoni,
@@ -18,6 +19,7 @@ import { countedCancellations, countedNoShows } from '../../common/penalties.js'
 import { PrismaService } from '../../common/prisma.service.js';
 import type { Notification, Prisma } from '../../generated/prisma/client.js';
 import type { Language } from '../../generated/prisma/enums.js';
+import { changedRoutes, loadRules } from '../money/commission.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { driverTripInclude, groupDeparture, peopleOf, totalOf } from '../trips/driver-trip-view.js';
 import { isNotice, NOTICES, type NoticeName } from './types.js';
@@ -32,6 +34,7 @@ const paramsSchema = z.object({
   decision: z.enum(['approve', 'needs_photo', 'reject']).optional(),
   count: z.number().optional(),
   questionId: z.string().optional(),
+  ruleId: z.string().optional(),
 });
 type Params = z.infer<typeof paramsSchema>;
 
@@ -123,6 +126,7 @@ export class NoticeComposer {
     if (type === 'trip_lost' || type === 'driver_blocked' || type === 'driver_unblocked')
       return this.penaltyText(type, params, language, now);
     if (type === 'passenger_restricted') return this.restrictedText(params, language, now);
+    if (type === 'commission_change') return this.commissionText(params, language);
     const { push, search, ui } = messages[language];
     const isRu = language === 'ru';
 
@@ -428,6 +432,38 @@ export class NoticeComposer {
     return { title, body: format(body, { count, days }), until: new Date(now.getTime() + DAY_MS) };
   }
 
+  /** COM-1: ставку могли заменить другой, пока сообщение ждало отправки. */
+  private async commissionText(
+    { ruleId, driverId }: Params,
+    language: Language,
+  ): Promise<Text | string> {
+    const [rules, driver, routes] = await Promise.all([
+      loadRules(this.prisma),
+      this.prisma.driver.findUnique({ where: { id: driverId ?? '' } }),
+      this.prisma.route.findMany({
+        where: { isActive: true },
+        include: { fromCity: true, toCity: true },
+        orderBy: { id: 'asc' },
+      }),
+    ]);
+    const rule = rules.find(({ id }) => id === ruleId);
+    if (!rule || driver?.status !== 'approved') return 'ставки или водителя нет';
+    const changed = changedRoutes(rules, rule, driver, routes);
+    if (changed.length === 0) return 'ставка у него не меняется';
+    const { push, search } = messages[language];
+    const { title, all, some } = push.commission_change;
+    const names = changed.map((route) =>
+      format(search.route, routeCities({ route }, language === 'ru')),
+    );
+    const values = {
+      routes: names.join(', '),
+      date: dayMonth(rule.startsAt, language),
+      rate: percent(rule.rate),
+    };
+    const body = format(changed.length === routes.length ? all : some, values);
+    return { title, body, until: rule.startsAt };
+  }
+
   private async documentText(
     { driverId, decision }: Params,
     language: Language,
@@ -482,7 +518,7 @@ const dayMonth = (at: Date, language: Language) => {
 const isActive = (status: string) =>
   ['searching', 'grouped', 'driver_found', 'confirmed'].includes(status);
 const hasDriver = (status: string) => ['assigned', 'confirmed'].includes(status);
-const routeCities = ({ route: { fromCity, toCity } }: Trip, isRu: boolean) =>
+const routeCities = ({ route: { fromCity, toCity } }: Pick<Trip, 'route'>, isRu: boolean) =>
   isRu
     ? { from: fromCity.nameRu, to: toCity.nameRu }
     : { from: fromCity.nameTg, to: toCity.nameTg };

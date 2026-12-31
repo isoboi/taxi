@@ -15,6 +15,8 @@ export function useOpenNotification(): OpenNotification {
       if (type === 'driver_blocked') router.push('/blocked');
       return;
     }
+    // отдельного экрана нет: комиссия видна у каждой группы (COM-6)
+    if (type === 'commission_change') return router.dismissTo('/');
     if (type === 'group_ready') {
       router.dismissTo('/');
       if (tripId) router.push({ pathname: '/group/[id]', params: { id: tripId } });

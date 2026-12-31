@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { MoneyModule } from '../money/money.module.js';
 import { NotificationsModule } from '../notifications/notifications.module.js';
 import { QuestionsModule } from '../questions/questions.module.js';
 import { SafetyModule } from '../safety/safety.module.js';
@@ -32,7 +33,14 @@ import { TripsController } from './trips.controller.js';
 import { TripsService } from './trips.service.js';
 
 @Module({
-  imports: [SafetyModule, DriversModule, SettingsModule, NotificationsModule, QuestionsModule],
+  imports: [
+    MoneyModule,
+    SafetyModule,
+    DriversModule,
+    SettingsModule,
+    NotificationsModule,
+    QuestionsModule,
+  ],
   controllers: [TripsController, RequestsController, DriverTripsController],
   providers: [
     TripsService,

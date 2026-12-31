@@ -88,6 +88,12 @@ export const NOTICES = {
   seat_taken: { app: 'driver', channelId: 'trip', isQuietAtNight: true, hasSms: false },
   group_ready: { app: 'driver', channelId: 'groups', isQuietAtNight: true, hasSms: false },
   riders_found: { app: 'driver', channelId: 'trip', isQuietAtNight: true, hasSms: false },
+  commission_change: {
+    app: 'driver',
+    channelId: 'important',
+    isQuietAtNight: false,
+    hasSms: false,
+  },
   document_result: { app: 'driver', channelId: 'important', isQuietAtNight: false, hasSms: true },
 } as const satisfies Record<string, NoticeType>;
 

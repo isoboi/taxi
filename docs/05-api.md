@@ -189,7 +189,7 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `POST /driver/trips/{id}/locations` | `{ points: [{ lat, lng, at }] }`, до 500 точек → `204`. Повтор не задваивает, после завершения тоже можно. «Едем» ещё не дошло: `TRIP_CHANGED`, прислать снова после него. Отменена: `TRIP_CLOSED` |
 | `POST /driver/trips/{id}/complete` | `{ at, payments: [{ requestId, method }] }`, `method`: `cash`, `qr` |
 | `POST /driver/trips/{id}/reviews` | `{ allGood: true }` или `{ riders: [{ requestId, stars, comment? }] }` → 204 (`REV-4`). Ошибки как у оценки водителя. Кого ещё можно оценить, говорит `canReview` у пассажира в поездке |
-| `GET /driver/balance` | Остаток и история. При ставке 0% ответ `{ enabled: false }` |
+| `GET /driver/balance` | `?cursor=&limit=` → остаток и история, новые сверху (`driverBalanceSchema`). При ставке 0% ответ `{ enabled: false }` (`COM-6`) |
 
 `at` это время на телефоне. Действия без сети приходят позже, сервер хранит и время телефона, и время получения (`BOARD-9`).
 
@@ -242,8 +242,9 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `GET,POST /admin/cities`, `PATCH /admin/cities/{id}` | читают все, меняет админ. `{ name: { ru, tg } }`, при изменении ещё `isActive`. Для выключения обязательна `reason` (`MEET-4`) |
 | `GET,POST /admin/routes`, `PATCH /admin/routes/{id}` | читают все, меняет админ. Города, `priceBack`, `priceFront`, `surcharge` в дирамах, `distanceKm`, `durationMin`, `polyline`. Города потом не меняются. Такой маршрут уже есть: `VALIDATION`, поле `toCityId`, код `taken`. Выключить только с `reason` |
 | `GET,POST /admin/meeting-places`, `PATCH /admin/meeting-places/{id}` | читают все, меняет админ. В списке и прежние места, действующее отмечено `isCurrent`. Новое закрывает прежнее (`MEET-2`). `PATCH` меняет только `name` (`MEET-3`) |
-| `GET,POST /admin/commission-rules` | админ |
-| `GET /admin/ledger`, `POST /admin/ledger/correction` | админ |
+| `GET,POST /admin/commission-rules` | админ. `createCommissionRuleSchema`: `scope`, `rate`, `startsOn` и для кого. Рано: `VALIDATION`, поле `startsOn`, код `too_early`. Больше 0% (`COM-9`): поле `rate`, код `topup_required` |
+| `GET /admin/ledger?driverId=&type=&cursor=&limit=` | админ. Новые сверху. С `driverId` ещё остаток водителя |
+| `POST /admin/ledger/correction` | админ, `Idempotency-Key` обязателен. `{ driverId, amount, comment }`, сумма в дирамах со знаком |
 | `GET /admin/sos?status=&cursor=&limit=` | все. Новые сверху, `status`: `open`, `in_work`, `resolved`. Взять и отпустить: `/admin/attention/sos/{id}/take` |
 | `PATCH /admin/sos/{id}` | диспетчер, админ. `{ resolution }`: решён, текст обязателен. Уже решён: в ответе первое решение |
 | `GET /admin/complaints?status=&cursor=&limit=` | все. Как у SOS |

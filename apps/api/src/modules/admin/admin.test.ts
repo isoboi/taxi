@@ -164,6 +164,10 @@ describe('роли', () => {
     ],
     ['POST', '/trips/:id/cancel', ['dispatcher', 'admin'], { reason: 'ошибка' }],
     ['POST', '/requests/:id/release', ['dispatcher', 'admin'], { reason: 'ошибка' }],
+    ['GET', '/commission-rules', ['admin']],
+    ['POST', '/commission-rules', ['admin'], { scope: 'general' }],
+    ['GET', '/ledger', ['admin']],
+    ['POST', '/ledger/correction', ['admin'], { driverId: NOBODY, amount: 0 }],
     ['GET', '/sos', ALL],
     ['PATCH', '/sos/:id', ['dispatcher', 'admin'], { resolution: 'помогли' }],
   ];

@@ -9,6 +9,7 @@ import { AuthModule } from './modules/auth/auth.module.js';
 import { CatalogModule } from './modules/catalog/catalog.module.js';
 import { CleanupModule } from './modules/cleanup/cleanup.module.js';
 import { DriversModule } from './modules/drivers/drivers.module.js';
+import { MoneyModule } from './modules/money/money.module.js';
 import { QuestionsModule } from './modules/questions/questions.module.js';
 import { RealtimeModule } from './modules/realtime/realtime.module.js';
 import { ReviewsModule } from './modules/reviews/reviews.module.js';
@@ -28,6 +29,7 @@ import { UsersModule } from './modules/users/users.module.js';
     TripsModule,
     UsersModule,
     DriversModule,
+    MoneyModule,
     QuestionsModule,
     TrackingModule,
     SafetyModule,

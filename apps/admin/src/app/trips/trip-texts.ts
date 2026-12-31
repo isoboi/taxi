@@ -86,6 +86,7 @@ export const TRIP_ERRORS = { TRIP_CLOSED: t.late, TRIP_CHANGED: t.changed } as c
 export const ASSIGN_ERRORS = {
   ...TRIP_ERRORS,
   TIME_CONFLICT: t.driverBusy,
+  LOW_BALANCE: t.driverLowBalance,
   FORBIDDEN: t.driverIsRider,
   DRIVER_BLOCKED: t.blockedDriver,
   DOCUMENT_EXPIRED: t.expiredDriver,

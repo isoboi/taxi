@@ -18,8 +18,9 @@ import { PrismaService } from '../../common/prisma.service.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { DriversService } from '../drivers/drivers.service.js';
 import { NotificationsService, riderSelect } from '../notifications/notifications.service.js';
+import { BalanceService } from '../money/balance.service.js';
 import { SettingsService } from '../settings/settings.service.js';
-import { commissionRate } from './commission.js';
+import { commissionRate } from '../money/commission.js';
 import { busyTimes, freeFrom, restOf } from './driver-schedule.js';
 import {
   driverTripInclude,
@@ -87,6 +88,7 @@ export class DriverCarService {
     private readonly matching: MatchingService,
     private readonly trips: TripsService,
     private readonly driverTrips: DriverTripsService,
+    private readonly balance: BalanceService,
     private readonly notifications: NotificationsService,
   ) {}
 
@@ -263,6 +265,7 @@ export class DriverCarService {
       if (departsAt.getTime() !== car.departsAt?.getTime())
         await this.shift(tx, car, departsAt, actor);
       await this.matching.move(tx, request, car.id, seats, actor);
+      await this.balance.requireEnough(tx, driverId, car.id);
       await this.trips.settle(tx, car.id, { type: 'joined', actor, data: { requestId } });
       await this.driverTrips.confirmIfSoon(tx, car.id, actor, settings);
     } else {

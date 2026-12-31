@@ -17,6 +17,8 @@ export interface AuditRecord {
     | 'Trip'
     | 'SosEvent'
     | 'Complaint'
+    | 'CommissionRule'
+    | 'LedgerEntry'
     | 'City'
     | 'Route'
     | 'MeetingPlace';

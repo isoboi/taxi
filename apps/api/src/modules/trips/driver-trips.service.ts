@@ -15,8 +15,9 @@ import { PrismaService } from '../../common/prisma.service.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import type { DriverRow } from '../drivers/driver-view.js';
 import { DriversService } from '../drivers/drivers.service.js';
+import { BalanceService } from '../money/balance.service.js';
 import { SettingsService } from '../settings/settings.service.js';
-import { commissionRate } from './commission.js';
+import { commissionRate } from '../money/commission.js';
 import {
   driverTripInclude,
   type DriverTripRow,
@@ -44,6 +45,7 @@ export class DriverTripsService {
     private readonly drivers: DriversService,
     private readonly matching: MatchingService,
     private readonly trips: TripsService,
+    private readonly balance: BalanceService,
   ) {}
 
   /** DRV-2: группы, которые можно взять целиком, ближайшие сверху. */
@@ -190,6 +192,7 @@ export class DriverTripsService {
         data: { driverId: driver.id },
       },
     });
+    await this.balance.requireEnough(tx, driver.id, tripId);
     await this.confirmIfSoon(tx, tripId, actor, settings);
     await this.trips.settle(tx, tripId, { type: 'driver_found', actor: 'system' });
   }

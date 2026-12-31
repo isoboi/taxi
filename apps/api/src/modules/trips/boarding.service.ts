@@ -19,12 +19,14 @@ import type { TripStatus } from '../../generated/prisma/enums.js';
 import { toRouteEnd } from '../catalog/route-end.js';
 import { NotificationsService, riderSelect } from '../notifications/notifications.service.js';
 import { QuestionsService } from '../questions/questions.service.js';
+import { BalanceService } from '../money/balance.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import {
   driverTripInclude,
   type DriverTripRow,
   hasOwnPeople,
   peopleOf,
+  priceOf,
   toDriverTrip,
 } from './driver-trip-view.js';
 import { DriverTripsService } from './driver-trips.service.js';
@@ -65,6 +67,7 @@ export class BoardingService {
     private readonly inCar: InCarService,
     private readonly questions: QuestionsService,
     private readonly notifications: NotificationsService,
+    private readonly balance: BalanceService,
   ) {}
 
   /** «Я подъехал»: открывает посадку. */
@@ -322,7 +325,7 @@ export class BoardingService {
     completedAt: Date,
     actor: 'system' | `user:${string}`,
   ): Promise<void> {
-    const { id: tripId, driverId } = trip;
+    const { id: tripId, driverId, surcharge, commissionRate } = trip;
     if (!driverId) throw new Error(`Поездка ${tripId} без водителя`);
     const riding = trip.requests.filter(isRiding);
     await this.trips.change(tx, {
@@ -333,6 +336,10 @@ export class BoardingService {
       event: { type: 'completed', actor },
     });
     await tx.driver.update({ where: { id: driverId }, data: { tripsDone: { increment: 1 } } });
+    // COM-4: только с тех, кто поехал
+    const seats = riding.flatMap((rider) => rider.seats);
+    const passengers = priceOf(seats) + surcharge * seats.length;
+    await this.balance.charge(tx, { id: tripId, driverId, commissionRate }, passengers);
   }
 
   private async lock(tx: Tx, userId: string, tripId: string): Promise<DriverTripRow> {

@@ -257,6 +257,25 @@ export class NotificationsService {
   /** Водитель внутри второй части: по ней ищут сообщения новее, а у другого водителя оно своё. */
   groupReadyKey = (tripId: string, driverId: string) => `group_ready:${tripId}.${driverId}:push`;
 
+  /** COM-1. Ставку и дату worker возьмёт из правила. */
+  commissionChange(
+    tx: Tx,
+    ruleId: string,
+    drivers: { id: string; userId: string; user: { language: Language } }[],
+  ): Promise<void> {
+    return this.add(
+      tx,
+      drivers.map(({ id: driverId, userId, user }) => ({
+        type: 'commission_change',
+        channel: 'push',
+        userId,
+        language: user.language,
+        params: { ruleId, driverId },
+        dedupeKey: `commission_change:${ruleId}.${driverId}:push`,
+      })),
+    );
+  }
+
   /** DRV-18 */
   groupReady(
     tx: Tx,
