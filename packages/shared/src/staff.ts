@@ -115,6 +115,7 @@ export const auditActionSchema = z.enum([
   'request.create',
   'route.create',
   'route.update',
+  'sos.resolve',
   'staff.create',
   'staff.update',
   'staff.reset',

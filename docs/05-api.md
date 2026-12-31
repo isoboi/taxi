@@ -99,7 +99,7 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `POST /trips/{id}/share` | → `{ url }`, у всех попутчиков одинаковая (`SAFE-6`). Водителя нет: `TRIP_CHANGED`. Поездка закончилась: `TRIP_CLOSED` |
 | `POST /trips/{id}/reviews` | `{ targetId, stars, tags, comment }` |
 | `POST /trips/{id}/complaints` | `{ text }` |
-| `POST /sos` | `{ tripId?, lat?, lng? }` |
+| `POST /sos` | `{ tripId?, lat?, lng? }` → `{ id }`, и водителю тоже. Непонятное место или чужая поездка не ошибка: сигнал всё равно принят (`SAFE-7`). Нет ответа: отправлять снова, второго случая не будет |
 
 ### `POST /requests`
 
@@ -216,7 +216,7 @@ REST для действий, WebSocket для обновлений. Схемы 
 | Метод | Права |
 |---|---|
 | `GET /admin/summary` | все. `summarySchema`: сегодня и завтра, четыре числа (`ATT-3`) |
-| `GET /admin/attention` | все. `passenger_silent`: промолчал на «Вы едете?». `no_driver`: нужен водитель, срочные сразу (`NODRV-1`, `NODRV-3`). `driver_document`: в день поездки документ водителя уже не действует (`DOC-1`), какой именно, не пишем. `passenger_waiting`: не видит машину. `in_car_dispute`: говорит, что в машине, а отмечен «Не пришёл» (`BOARD-4`). `trip_not_completed`: не завершена вовремя (`BOARD-11`). У каждого `id` и `assignee`. Остальные случаи добавит T-503 |
+| `GET /admin/attention` | все. `passenger_silent`: промолчал на «Вы едете?». `no_driver`: нужен водитель, срочные сразу (`NODRV-1`, `NODRV-3`). `driver_document`: в день поездки документ водителя уже не действует (`DOC-1`), какой именно, не пишем. `passenger_waiting`: не видит машину. `in_car_dispute`: говорит, что в машине, а отмечен «Не пришёл» (`BOARD-4`). `trip_not_completed`: не завершена вовремя (`BOARD-11`). У каждого `id` и `assignee`. `sos`: всегда сверху, место, машина и кто нажал, без поездки её поля `null` (`SAFE-1`) |
 | `POST /admin/attention/{type}/{id}/take`, `DELETE …/take` | диспетчер, админ. «Беру»: ответ `{ assignee }`, успел другой: в ответе он. «Отпустить»: 204, чужой случай `FORBIDDEN` (`ATT-2`) |
 | `POST /admin/requests/search` | диспетчер, админ. `staffSearchSchema`: маршрут, день, время, сдвиг, места, можно телефон. Ответ: `items` на это время, `later` позже (`TIME-16`), с именами пассажиров. `passenger`: имя в аккаунте и `restrictedUntil` (`CALL-2`) |
 | `POST /admin/requests` | диспетчер, админ. `Idempotency-Key` обязателен. `car: 'trip'`: места уже держит этот сотрудник, ошибки как у `take`. `car: 'new'`: как `POST /requests` (`CALL-5`). Ответ: места, сумма, время, сколько людей в машине. SMS уходит сама |
@@ -238,7 +238,9 @@ REST для действий, WebSocket для обновлений. Схемы 
 | `GET,POST /admin/meeting-places`, `PATCH /admin/meeting-places/{id}` | читают все, меняет админ. В списке и прежние места, действующее отмечено `isCurrent`. Новое закрывает прежнее (`MEET-2`). `PATCH` меняет только `name` (`MEET-3`) |
 | `GET,POST /admin/commission-rules` | админ |
 | `GET /admin/ledger`, `POST /admin/ledger/correction` | админ |
-| `GET,PATCH /admin/complaints`, `/sos` | диспетчер, админ |
+| `GET /admin/sos?status=&cursor=&limit=` | диспетчер, админ. Новые сверху, `status`: `open`, `in_work`, `resolved`. Взять и отпустить: `/admin/attention/sos/{id}/take` |
+| `PATCH /admin/sos/{id}` | диспетчер, админ. `{ resolution }`: решён, текст обязателен. Уже решён: в ответе первое решение |
+| `GET,PATCH /admin/complaints` | диспетчер, админ |
 | `GET,PATCH /admin/settings` | админ |
 | `GET,POST,PATCH /admin/staff`, `POST /admin/staff/{id}/reset` | админ. Для выключения и сброса обязательна `reason`, она в журнале. Временный пароль приходит один раз, `Idempotency-Key` не принимаем: он сохранил бы пароль |
 | `GET /admin/audit?staffId=&action=&entity=&entityId=&from=&to=` | админ |

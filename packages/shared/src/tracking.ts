@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { tripStatusSchema } from './trips.js';
 
 const instant = z.iso.datetime({ offset: true });
-const pointSchema = z.object({
+export const pointSchema = z.object({
   lat: z.number().min(-90).max(90),
   lng: z.number().min(-180).max(180),
 });

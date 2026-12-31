@@ -52,7 +52,7 @@ class DutyAlert extends Error {
  * Зовёт дежурного: письмо ему шлёт сам Sentry по метке alert (docs/15-server.md, раздел 7).
  * Текст постоянный: по нему Sentry собирает повторы вместе.
  */
-export function alertDuty(alert: 'queue' | 'errors' | 'sms' | 'disk', text: string): void {
+export function alertDuty(alert: 'queue' | 'errors' | 'sms' | 'disk' | 'sos', text: string): void {
   new Logger('Duty').error(text);
   reportError(new DutyAlert(text), { alert });
 }

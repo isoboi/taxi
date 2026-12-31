@@ -13,6 +13,7 @@ import { PrismaService } from '../../common/prisma.service.js';
 import type { Prisma, Staff } from '../../generated/prisma/client.js';
 import { toRouteEnd } from '../catalog/route-end.js';
 import { adminInclude, closedBy, isExpiredBy, isValidOn } from '../drivers/driver-view.js';
+import { SosService } from '../safety/sos.service.js';
 import { BoardingService } from './boarding.service.js';
 import { InCarService } from './in-car.service.js';
 import { dayOf } from './minutes.js';
@@ -22,7 +23,11 @@ import { RideConfirmService } from './ride-confirm.service.js';
 type Tx = Prisma.TransactionClient;
 type Case = Attention['items'][number];
 
-const until = (one: Case) => (one.type === 'no_driver' ? one.until : one.departsAt);
+type TripCase = Exclude<Case, { type: 'sos' }>;
+
+const until = (one: TripCase) => (one.type === 'no_driver' ? one.until : one.departsAt);
+/** SOS важнее всего, дальше по времени. Время в ISO одной длины: порядок строк это порядок времени. */
+const order = (one: Case) => (one.type === 'sos' ? `0 ${one.createdAt}` : `1 ${until(one)}`);
 
 /** Первая страница админки: числа и «Требует внимания», ATT-1…ATT-3. */
 @Injectable()
@@ -34,6 +39,7 @@ export class AttentionService {
     private readonly confirms: RideConfirmService,
     private readonly inCar: InCarService,
     private readonly boarding: BoardingService,
+    private readonly sos: SosService,
   ) {}
 
   async list(): Promise<Attention> {
@@ -47,9 +53,9 @@ export class AttentionService {
     };
     return {
       items: found
-        .map((one) => ({ ...one, assignee: ownerOf(one) }))
-        // время в ISO одной длины: порядок строк это порядок времени
-        .sort((a, b) => (until(a) < until(b) ? -1 : 1)),
+        // у SOS ответственный записан в самом случае
+        .map((one) => (one.type === 'sos' ? one : { ...one, assignee: ownerOf(one) }))
+        .sort((a, b) => (order(a) < order(b) ? -1 : 1)),
     };
   }
 
@@ -60,6 +66,7 @@ export class AttentionService {
     caseId: string,
     staffId: string,
   ): Promise<AttentionTaken & { isNew: boolean }> {
+    if (type === 'sos') return this.sos.take(tx, caseId, staffId);
     const isActual = (await this.find()).some((one) => one.type === type && one.id === caseId);
     if (!isActual) throw new AppError('NOT_FOUND');
     const { count } = await tx.attentionOwner.createMany({
@@ -82,8 +89,10 @@ export class AttentionService {
     tx: Tx,
     type: AttentionType,
     caseId: string,
-    { id: staffId, role }: Pick<Staff, 'id' | 'role'>,
+    staff: Pick<Staff, 'id' | 'role'>,
   ): Promise<boolean> {
+    if (type === 'sos') return this.sos.release(tx, caseId, staff);
+    const { id: staffId, role } = staff;
     const where = { type, caseId };
     const { count } = await tx.attentionOwner.deleteMany({
       where: { ...where, ...(role !== 'admin' && { staffId }) },
@@ -138,6 +147,7 @@ export class AttentionService {
       this.expiredDocuments(),
       this.inCar.attention(),
       this.boarding.attention(),
+      this.sos.attention(),
     ]);
     return found.flat();
   }

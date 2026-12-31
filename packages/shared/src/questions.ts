@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { routeEndSchema } from './catalog.js';
+import { pointSchema } from './tracking.js';
 import { seatNoSchema, tripCardSchema } from './trips.js';
 
 const instant = z.iso.datetime({ offset: true });
@@ -40,10 +41,25 @@ const inCar = needsHelp.extend({
   riderPhone: z.string(),
   driver,
 });
+/** SAFE-1. SOS принимаем и без поездки, поэтому здесь почти всё может быть null. */
+export const sosCaseSchema = needsHelp.extend({
+  type: z.literal('sos'),
+  tripId: z.uuid().nullable(),
+  from: routeEndSchema.nullable(),
+  to: routeEndSchema.nullable(),
+  departsAt: instant.nullable(),
+  createdAt: instant,
+  /** Где человек нажал кнопку. null: телефон места не знал. */
+  position: pointSchema.nullable(),
+  person: z.object({ name: z.string(), phone: z.string().nullable(), isDriver: z.boolean() }),
+  driver: driver.nullable(),
+  plate: z.string().nullable(),
+});
 /** GET /admin/attention. Самое срочное сверху. */
 export const attentionSchema = z.object({
   items: z.array(
     z.discriminatedUnion('type', [
+      sosCaseSchema,
       /** CONF-4: не ответил на «Вы едете?». */
       needsHelp.extend({
         type: z.literal('passenger_silent'),
@@ -97,6 +113,7 @@ export const attentionSchema = z.object({
 });
 export type Attention = z.infer<typeof attentionSchema>;
 export const attentionTypeSchema = z.enum([
+  'sos',
   'passenger_silent',
   'no_driver',
   'driver_document',

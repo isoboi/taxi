@@ -20,9 +20,24 @@ const seatsText = (seats: number[]) => seats.map((one) => seatNames[one]).join('
 export const caseTitle = (one: Case): string =>
   one.type === 'no_driver' && one.isUrgent ? t.urgent : t.cases[one.type];
 
-export const caseRoute = ({ from, to }: Case): string => `${from.city.ru} → ${to.city.ru}`;
+export const caseRoute = ({ from, to }: Case): string =>
+  from && to ? `${from.city.ru} → ${to.city.ru}` : t.sosNoTrip;
+
+/** Что ещё нужно знать, кроме телефонов. У SOS это машина и место, карта будет в T-506. */
+export function caseDetails(one: Case): string[] {
+  if (one.type !== 'sos') return [];
+  const { plate, position } = one;
+  return [
+    ...(plate ? [format(t.sosPlate, { plate })] : []),
+    position
+      ? format(t.sosAt, { lat: position.lat.toFixed(5), lng: position.lng.toFixed(5) })
+      : t.sosNoPlace,
+  ];
+}
 
 export function caseTime(one: Case): string {
+  // когда нажали, а не когда выезд
+  if (one.type === 'sos') return momentText(one.createdAt);
   if (one.departsAt) return momentText(one.departsAt);
   // точного времени ещё нет, есть только крайний срок
   return one.type === 'no_driver' ? format(t.notLater, { time: momentText(one.until) }) : '';
@@ -31,6 +46,12 @@ export function caseTime(one: Case): string {
 /** Кому звонить. */
 export function contacts(one: Case): Contact[] {
   switch (one.type) {
+    case 'sos': {
+      const { person, driver } = one;
+      const note = person.isDriver ? t.sosDriver : t.sosRider;
+      const caller = { name: person.name, phone: person.phone, note };
+      return driver && !person.isDriver ? [caller, { ...driver, note: t.driver }] : [caller];
+    }
     case 'passenger_silent': {
       const rider = { name: one.riderName, phone: one.riderPhone, note: seatsText(one.seats) };
       return one.bookedBy ? [rider, { ...one.bookedBy, note: t.bookedBy }] : [rider];

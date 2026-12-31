@@ -24,7 +24,7 @@ import { dayText } from '../drivers/driver-texts';
 import { Column, DataTable } from '../ui/data-table';
 import { Load } from '../ui/load';
 import { refreshEvery } from '../ui/refresh';
-import { type Case, caseRoute, caseTime, caseTitle, contacts } from './case-texts';
+import { type Case, caseDetails, caseRoute, caseTime, caseTitle, contacts } from './case-texts';
 
 /** Первая страница: числа на сегодня и завтра и то, что требует внимания (ATT-1…ATT-3). */
 @Component({
@@ -70,6 +70,9 @@ import { type Case, caseRoute, caseTime, caseTitle, contacts } from './case-text
             <ng-template appColumn="case" [title]="t.what" [rows]="cases()" let-one>
               <strong>{{ caseTitle(one) }}</strong>
               <div class="muted">{{ t.todo[one.type] }}</div>
+              @for (detail of caseDetails(one); track $index) {
+                <div>{{ detail }}</div>
+              }
             </ng-template>
             <ng-template appColumn="people" [title]="t.call" [rows]="cases()" let-one>
               @for (person of contacts(one); track $index) {
@@ -212,6 +215,7 @@ export class SummaryPage {
   protected readonly common = adminTexts;
   protected readonly numbers = ['trips', 'alone', 'groups', 'freeDrivers'] as const;
   protected readonly dayText = dayText;
+  protected readonly caseDetails = caseDetails;
   protected readonly caseRoute = caseRoute;
   protected readonly caseTime = caseTime;
   protected readonly caseTitle = caseTitle;

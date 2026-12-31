@@ -177,3 +177,36 @@ it('BOARD-4, BOARD-11: не видит машину: звонить обоим �
   });
   expect(page.has(t.missed)).toBe(true);
 });
+
+it('SAFE-1: SOS в пути и без поездки: машина, место, кому звонить', async () => {
+  const sos: Attention['items'][number] = {
+    ...common,
+    type: 'sos',
+    id: id(60),
+    departsAt: '2030-01-10T09:00:00.000Z',
+    createdAt: '2030-01-10T10:30:00.000Z',
+    position: { lat: 39.5, lng: 69 },
+    person: { name: 'Мадина', phone: '+992900000001', isDriver: false },
+    driver: { id: id(40), name: 'Далер', phone: '+992900000004' },
+    plate: '1234AB02',
+  };
+  const alone: Attention['items'][number] = {
+    ...sos,
+    id: id(61),
+    tripId: null,
+    from: null,
+    to: null,
+    departsAt: null,
+    position: null,
+    person: { name: 'Рустам', phone: '+992900000002', isDriver: false },
+    driver: null,
+    plate: null,
+  };
+  const { page } = await open('dispatcher', [sos, alone]);
+  const row = page.row('Мадина');
+  for (const text of [t.cases.sos, '1234AB02', '39.50000, 69.00000', '15:30', 'Далер'])
+    expect(row.textContent).toContain(text);
+  expect(row.querySelectorAll('a')).toHaveLength(2);
+  expect(page.row('Рустам').textContent).toContain(t.sosNoTrip);
+  expect(page.row('Рустам').textContent).toContain(t.sosNoPlace);
+});

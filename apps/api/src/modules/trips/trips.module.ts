@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { NotificationsModule } from '../notifications/notifications.module.js';
 import { QuestionsModule } from '../questions/questions.module.js';
+import { SafetyModule } from '../safety/safety.module.js';
 import { SettingsModule } from '../settings/settings.module.js';
 import { DriversModule } from '../drivers/drivers.module.js';
 import { AttentionService } from './attention.service.js';
@@ -28,7 +29,7 @@ import { TripsController } from './trips.controller.js';
 import { TripsService } from './trips.service.js';
 
 @Module({
-  imports: [DriversModule, SettingsModule, NotificationsModule, QuestionsModule],
+  imports: [SafetyModule, DriversModule, SettingsModule, NotificationsModule, QuestionsModule],
   controllers: [TripsController, RequestsController, DriverTripsController],
   providers: [
     TripsService,

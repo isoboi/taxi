@@ -196,6 +196,7 @@ describe('ATT-2: ответственный', () => {
     server.clock.set(at('14:30'));
     const other = `/attention/driver_document/${tripId}/take`;
     expect((await ask(zarina, 'POST', other)).status).toBe(404);
-    expect((await ask(zarina, 'POST', `/attention/sos/${tripId}/take`)).status).toBe(400);
+    expect((await ask(zarina, 'POST', `/attention/sos/${tripId}/take`)).status).toBe(404);
+    expect((await ask(zarina, 'POST', `/attention/other/${tripId}/take`)).status).toBe(400);
   });
 });

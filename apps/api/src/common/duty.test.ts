@@ -1,5 +1,6 @@
 import { Controller, Get } from '@nestjs/common';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { seed } from '../../prisma/seed-run.js';
 import { startApp } from '../../test/app.js';
 import { createDatabase } from '../../test/database.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
@@ -36,6 +37,7 @@ const free = { share: 0.5 };
 beforeAll(async () => {
   const database = await createDatabase();
   prisma = database.prisma;
+  await seed(prisma, { adminPassword: 'тест', withDevData: false, now: new Date() });
   server = await startApp({ DATABASE_URL: database.url }, { controllers: [TestController] });
   duty = server.app.get(DutyService);
   vi.spyOn(duty as unknown as { freeDisk(): Promise<number> }, 'freeDisk').mockImplementation(() =>

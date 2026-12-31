@@ -29,6 +29,7 @@ export class DutyService implements OnModuleDestroy {
   /** По одному счётчику на минуту, последний это текущая. */
   private minutes: Count[] = [{ total: 0, failed: 0 }];
   private timer: NodeJS.Timeout | undefined;
+  private readonly jobs = [() => this.checkQueue(), () => this.checkDisk()];
 
   constructor(
     @Inject(ENV) private readonly env: Env,
@@ -44,6 +45,11 @@ export class DutyService implements OnModuleDestroy {
     clearInterval(this.timer);
   }
 
+  /** Проверка другого модуля: правила и настройки остаются у него. */
+  watch(job: () => Promise<void>): void {
+    this.jobs.push(job);
+  }
+
   countRequest(status: number): void {
     const current = this.minutes.at(-1);
     if (!current) return;
@@ -54,7 +60,7 @@ export class DutyService implements OnModuleDestroy {
   /** Проверки отдельно: база не отвечает, а о месте на диске всё равно скажем. */
   async check(): Promise<void> {
     this.checkRequests();
-    for (const job of [() => this.checkQueue(), () => this.checkDisk()])
+    for (const job of this.jobs)
       await job().catch((error: unknown) => reportError(error, { job: 'дежурный' }));
   }
 
