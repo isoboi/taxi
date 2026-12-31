@@ -214,8 +214,9 @@ REST для действий, WebSocket для обновлений. Схемы 
 |---|---|
 | `GET /admin/summary` | все. Будет в T-408 |
 | `GET /admin/attention` | все. `passenger_silent`: промолчал на «Вы едете?». `no_driver`: нужен водитель, срочные сразу (`NODRV-1`, `NODRV-3`). Остальное добавит T-408 |
-| `POST /admin/requests/search`, `POST /admin/requests` | диспетчер, админ |
-| `POST /admin/trips/{id}/hold`, `DELETE /admin/trips/{id}/hold` | диспетчер, админ. Место держит сотрудник |
+| `POST /admin/requests/search` | диспетчер, админ. `staffSearchSchema`: маршрут, день, время, сдвиг, места, можно телефон. Ответ: `items` на это время, `later` позже (`TIME-16`), с именами пассажиров. `passenger`: имя в аккаунте и `restrictedUntil` (`CALL-2`) |
+| `POST /admin/requests` | диспетчер, админ. `Idempotency-Key` обязателен. `car: 'trip'`: места уже держит этот сотрудник, ошибки как у `take`. `car: 'new'`: как `POST /requests` (`CALL-5`). Ответ: места, сумма, время, сколько людей в машине. SMS уходит сама |
+| `POST /admin/trips/{id}/hold`, `DELETE /admin/trips/{id}/hold` | диспетчер, админ. Место держит сотрудник, ответы как у `/trips/{id}/hold` |
 | `GET /admin/trips`, `GET /admin/trips/{id}` | диспетчер, админ |
 | `POST /admin/trips/{id}/assign-driver`, `/cancel` | диспетчер, админ |
 | `POST /admin/questions/{id}/answer` | диспетчер, админ. `{ answer: yes \| no \| keep }`, `CONF-7`. `keep`: не дозвонились, место оставляем. Можно и после срока |

@@ -10,6 +10,7 @@ import { DriverTripsService } from './driver-trips.service.js';
 import { MatchingService } from './matching.service.js';
 import { NoShowsService } from './no-shows.service.js';
 import { NoDriverService } from './no-driver.service.js';
+import { PhoneRequestsService } from './phone-requests.service.js';
 import { QuestionDetailsService } from './question-details.service.js';
 import { RequestsController } from './requests.controller.js';
 import { RequestsService } from './requests.service.js';
@@ -32,6 +33,7 @@ import { TripsService } from './trips.service.js';
     SearchService,
     MatchingService,
     RequestsService,
+    PhoneRequestsService,
     DriverCancelService,
     DriverCarService,
     NoShowsService,
@@ -45,6 +47,7 @@ import { TripsService } from './trips.service.js';
     TripTimersService,
   ],
   exports: [
+    PhoneRequestsService,
     TripsService,
     SeatsService,
     RidersFoundService,

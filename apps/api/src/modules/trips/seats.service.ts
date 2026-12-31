@@ -18,7 +18,8 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { QuestionsService } from '../questions/questions.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { checkLimits } from './limits.js';
-import { lockSeats, lockUser } from '../../common/locks.js';
+import { lockSeats, lockStaff, lockUser } from '../../common/locks.js';
+import { type Booking, bookingOf, needsSms, riderFields } from './booking.js';
 import { dayOf, MINUTE_MS, toDate, toMinute, wantedTime } from './minutes.js';
 import { MatchingService } from './matching.service.js';
 import { RequestsService } from './requests.service.js';
@@ -26,6 +27,7 @@ import { SearchService } from './search.service.js';
 import { FREE } from './seat-state.js';
 import { isWithoutDriver, WAITING } from './statuses.js';
 import {
+  heldBy,
   isFree,
   isHeldBy,
   JOINABLE,
@@ -34,6 +36,7 @@ import {
   toTripView,
   tripInclude,
   type TripRow,
+  type Viewer,
 } from './trip-view.js';
 import { TripsService } from './trips.service.js';
 
@@ -73,11 +76,11 @@ export class SeatsService {
     return count > 0;
   }
 
-  async hold(tx: Tx, tripId: string, userId: string, seats: SeatNo[]): Promise<HoldResult> {
+  async hold(tx: Tx, tripId: string, who: Viewer, seats: SeatNo[]): Promise<HoldResult> {
     // SEAT-14: прежний выбор может быть в другой машине. Два запроса одного человека идут по очереди
-    await lockUser(tx, userId);
+    await (typeof who === 'string' ? lockUser(tx, who) : lockStaff(tx, who.staffId));
     const held = await tx.tripSeat.findMany({
-      where: { heldById: userId },
+      where: heldBy(who),
       select: { tripId: true },
       distinct: ['tripId'],
     });
@@ -86,24 +89,23 @@ export class SeatsService {
     const now = this.clock.now();
     const settings = await this.settings.load(tx);
     const trip = await this.load(tx, tripId);
-    this.openTime(trip, userId, now, settings);
+    this.openTime(trip, who, now, settings);
     // SHORT-5. Кто выбрал место раньше, чем все согласились, тот его займёт (SHORT-4)
     if (trip.surcharge > 0) throw new AppError('TRIP_CLOSED');
-    await this.requireSeats(tx, trip, userId, seats, now);
+    await this.requireSeats(tx, trip, who, seats, now);
 
-    await tx.tripSeat.updateMany({ where: { heldById: userId }, data: FREE });
+    await tx.tripSeat.updateMany({ where: heldBy(who), data: FREE });
     const holdExpiresAt = new Date(now.getTime() + settings.seat_hold_sec * 1000);
     const prices = routeSeatPrices(trip.route);
     for (const seat of trip.seats.filter(({ seatNo }) => seats.includes(seatNo as SeatNo)))
       await tx.tripSeat.update({
         where: { id: seat.id },
         data: {
+          ...heldBy(who),
           status: 'held',
-          heldById: userId,
-          heldByStaffId: null,
           holdExpiresAt,
           // PRICE-7: цена та, что была на экране, пока человек держит место
-          price: isHeldBy(seat, userId, now) ? seat.price : (prices[seat.seatNo - 1] ?? seat.price),
+          price: isHeldBy(seat, who, now) ? seat.price : (prices[seat.seatNo - 1] ?? seat.price),
         },
       });
     await this.trips.announce(tx, trip);
@@ -113,14 +115,14 @@ export class SeatsService {
     return {
       now: now.toISOString(),
       expiresAt: holdExpiresAt.toISOString(),
-      seats: toSeats(await this.load(tx, tripId), userId, now),
+      seats: toSeats(await this.load(tx, tripId), who, now),
     };
   }
 
-  async release(tx: Tx, tripId: string, userId: string): Promise<void> {
+  async release(tx: Tx, tripId: string, who: Viewer): Promise<void> {
     await lockSeats(tx, [tripId]);
     const { count } = await tx.tripSeat.updateMany({
-      where: { tripId, heldById: userId },
+      where: { tripId, ...heldBy(who) },
       data: FREE,
     });
     if (count > 0)
@@ -129,32 +131,70 @@ export class SeatsService {
 
   async take(tx: Tx, tripId: string, userId: string, input: TakeSeats): Promise<TakeResult> {
     const { replaces } = input;
+    const booking = await bookingOf(tx, userId, input.rider);
     if (replaces) await this.lockBoth(tx, tripId, userId, replaces);
-    else await this.trips.lock(tx, tripId, { userId });
-    const now = this.clock.now();
-    const settings = await this.settings.load(tx);
+    else await this.trips.lock(tx, tripId, { booking });
     const trip = await this.load(tx, tripId);
     const old = replaces ? await this.replaced(tx, trip, userId, replaces) : null;
-    const open = this.openTime(trip, userId, now, settings);
-    await this.requireSeats(tx, trip, userId, input.seats, now);
+    const { requestId, price } = await this.sit(tx, trip, userId, booking, input, old?.id);
+
+    // CANC-5: водителя у неё не было, поэтому бесплатно. Место уже есть в новой машине
+    if (old) {
+      await this.requests.leave(tx, old, 'cancelled_by_passenger', `user:${userId}`);
+      await this.questions.close(tx, { requestId: old.id });
+    }
+
+    const { status } = await tx.request.findUniqueOrThrow({ where: { id: requestId } });
+    const [now, settings] = [this.clock.now(), await this.settings.load(tx)];
+    const view = toTripView(await this.load(tx, tripId), userId, now, settings);
+    return { requestId, status, price, trip: view };
+  }
+
+  /** Сотрудник записывает человека на места, которые держит сам. Возвращает номер заявки. */
+  async takeByStaff(
+    tx: Tx,
+    tripId: string,
+    staffId: string,
+    booking: Booking,
+    input: Omit<TakeSeats, 'rider' | 'replaces'>,
+  ): Promise<string> {
+    await this.trips.lock(tx, tripId, { booking });
+    const trip = await this.load(tx, tripId);
+    const { requestId } = await this.sit(tx, trip, { staffId }, booking, input);
+    return requestId;
+  }
+
+  /** SEAT-5: места держит holder, поедет booking. Нужен lock поездки и человека. */
+  private async sit(
+    tx: Tx,
+    trip: TripRow,
+    holder: Viewer,
+    booking: Booking,
+    input: Omit<TakeSeats, 'rider' | 'replaces'>,
+    exceptId?: string,
+  ): Promise<{ requestId: string; price: number }> {
+    const { id: tripId } = trip;
+    const now = this.clock.now();
+    const settings = await this.settings.load(tx);
+    const open = this.openTime(trip, booking.userId, now, settings);
+    await this.requireSeats(tx, trip, holder, input.seats, now);
     const seats = trip.seats.filter(
-      (seat) => input.seats.includes(seat.seatNo as SeatNo) && isHeldBy(seat, userId, now),
+      (seat) => input.seats.includes(seat.seatNo as SeatNo) && isHeldBy(seat, holder, now),
     );
     if (seats.length < input.seats.length) throw new AppError('HOLD_EXPIRED');
 
     const time = requestTime(trip, open, input, settings);
-    const { rider } = input;
+    const { userId, phone, isForOther, language, actor } = booking;
     await checkLimits(tx, settings, {
       userId,
+      phone,
       window: time.window,
-      isForOther: !!rider,
+      isForOther,
       now,
-      ...(old && { exceptId: old.id }),
+      isByStaff: booking.staffId !== null,
+      ...(exceptId && { exceptId }),
     });
 
-    const user = await tx.user.findUniqueOrThrow({ where: { id: userId } });
-    const phone = rider?.phone ?? user.phone;
-    if (!phone) throw new AppError('UNAUTHORIZED');
     const priceOf = (isFront: boolean, current: number) =>
       seats.find(({ seatNo }) => (seatNo === 1) === isFront)?.price ?? current;
     const isUrgent =
@@ -163,7 +203,7 @@ export class SeatsService {
 
     const { id: requestId } = await tx.request.create({
       data: {
-        userId,
+        ...riderFields(booking),
         tripId,
         routeId: trip.routeId,
         serviceDate: trip.serviceDate,
@@ -176,9 +216,6 @@ export class SeatsService {
         priceFront: priceOf(true, trip.route.priceFront),
         priceBack: priceOf(false, trip.route.priceBack),
         isUrgent: trip.isUrgent || isUrgent,
-        riderName: rider?.name ?? user.name,
-        riderPhone: phone,
-        isForOther: rider !== undefined,
         joinedAt: now,
         createdAt: now,
       },
@@ -188,28 +225,14 @@ export class SeatsService {
       where: { id: { in: seats.map(({ id }) => id) } },
       data: { ...FREE, status: 'taken', requestId, isLocked: true },
     });
-    await tx.tripSeat.updateMany({ where: { tripId, heldById: userId }, data: FREE });
+    await tx.tripSeat.updateMany({ where: { tripId, ...heldBy(holder) }, data: FREE });
     await this.trips.settle(tx, tripId, {
       type: 'joined',
-      actor: `user:${userId}`,
+      actor,
       data: { requestId, seats: input.seats },
     });
-    if (rider)
-      await this.notifications.riderBooked(tx, { requestId, phone, language: user.language });
-
-    // CANC-5: водителя у неё не было, поэтому бесплатно. Место уже есть в новой машине
-    if (old) {
-      await this.requests.leave(tx, old, 'cancelled_by_passenger', `user:${userId}`);
-      await this.questions.close(tx, { requestId: old.id });
-    }
-
-    const { status } = await tx.request.findUniqueOrThrow({ where: { id: requestId } });
-    return {
-      requestId,
-      status,
-      price: seats.reduce((sum, { price }) => sum + price, 0),
-      trip: toTripView(await this.load(tx, tripId), userId, now, settings),
-    };
+    if (needsSms(booking)) await this.notifications.riderBooked(tx, { requestId, phone, language });
+    return { requestId, price: seats.reduce((sum, { price }) => sum + price, 0) };
   }
 
   /** NODRV-2: в новую машину и из старой одним шагом, иначе человек мог бы остаться без места. */
@@ -244,9 +267,9 @@ export class SeatsService {
   }
 
   /** SEAT-15. Возвращает время, на которое эта поездка ещё может выехать. */
-  private openTime(trip: TripRow, userId: string, now: Date, settings: Settings): Window {
+  private openTime(trip: TripRow, who: Viewer | null, now: Date, settings: Settings): Window {
     // водитель не пассажир в своей машине
-    if (trip.driver?.userId === userId) throw new AppError('FORBIDDEN');
+    if (who && trip.driver?.userId === who) throw new AppError('FORBIDDEN');
     const time = openWindow(trip, now, settings);
     if (!time) throw new AppError('TRIP_CLOSED');
     return time;
@@ -256,17 +279,17 @@ export class SeatsService {
   private async requireSeats(
     tx: Tx,
     trip: TripRow,
-    userId: string,
+    who: Viewer,
     wanted: SeatNo[],
     now: Date,
   ): Promise<void> {
     const isBusy = (seat: TripRow['seats'][number]) =>
-      !isFree(seat, now) && !isHeldBy(seat, userId, now);
+      !isFree(seat, now) && !isHeldBy(seat, who, now);
     if (!trip.seats.some((seat) => wanted.includes(seat.seatNo as SeatNo) && isBusy(seat))) return;
     const isFull = trip.seats.every(({ status }) => status === 'taken' || status === 'own');
-    const seats = toSeats(trip, userId, now);
+    const seats = toSeats(trip, who, now);
     if (!isFull) throw new AppError('SEAT_TAKEN', { seats });
-    const alternatives = await this.search.alternatives(tx, trip, userId, wanted.length);
+    const alternatives = await this.search.alternatives(tx, trip, who, wanted.length);
     throw new AppError('TRIP_FULL', { seats, alternatives });
   }
 }

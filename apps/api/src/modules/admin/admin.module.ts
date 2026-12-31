@@ -11,6 +11,7 @@ import { AdminCatalogController } from './admin-catalog.controller.js';
 import { AdminDriversController } from './admin-drivers.controller.js';
 import { AdminFilesController } from './admin-files.controller.js';
 import { AdminPenaltiesController } from './admin-penalties.controller.js';
+import { AdminRequestsController } from './admin-requests.controller.js';
 import { AdminStaffController } from './admin-staff.controller.js';
 
 /** Правил здесь нет: только права, журнал и вызов тех же сервисов, что у приложений. */
@@ -23,6 +24,7 @@ import { AdminStaffController } from './admin-staff.controller.js';
     AdminDriversController,
     AdminFilesController,
     AdminPenaltiesController,
+    AdminRequestsController,
     AdminStaffController,
   ],
 })

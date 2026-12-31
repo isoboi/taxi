@@ -16,6 +16,7 @@ import type { Prisma } from '../../generated/prisma/client.js';
 import { NotificationsService, riderSelect } from '../notifications/notifications.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { lockDay, lockDriver, lockSeats, lockTrips, lockUser } from '../../common/locks.js';
+import { type Booking, lockBooker } from './booking.js';
 import { dayOf, earliestDeparture, toMinute, toWindow } from './minutes.js';
 import { FREE, VACATED } from './seat-state.js';
 import { ACTIVE, isWithoutDriver } from './statuses.js';
@@ -52,11 +53,12 @@ export class MatchingService {
   async lock(
     tx: Tx,
     { routeId, day }: ServiceDay,
-    who?: { userId: string } | { driverId: string },
+    who?: { userId: string } | { driverId: string } | Booking,
     also?: Prisma.TripWhereInput,
   ): Promise<void> {
     await lockDay(tx, routeId, day);
-    if (who && 'userId' in who) await lockUser(tx, who.userId);
+    if (who && 'staffId' in who) await lockBooker(tx, who);
+    else if (who && 'userId' in who) await lockUser(tx, who.userId);
     else if (who) await lockDriver(tx, who.driverId);
     const open = await tx.trip.findMany({
       where: {

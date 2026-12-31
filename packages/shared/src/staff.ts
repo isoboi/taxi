@@ -110,6 +110,7 @@ export const auditActionSchema = z.enum([
   'place.create',
   'place.update',
   'question.answer',
+  'request.create',
   'route.create',
   'route.update',
   'staff.create',

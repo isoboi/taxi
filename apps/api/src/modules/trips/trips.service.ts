@@ -26,9 +26,9 @@ import {
   lockDriver,
   lockSeats,
   lockTrip,
-  lockUser,
   ownNewTrip,
 } from '../../common/locks.js';
+import { type Booking, lockBooker } from './booking.js';
 import { askAt, dayOf, earliestDeparture, toDate, toMinute, toWindow } from './minutes.js';
 import { ACTIVE, canMoveRequest, canMoveTrip, isWithoutDriver } from './statuses.js';
 
@@ -77,7 +77,7 @@ export class TripsService {
   async lock(
     tx: Tx,
     tripId: string,
-    { userId, driverId }: { userId?: string; driverId?: string } = {},
+    who: { booking?: Pick<Booking, 'userId' | 'phone'>; driverId?: string } = {},
   ): Promise<void> {
     // маршрут и день у поездки не меняются, поэтому прочитать их можно до блокировки
     const trip = await tx.trip.findUnique({
@@ -86,8 +86,8 @@ export class TripsService {
     });
     if (!trip) throw new AppError('NOT_FOUND');
     await lockDay(tx, trip.routeId, dayOf(trip));
-    if (userId) await lockUser(tx, userId);
-    if (driverId) await lockDriver(tx, driverId);
+    if (who.booking) await lockBooker(tx, who.booking);
+    if (who.driverId) await lockDriver(tx, who.driverId);
     await lockTrip(tx, tripId);
     await lockSeats(tx, [tripId]);
   }

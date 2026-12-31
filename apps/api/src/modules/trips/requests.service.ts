@@ -20,6 +20,7 @@ import type { Prisma, Trip } from '../../generated/prisma/client.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { QuestionsService } from '../questions/questions.service.js';
+import { type Booking, bookingOf, needsSms, riderFields } from './booking.js';
 import { cancelInclude, cancelReason } from './cancel-terms.js';
 import { checkLimits } from './limits.js';
 import { MatchingService } from './matching.service.js';
@@ -56,21 +57,26 @@ export class RequestsService {
 
   /** SEAT-8: своя заявка. Сервер сразу сажает её в подходящую группу или создаёт новую. */
   async create(tx: Tx, userId: string, input: CreateRequest): Promise<RequestView> {
-    const { routeId, seatsCount, seatWish, frontFallback, rider, isUrgent } = input;
+    const id = await this.add(tx, await bookingOf(tx, userId, input.rider), input);
+    return this.view(tx, id, userId);
+  }
+
+  /** Возвращает номер заявки: она уже сидит в какой-то поездке. */
+  async add(tx: Tx, booking: Booking, input: CreateRequest): Promise<string> {
+    const { routeId, seatsCount, seatWish, frontFallback, isUrgent } = input;
     const now = this.clock.now();
     const settings = await this.settings.load(tx);
     const { day, wantedAt, window } = requestedTime(input, now, settings);
     const route = await tx.route.findFirst({ where: { id: routeId, isActive: true } });
     if (!route) throw new AppError('NOT_FOUND');
 
-    await this.matching.lock(tx, { routeId, day }, { userId });
-    await checkLimits(tx, settings, { userId, window, isForOther: !!rider, now });
-    const user = await tx.user.findUniqueOrThrow({ where: { id: userId } });
-    const phone = rider?.phone ?? user.phone;
-    if (!phone) throw new AppError('UNAUTHORIZED');
+    await this.matching.lock(tx, { routeId, day }, booking);
+    const { userId, phone, isForOther, language, actor } = booking;
+    const isByStaff = booking.staffId !== null;
+    await checkLimits(tx, settings, { userId, phone, window, isForOther, now, isByStaff });
     const { id } = await tx.request.create({
       data: {
-        userId,
+        ...riderFields(booking),
         routeId,
         serviceDate: new Date(day),
         wantedAt: toDate(wantedAt),
@@ -84,17 +90,14 @@ export class RequestsService {
         priceBack: route.priceBack,
         priceFront: route.priceFront,
         isUrgent,
-        riderName: rider?.name ?? user.name,
-        riderPhone: phone,
-        isForOther: rider !== undefined,
         createdAt: now,
       },
     });
-    await this.matching.place(tx, id, `user:${userId}`);
+    await this.matching.place(tx, id, actor);
     await this.matching.merge(tx, { routeId, day }, id);
-    if (rider)
-      await this.notifications.riderBooked(tx, { requestId: id, phone, language: user.language });
-    return this.view(tx, id, userId);
+    if (needsSms(booking))
+      await this.notifications.riderBooked(tx, { requestId: id, phone, language });
+    return id;
   }
 
   /** TIME-10: заявка выходит из группы без водителя и ищет заново. */

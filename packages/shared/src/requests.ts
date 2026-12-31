@@ -3,7 +3,13 @@ import { personNameSchema, phoneSchema } from './auth.js';
 import { frontFallbackSchema, seatWishSchema, shiftSchema } from './matching.js';
 import { CAR_SEATS } from './pricing.js';
 import { timeOfDaySchema } from './time.js';
-import { requestStatusSchema, seatNoSchema, tripViewSchema } from './trips.js';
+import {
+  requestStatusSchema,
+  seatNoSchema,
+  takeSeatsSchema,
+  tripCardSchema,
+  tripViewSchema,
+} from './trips.js';
 
 const instant = z.iso.datetime({ offset: true });
 
@@ -16,6 +22,10 @@ const base = z.object({
   rider: z.object({ name: personNameSchema, phone: phoneSchema }).optional(),
 });
 
+/** Четыре места это вся машина, и наоборот. */
+const isWholeCar = ({ seatsCount, seatWish }: { seatsCount: number; seatWish: string }) =>
+  (seatsCount === CAR_SEATS) === (seatWish === 'whole_car');
+
 /** POST /requests. У срочной заявки времени нет: ближайшее (TIME-8). */
 export const createRequestSchema = z
   .discriminatedUnion('isUrgent', [
@@ -27,9 +37,7 @@ export const createRequestSchema = z
     }),
     base.extend({ isUrgent: z.literal(true) }),
   ])
-  .refine(({ seatsCount, seatWish }) => (seatsCount === CAR_SEATS) === (seatWish === 'whole_car'), {
-    path: ['seatWish'],
-  });
+  .refine(isWholeCar, { path: ['seatWish'] });
 export type CreateRequest = z.infer<typeof createRequestSchema>;
 
 /** PATCH /requests/{id}/time. День тот же: другой день это новая заявка (TIME-10). */
@@ -85,3 +93,72 @@ export const requestListSchema = z.object({
   nextCursor: z.uuid().nullable(),
 });
 export type RequestList = z.infer<typeof requestListSchema>;
+
+// Админка: заявка по звонку, CALL-1…CALL-4
+
+/** POST, а не GET: телефон не должен попасть в адрес и журналы. */
+export const staffSearchSchema = z.object({
+  routeId: z.uuid().toLowerCase(),
+  date: z.iso.date(),
+  time: timeOfDaySchema,
+  shift: shiftSchema,
+  seats: z.int().min(1).max(CAR_SEATS),
+  /** Уже спросили телефон: скажем, есть ли аккаунт и ограничение. */
+  phone: phoneSchema.optional(),
+});
+export type StaffSearch = z.infer<typeof staffSearchSchema>;
+
+/** Карточка для сотрудника: в отличие от приложения, с именами. */
+export const staffCarSchema = tripCardSchema.extend({
+  riders: z.array(z.object({ name: z.string(), seats: z.array(seatNoSchema) })),
+});
+export type StaffCar = z.infer<typeof staffCarSchema>;
+export const staffSearchResultSchema = z.object({
+  now: instant,
+  items: z.array(staffCarSchema),
+  /** TIME-16: позже выбранного времени. */
+  later: z.array(staffCarSchema),
+  /** null: телефон не прислали или аккаунта нет. */
+  passenger: z
+    .object({
+      name: z.string(),
+      /** CANC-6. Записать всё равно можно. */
+      restrictedUntil: instant.nullable(),
+    })
+    .nullable(),
+});
+export type StaffSearchResult = z.infer<typeof staffSearchResultSchema>;
+
+const caller = z.object({ name: personNameSchema, phone: phoneSchema });
+/** POST /admin/requests. trip: места уже держит этот сотрудник. new: как своя заявка (SEAT-8). */
+export const staffRequestSchema = z.discriminatedUnion('car', [
+  z.object({
+    car: z.literal('trip'),
+    tripId: z.uuid().toLowerCase(),
+    ...takeSeatsSchema.pick({ seats: true, search: true, seenTime: true }).shape,
+    rider: caller,
+  }),
+  base
+    .extend({
+      car: z.literal('new'),
+      date: z.iso.date(),
+      time: timeOfDaySchema,
+      shift: shiftSchema,
+      rider: caller,
+    })
+    .refine(isWholeCar, { path: ['seatWish'] }),
+]);
+export type StaffRequest = z.infer<typeof staffRequestSchema>;
+export const staffRequestResultSchema = z.object({
+  requestId: z.uuid(),
+  tripId: z.uuid(),
+  status: requestStatusSchema,
+  seats: z.array(seatNoSchema),
+  /** Сумма за все места в дирамах. */
+  price: z.int(),
+  window: z.object({ start: instant, end: instant }),
+  departsAt: instant.nullable(),
+  /** Сколько мест занято вместе с этим человеком. */
+  people: z.int(),
+});
+export type StaffRequestResult = z.infer<typeof staffRequestResultSchema>;

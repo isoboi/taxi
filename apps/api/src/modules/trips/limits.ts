@@ -5,32 +5,54 @@ import type { Prisma } from '../../generated/prisma/client.js';
 import { toWindow } from './minutes.js';
 import { ACTIVE } from './statuses.js';
 
-/** TIME-9, CANC-6. exceptId: меняют эту заявку, новой не будет. Перед этим нужен lockUser: иначе две заявки сразу не увидят друг друга. */
+/**
+ * TIME-9, CANC-6. exceptId: меняют эту заявку, новой не будет. Перед этим нужен lockUser или
+ * lockPhone: иначе две заявки сразу не увидят друг друга.
+ */
 export async function checkLimits(
   tx: Prisma.TransactionClient,
   settings: Settings,
-  input: { userId: string; window: Window; isForOther: boolean; now: Date; exceptId?: string },
+  input: {
+    /** null: аккаунта нет, заявки ищем по телефону (CALL-3). */
+    userId: string | null;
+    phone?: string;
+    window: Window;
+    isForOther: boolean;
+    now: Date;
+    exceptId?: string;
+    /** CALL-2: ограничение за неявки сотруднику не мешает. */
+    isByStaff?: boolean;
+  },
 ): Promise<void> {
-  if (!input.exceptId) await requireUnrestricted(tx, settings, input);
+  const { userId, phone = '' } = input;
+  if (!input.exceptId && !input.isByStaff && userId) {
+    const until = await restrictedUntil(tx, settings, userId, input.now);
+    if (until) throw new AppError('PASSENGER_RESTRICTED', { until: until.toISOString() });
+  }
   const rows = await tx.request.findMany({
-    where: { userId: input.userId, status: { in: [...ACTIVE] } },
+    where: { ...(userId ? { userId } : { riderPhone: phone }), status: { in: [...ACTIVE] } },
     select: { id: true, isForOther: true, windowStart: true, windowEnd: true },
   });
   const active = rows.filter(({ id }) => id !== input.exceptId);
   if (active.length >= settings.max_active_requests) throw new AppError('TOO_MANY_REQUESTS_ACTIVE');
   if (input.isForOther) return;
-  const other = active.find((row) => !row.isForOther && intersect(input.window, toWindow(row)));
+  const other = active.find(
+    // нашли по телефону: едет он сам, даже если записал его кто-то другой
+    (row) => !(userId && row.isForOther) && intersect(input.window, toWindow(row)),
+  );
   if (other)
     throw new AppError('TIME_CONFLICT', {
       busy: { start: other.windowStart.toISOString(), end: other.windowEnd.toISOString() },
     });
 }
 
-async function requireUnrestricted(
+/** CANC-6: до какого дня новые заявки только через диспетчера. null: ограничения нет. */
+export async function restrictedUntil(
   tx: Prisma.TransactionClient,
   settings: Settings,
-  { userId, now }: { userId: string; now: Date },
-): Promise<void> {
+  userId: string,
+  now: Date,
+): Promise<Date | null> {
   const { noshow_limit, noshow_days } = settings;
   const rows = await tx.noShow.findMany({
     where: countedNoShows(userId, settings, now),
@@ -39,8 +61,5 @@ async function requireUnrestricted(
   });
   const last = rows[noshow_limit - 1];
   // когда эта выйдет из счёта, неявок станет меньше предела
-  if (last)
-    throw new AppError('PASSENGER_RESTRICTED', {
-      until: daysAfter(last.createdAt, noshow_days).toISOString(),
-    });
+  return last ? daysAfter(last.createdAt, noshow_days) : null;
 }

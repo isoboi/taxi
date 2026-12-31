@@ -140,6 +140,10 @@ describe('роли', () => {
     ['POST', '/meeting-places', ['admin'], { cityId: NOBODY }],
     ['PATCH', '/meeting-places/:id', ['admin'], { name: { ru: 'А', tg: 'А' } }],
     ['GET', '/attention', ALL],
+    ['POST', '/requests/search', ['dispatcher', 'admin'], { seats: 0 }],
+    ['POST', '/requests', ['dispatcher', 'admin'], { car: 'new' }],
+    ['POST', '/trips/:id/hold', ['dispatcher', 'admin'], { seats: [1] }],
+    ['DELETE', '/trips/:id/hold', ['dispatcher', 'admin']],
     ['GET', '/blocks', ALL],
     ['POST', '/blocks/:id/lift', ['admin'], { reason: 'ошибка' }],
     ['POST', '/no-shows/:id/remove', ['dispatcher', 'admin'], { reason: 'ошибка' }],
@@ -150,7 +154,7 @@ describe('роли', () => {
     const url = path.replace(/:\w+/, NOBODY);
     for (const role of ALL as StaffRole[]) {
       const { status } = await as(role, method, url, body);
-      if (allowed.includes(role)) expect([200, 400, 404], role).toContain(status);
+      if (allowed.includes(role)) expect([200, 204, 400, 404], role).toContain(status);
       else expect(status, role).toBe(403);
     }
     expect((await askAdmin(server, null, method, url, body)).status).toBe(401);

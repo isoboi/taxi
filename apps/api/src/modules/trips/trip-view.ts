@@ -39,16 +39,23 @@ export type TripRow = Prisma.TripGetPayload<{ include: typeof tripInclude }>;
 /** SEAT-2: вышло время, значит место свободно, даже если строку ещё никто не почистил. */
 export const isHeld = (seat: TripSeat, now: Date) =>
   seat.status === 'held' && seat.holdExpiresAt !== null && seat.holdExpiresAt >= now;
-export const isHeldBy = (seat: TripSeat, userId: string, now: Date) =>
-  isHeld(seat, now) && seat.heldById === userId;
+/** Кто смотрит и держит место: человек в приложении (его id) или сотрудник (CALL-1). */
+export type Viewer = string | { staffId: string };
+export const heldBy = (who: Viewer) =>
+  typeof who === 'string'
+    ? { heldById: who, heldByStaffId: null }
+    : { heldById: null, heldByStaffId: who.staffId };
+export const isHeldBy = (seat: TripSeat, who: Viewer, now: Date) =>
+  isHeld(seat, now) &&
+  (typeof who === 'string' ? seat.heldById === who : seat.heldByStaffId === who.staffId);
 export const isFree = (seat: TripSeat, now: Date) =>
   seat.status === 'free' || (seat.status === 'held' && !isHeld(seat, now));
 
 /** SEAT-12: поля перечислены по одному, чтобы данные попутчиков сюда не попали. */
-export function toSeats({ seats, route }: TripRow, userId: string, now: Date): SeatView[] {
+export function toSeats({ seats, route }: TripRow, who: Viewer, now: Date): SeatView[] {
   const prices = routeSeatPrices(route);
   return seats.map((seat) => {
-    const isMine = isHeldBy(seat, userId, now) || seat.request?.userId === userId;
+    const isMine = isHeldBy(seat, who, now) || seat.request?.userId === who;
     const free = isFree(seat, now);
     return {
       seatNo: seat.seatNo as SeatNo,

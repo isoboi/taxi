@@ -3,7 +3,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 type Tx = Prisma.TransactionClient;
 
 /** docs/04-database.md, раздел 6. Номер это место в порядке блокировок. */
-const RANK = { day: 1, user: 2, driver: 3, trip: 4, seats: 5, question: 6 } as const;
+const RANK = { day: 1, user: 2, staff: 3, driver: 4, trip: 5, seats: 6, question: 7 } as const;
 type Kind = keyof typeof RANK;
 interface Lock {
   kind: Kind;
@@ -65,6 +65,27 @@ export function lockUser(tx: Tx, userId: string): Promise<void> {
     'user',
     [userId],
     () => tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId}::uuid FOR NO KEY UPDATE`,
+  );
+}
+
+/** То же для того, у кого аккаунта нет: строки в базе у него тоже нет, есть только телефон. */
+export function lockPhone(tx: Tx, phone: string): Promise<void> {
+  const key = `phone:${phone}`;
+  return acquire(
+    tx,
+    'user',
+    [key],
+    () => tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))::text`,
+  );
+}
+
+/** SEAT-14: сотрудник тоже держит места только в одной машине. */
+export function lockStaff(tx: Tx, staffId: string): Promise<void> {
+  return acquire(
+    tx,
+    'staff',
+    [staffId],
+    () => tx.$queryRaw`SELECT id FROM "Staff" WHERE id = ${staffId}::uuid FOR NO KEY UPDATE`,
   );
 }
 
